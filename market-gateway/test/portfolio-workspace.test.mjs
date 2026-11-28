@@ -79,6 +79,18 @@ test("suppresses unrealized aggregate when a position has no valid mark", () => 
   assert.equal(view.totalPnlPaise, null);
 });
 
+test("rejects malformed and impossible calendar dates in portfolio filters", () => {
+  for (const filters of [
+    { from: "2026-02-30" },
+    { to: "2025-02-29" },
+    { from: "2026-13-01" },
+    { to: "2026/11/29" }
+  ]) {
+    assert.throws(() => buildPortfolioWorkspace(snapshot(), filters), { code: "INVALID_PORTFOLIO_DATE_FILTER" });
+  }
+  assert.doesNotThrow(() => buildPortfolioWorkspace(snapshot(), { from: "2024-02-29", to: "2024-03-01" }));
+});
+
 test("date and asset filters apply to executions without changing account balances", () => {
   const view = buildPortfolioWorkspace(snapshot(), { from: "2026-11-29", asset: "EQUITY" });
   assert.equal(view.executions.length, 0);
