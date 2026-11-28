@@ -4,6 +4,8 @@ import { buildPortfolioWorkspace, exportPortfolioCsv } from "../../markets/stock
 
 function snapshot() {
   const empty = () => ({ coverage: {
+    positions: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:positions:complete" },
+    orders: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:orders:complete" },
     executions: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:executions:complete" },
     settlements: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:settlements:complete" },
     accountingEvents: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:accounting:complete" }
