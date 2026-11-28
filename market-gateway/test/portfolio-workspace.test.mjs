@@ -42,7 +42,10 @@ test("projects available/blocked balance and equity delivery holdings from one s
   assert.equal(view.account.blockedCashPaise, 150000);
   assert.equal(view.holdings.length, 1);
   assert.equal(view.positions[0].unrealizedPnlPaise, 2000);
-  assert.equal(view.ledgerReconciled, false);\n  assert.equal(view.overallRealizedPnlPaise, -50);\n  assert.equal(view.chargesPaise, 50);\n  assert.equal(view.receipts.length, 1);
+  assert.equal(view.ledgerReconciled, false);
+  assert.equal(view.overallRealizedPnlPaise, -50);
+  assert.equal(view.chargesPaise, 50);
+  assert.equal(view.receipts.length, 1);
 });
 
 test("counts executions once and does not infer a ledger row as another trade", () => {
