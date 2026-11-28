@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {APPROVED_BROKER_LINKS,ATTRIBUTION_DAYS,sha256,validEvent,createAffiliateRouter}=require("../lib/affiliate-referrals");
+const {APPROVED_BROKER_LINKS,ATTRIBUTION_DAYS,sha256,conversionStatus,validEvent,createAffiliateRouter}=require("../lib/affiliate-referrals");
 
 test("approved short links are preserved byte-for-byte and no query parameters are added",()=>{
   assert.deepEqual(APPROVED_BROKER_LINKS,{
@@ -23,6 +23,17 @@ test("conversion verification requires provider event, attribution token and evi
   assert.equal(validEvent({...event,attributionToken:""}),false);
   assert.equal(validEvent({...event,evidenceReference:""}),false);
 });
+test("pending and rejected states require provider authentication and never masquerade as verified",()=>{
+  const base={providerEventId:"evt-state",attributionToken:"A".repeat(40),evidenceReference:"provider-evidence",providerEventAt:"2026-11-29T00:00:00Z"};
+  assert.equal(conversionStatus({...base,status:"pending",providerAuthenticated:true}),"pending");
+  assert.equal(validEvent({...base,status:"pending",providerAuthenticated:true}),true);
+  assert.equal(validEvent({...base,status:"pending",providerAuthenticated:false}),false);
+  assert.equal(validEvent({...base,status:"rejected",providerAuthenticated:true}),true);
+  assert.equal(validEvent({...base,status:"verified",verified:true,verifiedAt:"2026-11-29T00:01:00Z"}),true);
+  assert.equal(validEvent({...base,status:"verified",providerAuthenticated:true}),false);
+  assert.equal(validEvent({...base,status:"unknown",providerAuthenticated:true}),false);
+});
+
 test("router refuses to start without trusted dependencies",()=>{
   assert.throws(()=>createAffiliateRouter({}),/Express/);
 });
