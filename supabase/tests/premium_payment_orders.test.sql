@@ -51,7 +51,7 @@ select is(
   'replayed provider event is idempotently ignored'
 );
 select throws_ok(
-  $select public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test_0001','pay_test_0001',9900,'INR',repeat('f',64),now())$,
+  $$select public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test_0001','pay_test_0001',9900,'INR',repeat('f',64),now())$$,
   'P0001',
   'webhook event ID reused with different payload',
   'same provider event ID cannot be replayed with a different payload'
