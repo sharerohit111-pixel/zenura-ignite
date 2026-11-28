@@ -61,6 +61,9 @@ window.ZENURA_ANGEL_ONE_LOGIN = async function (credentials) {
 window.ZENURA_ANGEL_ONE_STATUS = async function () {
   return api("/angel-one/connection");
 };
+window.ZENURA_ANGEL_ONE_REFRESH = async function () {
+  return api("/angel-one/refresh", { method: "POST", body: "{}" });
+};
 window.ZENURA_ANGEL_ONE_DISCONNECT = async function () {
   return api("/angel-one/connection", { method: "DELETE" });
 };
