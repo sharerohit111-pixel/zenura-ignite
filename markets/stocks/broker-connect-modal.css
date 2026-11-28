@@ -61,3 +61,26 @@ body[data-chart-theme="light"] .broker-connect-disconnect{color:#9f2424;backgrou
 .angel-one-login-form .broker-connect-action{width:100%;margin-top:3px}
 body[data-chart-theme="light"] .angel-one-login-form label{color:#526a80}
 body[data-chart-theme="light"] .angel-one-login-form input{background:#fff;border-color:#c6d4e0;color:#15283b}
+
+.affiliate-report{margin-top:18px;padding:15px;border:1px solid rgba(173,196,220,.2);border-radius:12px;background:rgba(5,15,27,.38)}
+.affiliate-report-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.affiliate-report-heading small{color:#70d8c0;font-size:9px;font-weight:800;letter-spacing:1px}
+.affiliate-report-heading h3{margin:4px 0;color:#f4f8fc;font-size:16px}
+.affiliate-report-heading button{padding:8px 10px;border:1px solid rgba(48,222,184,.35);border-radius:7px;background:rgba(17,157,130,.16);color:#c5fff0;font-size:10px;font-weight:800;cursor:pointer}
+.affiliate-report-heading button:disabled{opacity:.55;cursor:wait}
+.affiliate-report [data-affiliate-report-status]{margin:9px 0;color:#a9bdcf;font-size:11px}
+.affiliate-report-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.affiliate-report-summary[hidden]{display:none}
+.affiliate-report-stat{padding:9px;border:1px solid rgba(173,196,220,.14);border-radius:8px;background:rgba(255,255,255,.035)}
+.affiliate-report-stat span{display:block;color:#9db2c5;font-size:10px}
+.affiliate-report-stat b{display:block;margin-top:3px;color:#f4f8fc;font-size:19px;font-variant-numeric:tabular-nums}
+.affiliate-report-table-wrap{overflow:auto}
+.affiliate-report-table{width:100%;border-collapse:collapse;font-size:11px}
+.affiliate-report-table th,.affiliate-report-table td{padding:8px;text-align:left;border-bottom:1px solid rgba(173,196,220,.12)}
+.affiliate-report-table th{color:#9db2c5;font-weight:700}
+.affiliate-report-table td{color:#e5eef7}
+.affiliate-report-note{display:block;margin-top:9px;color:#8299ad;font-size:10px;line-height:1.45}
+body[data-chart-theme="light"] .affiliate-report{background:#f3f8fc;border-color:#c6d4e0}
+body[data-chart-theme="light"] .affiliate-report-heading h3,body[data-chart-theme="light"] .affiliate-report-stat b,body[data-chart-theme="light"] .affiliate-report-table td{color:#15283b}
+body[data-chart-theme="light"] .affiliate-report [data-affiliate-report-status],body[data-chart-theme="light"] .affiliate-report-stat span,body[data-chart-theme="light"] .affiliate-report-table th,body[data-chart-theme="light"] .affiliate-report-note{color:#526a80}
+@media(max-width:390px){.affiliate-report{padding:10px}.affiliate-report-summary{gap:5px}.affiliate-report-stat{padding:7px}.affiliate-report-stat b{font-size:16px}.affiliate-report-heading h3{font-size:14px}}
