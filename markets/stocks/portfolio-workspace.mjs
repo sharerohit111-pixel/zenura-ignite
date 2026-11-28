@@ -149,6 +149,8 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     const day = row.date.slice(0, 10); dayPnl.set(day, (dayPnl.get(day) || 0) + row.pnl);
     if (!safeInt(dayPnl.get(day))) fail("PORTFOLIO_DAY_PNL_OUT_OF_RANGE");
   }
+  const totalPnlPaise = lifetimeComplete && valuationComplete
+    ? sumSafe([realizedPnlPaise, unrealizedTotal]) : null;
   return Object.freeze({
     snapshotId: snapshot.snapshotId, snapshotVersion: snapshot.snapshotVersion,
     asOf: snapshot.asOf, mode: "DUMMY", ledgerReconciled: false,
