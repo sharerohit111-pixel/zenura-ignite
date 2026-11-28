@@ -67,6 +67,35 @@ BEGIN
        WHERE order_id=repeat('d',64))<>'CANCELLED' THEN
     RAISE EXCEPTION 'Futures LIMIT cancellation lifecycle was blocked';
   END IF;
+
+  -- Futures execution fills are append-only even for the privileged runtime role.
+  IF has_table_privilege('service_role','public.paper_futures_fills','UPDATE')
+     OR has_table_privilege('service_role','public.paper_futures_fills','DELETE') THEN
+    RAISE EXCEPTION 'service_role retains UPDATE/DELETE on Futures fills';
+  END IF;
+
+  v_rejected:=false;
+  BEGIN
+    UPDATE public.paper_futures_fills
+       SET charges_paise=charges_paise+1
+     WHERE order_id=repeat('e',64);
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    v_rejected:=true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'Futures fill accepted UPDATE';
+  END IF;
+
+  v_rejected:=false;
+  BEGIN
+    DELETE FROM public.paper_futures_fills WHERE order_id=repeat('e',64);
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    v_rejected:=true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'Futures fill accepted DELETE';
+  END IF;
+
 END
 $futures_receipt_immutable$;
 ROLLBACK;
