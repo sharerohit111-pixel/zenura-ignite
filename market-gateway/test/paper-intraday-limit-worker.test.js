@@ -3,6 +3,9 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {createPaperIntradayLimitWorker}=require("../lib/paper-intraday-limit-worker");
 const {marketDateString}=require("../lib/exchange-session-calendar");
+const cooldown=require("../lib/upstox-user-cooldown");
+const FIXED_NOW=Date.parse("2026-11-27T04:30:00.000Z"); // Friday, 10:00 Asia/Kolkata.
+test.beforeEach(()=>cooldown.clearAllUpstoxUserCooldownsForTests());
 
 function makeDb({orders=[],locked=false,failExpiry=false}={}){
   const calls=[];
@@ -38,14 +41,15 @@ function deps(db,overrides={}){
     getUpstoxAccessToken:async()=>({token:"token"}),
     fetchProvider:async()=>({ok:true}),
     readProviderJson:async()=>({data:{quote:{instrument_token:instrument.instrument_key}}}),
-    normalizeProviderQuote:()=>({pricePaise:9900,tradeTimeMs:Date.now()-1000,quoteAgeMs:1000}),
-    loadSession:async()=>({exchange:"NSE",sessionDate:marketDateString(Date.now()),
-      isTradingDay:true,openMinute:0,closeMinute:1440}),
+    normalizeProviderQuote:()=>({pricePaise:9900,tradeTimeMs:FIXED_NOW-1000,quoteAgeMs:1000}),
+    loadSession:async()=>({exchange:"NSE",sessionDate:marketDateString(FIXED_NOW),
+      isTradingDay:true,openMinute:9*60+15,closeMinute:15*60+30}),
+    now:()=>FIXED_NOW,
     ...overrides
   };
 }
 function pendingOrder(){
-  const now=Date.now();
+  const now=FIXED_NOW;
   return {order_id:"a".repeat(64),user_id:"11111111-1111-4111-8111-111111111111",
     instrument_key:instrument.instrument_key,trading_symbol:"TEST",exchange:"NSE",
     side:"BUY",product:"INTRADAY",order_type:"LIMIT",status:"PENDING",quantity:1,
@@ -93,9 +97,9 @@ test("fresh BSE quote uses the BSE-verified session and atomic Intraday LIMIT fi
   const run=createPaperIntradayLimitWorker(deps(db.serviceDb,{
     ensureInstrumentCache:async()=>[bseInstrument],
     readProviderJson:async()=>({data:{quote:{instrument_token:bseInstrument.instrument_key}}}),
-    normalizeProviderQuote:()=>({pricePaise:9900,tradeTimeMs:Date.now()-1000,quoteAgeMs:1000}),
-    loadSession:async(_serviceDb,exchange)=>({exchange,sessionDate:marketDateString(Date.now()),
-      isTradingDay:true,openMinute:0,closeMinute:1440})
+    normalizeProviderQuote:()=>({pricePaise:9900,tradeTimeMs:FIXED_NOW-1000,quoteAgeMs:1000}),
+    loadSession:async(_serviceDb,exchange)=>({exchange,sessionDate:marketDateString(FIXED_NOW),
+      isTradingDay:true,openMinute:9*60+15,closeMinute:15*60+30})
   }));
   const result=await run();
   assert.equal(result.scanned,1);
@@ -111,4 +115,24 @@ test("expiry failure aborts before instrument, quote or order processing",async(
   await assert.rejects(run(),/session expiry/);
   assert.equal(cacheLoads,0);
   assert.equal(db.calls.some(x=>x.name==="release_paper_market_worker_lease"),true);
+});
+
+
+test("provider 429 cools down the user across later worker cycles",async()=>{
+  const db=makeDb({orders:[pendingOrder()]});
+  let providerCalls=0;
+  const d=deps(db.serviceDb,{
+    fetchProvider:async()=>{
+      providerCalls++;
+      return {ok:false,status:429,headers:{get:name=>name==="retry-after"?"30":null}};
+    }
+  });
+  const run=createPaperIntradayLimitWorker(d);
+  const first=await run();
+  assert.equal(first.failed,1);
+  assert.equal(providerCalls,1);
+  assert.equal(cooldown.getUpstoxUserCooldown(pendingOrder().user_id).kind,"rate_limit");
+  const second=await run();
+  assert.equal(second.failed,1);
+  assert.equal(providerCalls,1);
 });
