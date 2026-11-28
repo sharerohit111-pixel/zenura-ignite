@@ -199,13 +199,22 @@ grant execute on function public.record_verified_affiliate_conversion(text,text,
     return jsonb_build_object('status','unattributed','rewardIssued',false);
   end if;
 
-  insert into public.affiliate_conversion_events(
+  insert into public.affiliate_conversion_events as existing(
     broker_name,provider_event_id,affiliate_click_id,user_id,conversion_status,
     evidence_reference,provider_event_at,verified_at
   ) values (
     p_broker_name,p_provider_event_id,v_click.id,v_click.user_id,'rejected',
     trim(p_evidence_reference),p_provider_event_at,null
-  ) on conflict (broker_name,provider_event_id) do nothing
+  )
+  on conflict (broker_name,provider_event_id) do update
+    set conversion_status='rejected',
+        evidence_reference=excluded.evidence_reference,
+        verified_at=null,
+        updated_at=now()
+    where existing.conversion_status='pending'
+      and existing.affiliate_click_id=excluded.affiliate_click_id
+      and existing.user_id=excluded.user_id
+      and existing.provider_event_at=excluded.provider_event_at
   returning * into v_event;
 
   if not found then
