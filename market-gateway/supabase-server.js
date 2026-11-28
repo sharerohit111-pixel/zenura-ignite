@@ -54,6 +54,7 @@ const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/market-data-rights-gate");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
+const {createAngelOneRefreshRouter}=require("./lib/angel-one-token-refresh");
 
 const PORT=Number(process.env.PORT||8080);
 const SUPABASE_URL=process.env.SUPABASE_URL;
@@ -184,6 +185,15 @@ app.use("/fyers",createFyersOAuthRouter({
   encryptionKey:process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY
 }));
 app.use("/angel-one",createAngelOneRouter({
+  auth,serviceDb,fetchProvider,readProviderJson,
+  apiKey:process.env.ANGEL_ONE_SMARTAPI_KEY,
+  encryptionKey:process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY,
+  clientLocalIp:process.env.ANGEL_ONE_CLIENT_LOCAL_IP,
+  clientPublicIp:process.env.ANGEL_ONE_CLIENT_PUBLIC_IP,
+  macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,
+  sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB"
+}));
+app.use("/angel-one",createAngelOneRefreshRouter({
   auth,serviceDb,fetchProvider,readProviderJson,
   apiKey:process.env.ANGEL_ONE_SMARTAPI_KEY,
   encryptionKey:process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY,
