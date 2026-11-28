@@ -27,6 +27,14 @@ async function assertMarketDataEntitlement(serviceDb, userId, env = process.env)
   return Object.freeze({ enforced: true, allowed: true, tier: row.tier, reason: row.reason, endsAt: row.ends_at || null });
 }
 
+function trustedClientIp(request, proxyHopsValue) {
+  const hops = typeof proxyHopsValue === "string" && /^\\d+$/.test(proxyHopsValue) ? Number(proxyHopsValue) : NaN;
+  if (!Number.isInteger(hops) || hops < 1 || hops > 5 || !request || typeof request.ip !== "string" || !request.ip.trim()) {
+    throw Object.assign(new Error("Trusted proxy configuration is required for trial abuse controls."), { status: 503, code: "trial_proxy_configuration_unavailable" });
+  }
+  return request.ip.trim();
+}
+
 function createTrialIpHash(ipAddress, secret) {
   if (typeof ipAddress !== "string" || !ipAddress.trim() ||
       typeof secret !== "string" || secret.length < IP_HASH_SECRET_MIN_LENGTH) {
@@ -50,4 +58,4 @@ async function claimMarketDataTrial(serviceDb, userId, ipHash) {
   return result.data[0];
 }
 
-module.exports = { IP_HASH_SECRET_MIN_LENGTH, entitlementGateEnabled, assertMarketDataEntitlement, createTrialIpHash, claimMarketDataTrial };
+module.exports = { IP_HASH_SECRET_MIN_LENGTH, entitlementGateEnabled, assertMarketDataEntitlement, trustedClientIp, createTrialIpHash, claimMarketDataTrial };
