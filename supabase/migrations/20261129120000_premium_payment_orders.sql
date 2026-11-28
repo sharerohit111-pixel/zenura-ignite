@@ -50,7 +50,7 @@ grant select,insert,update,delete on public.premium_payment_orders to service_ro
 grant select,insert,update,delete on public.premium_payment_events to service_role;
 
 create or replace function public.create_premium_payment_order(p_user_id uuid,p_plan_key text,p_idempotency_key text)
-returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+returns jsonb language plpgsql security invoker set search_path=public,pg_temp as $$
 declare v_plan record; v_order public.premium_payment_orders; v_claimed boolean:=false;
 begin
   if p_user_id is null or p_idempotency_key !~ '^[A-Za-z0-9_-]{16,100}$' then raise exception 'invalid order request'; end if;
@@ -73,7 +73,7 @@ begin
 end $$;
 
 create or replace function public.attach_premium_payment_provider_order(p_order_id uuid,p_user_id uuid,p_provider_order_id text,p_provider_payload_hash text)
-returns boolean language plpgsql security definer set search_path=public,pg_temp as $$
+returns boolean language plpgsql security invoker set search_path=public,pg_temp as $$
 begin
   if p_provider_order_id is null or p_provider_order_id !~ '^order_[A-Za-z0-9]+$' or p_provider_payload_hash !~ '^[a-f0-9]{64}$' then return false; end if;
   update public.premium_payment_orders set provider_order_id=p_provider_order_id,provider_payload_sha256=p_provider_payload_hash,status='created',updated_at=now()
@@ -83,13 +83,13 @@ begin
 end $$;
 
 create or replace function public.fail_premium_payment_order(p_order_id uuid,p_user_id uuid,p_failure_code text)
-returns boolean language sql security definer set search_path=public,pg_temp as $$
+returns boolean language sql security invoker set search_path=public,pg_temp as $$
   update public.premium_payment_orders set status='failed',failure_code=left(coalesce(p_failure_code,'provider_error'),100),updated_at=now()
   where id=p_order_id and user_id=p_user_id and status in ('pending','creating') returning true
 $$;
 
 create or replace function public.record_premium_checkout_signature(p_order_id uuid,p_user_id uuid,p_provider_order_id text,p_provider_payment_id text)
-returns boolean language plpgsql security definer set search_path=public,pg_temp as $$
+returns boolean language plpgsql security invoker set search_path=public,pg_temp as $$
 begin
   update public.premium_payment_orders set checkout_signature_verified=true,checkout_verified_at=now(),provider_payment_id=coalesce(provider_payment_id,p_provider_payment_id),updated_at=now()
   where id=p_order_id and user_id=p_user_id and provider_order_id=p_provider_order_id and status in ('created','paid')
@@ -98,7 +98,7 @@ begin
 end $$;
 
 create or replace function public.cancel_premium_payment_order(p_order_id uuid,p_user_id uuid)
-returns boolean language plpgsql security definer set search_path=public,pg_temp as $$
+returns boolean language plpgsql security invoker set search_path=public,pg_temp as $$
 begin
   update public.premium_payment_orders set status='cancelled',updated_at=now()
   where id=p_order_id and user_id=p_user_id and status in ('pending','creating','created');
@@ -108,7 +108,7 @@ end $$;
 create or replace function public.process_premium_payment_event(
   p_event_id text,p_event_type text,p_provider_order_id text,p_provider_payment_id text,
   p_amount_paise integer,p_currency text,p_payload_hash text,p_received_at timestamptz
-) returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
+) returns jsonb language plpgsql security invoker set search_path=public,pg_temp as $$
 declare v_order public.premium_payment_orders; v_refund_full boolean; v_inserted integer; v_existing_hash text;
 begin
   if p_event_id is null or p_event_id='' or p_event_id !~ '^[A-Za-z0-9_-]{1,200}$'
@@ -143,7 +143,7 @@ begin
     if v_order.status not in ('created','cancelled','failed') then raise exception 'order is not payable'; end if;
     update public.premium_payment_orders set status='paid',provider_payment_id=p_provider_payment_id,paid_at=coalesce(p_received_at,now()),updated_at=now()
       where id=v_order.id;
-    perform 1 from auth.users where id=v_order.user_id for update;
+    perform pg_advisory_xact_lock(hashtextextended(v_order.user_id::text,0));
     insert into public.premium_entitlements(user_id,source,source_reference,status,starts_at,ends_at)
     values(v_order.user_id,'one_time_purchase','razorpay:'||p_provider_payment_id,'active',
       greatest(coalesce(p_received_at,now()),coalesce((select max(ends_at) from public.premium_entitlements where user_id=v_order.user_id and status='active' and ends_at>coalesce(p_received_at,now())),coalesce(p_received_at,now()))),
@@ -166,7 +166,7 @@ begin
 end $$;
 
 create or replace function public.get_premium_payment_history(p_user_id uuid)
-returns jsonb language sql security definer set search_path=public,pg_temp as $$
+returns jsonb language sql security invoker set search_path=public,pg_temp as $$
   select jsonb_build_object(
     'orders',coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'planKey',o.plan_key,'amountPaise',o.amount_paise,'currency',o.currency,'status',o.status,'createdAt',o.created_at,'paidAt',o.paid_at,'failureCode',o.failure_code) order by o.created_at desc) from public.premium_payment_orders o where o.user_id=p_user_id),'[]'::jsonb),
     'entitlements',coalesce((select jsonb_agg(jsonb_build_object('source',e.source,'status',e.status,'startsAt',e.starts_at,'endsAt',e.ends_at) order by e.created_at desc) from public.premium_entitlements e where e.user_id=p_user_id),'[]'::jsonb)
