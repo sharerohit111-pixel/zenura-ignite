@@ -34,6 +34,8 @@ test("Angel One refresh is authenticated, user-scoped and stores only encrypted 
   assert.match(source, /const \{ user \} = await auth\(req\)/);
   assert.match(source, /\.eq\("user_id", user\.id\)\.eq\("broker_name", "angel_one"\)/);
   assert.match(source, /Authorization: "Bearer " \+ session\.jwtToken/);
+  assert.match(source, /net\.isIP\(clientLocalIp\) !== 4/);
+  assert.match(source, /connection_status !== "connected"/);
   assert.match(source, /body: JSON\.stringify\(\{ refreshToken: session\.refreshToken \}\)/);
   assert.match(source, /access_token_ciphertext: encryptedBundle/);
   assert.match(source, /\.eq\("access_token_ciphertext", row\.access_token_ciphertext\)/);
