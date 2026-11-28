@@ -1,0 +1,28 @@
+name: S-TRADE Portfolio Workspace Tests
+on:
+  pull_request:
+    paths:
+      - "markets/stocks/portfolio-workspace.mjs"
+      - "markets/stocks/portfolio-workspace-page.mjs"
+      - "markets/stocks/portfolio.html"
+      - "markets/stocks/portfolio-workspace.css"
+      - "market-gateway/test/portfolio-workspace.test.mjs"
+      - ".github/workflows/s-trade-portfolio-workspace.yml"
+  push:
+    branches:
+      - "feature/s-trade-portfolio-pnl-history-2026-11-29"
+    paths:
+      - "markets/stocks/portfolio-workspace.mjs"
+      - "market-gateway/test/portfolio-workspace.test.mjs"
+      - ".github/workflows/s-trade-portfolio-workspace.yml"
+jobs:
+  portfolio-workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run isolated portfolio accounting regressions
+        working-directory: market-gateway
+        run: node --test test/portfolio-workspace.test.mjs
