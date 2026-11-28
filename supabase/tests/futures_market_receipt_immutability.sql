@@ -68,6 +68,15 @@ BEGIN
     RAISE EXCEPTION 'Futures LIMIT cancellation lifecycle was blocked';
   END IF;
 
+  INSERT INTO public.paper_futures_fills(
+    order_id,user_id,execution_id,fill_sequence,quantity,
+    execution_price_paise,gross_paise,allocated_margin_paise,
+    charges_paise,realized_pnl_paise,quote_timestamp_ms,simulation_only
+  ) VALUES (
+    repeat('e',64),'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    'immutable-fill-test',1,25,10000,250000,0,100,0,v_now,true
+  );
+
   -- Futures execution fills are append-only even for the privileged runtime role.
   IF has_table_privilege('service_role','public.paper_futures_fills','UPDATE')
      OR has_table_privilege('service_role','public.paper_futures_fills','DELETE') THEN
