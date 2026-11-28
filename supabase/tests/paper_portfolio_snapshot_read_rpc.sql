@@ -108,6 +108,58 @@ begin
 end
 $snapshot_user_one$;
 
+reset role;
+
+-- A filled order without a fill receipt and a fill without its matching cash-ledger
+-- event must downgrade stream coverage rather than presenting lifetime P&L as complete.
+insert into public.paper_orders(
+ order_id,user_id,request_fingerprint,instrument_key,trading_symbol,exchange,
+ side,product,order_type,status,quantity,execution_price_paise,gross_paise,
+ realized_pnl_paise,quote_timestamp_ms,quote_age_ms,reservation_released,
+ simulation_only,filled_at
+) values
+ (repeat('e',64),'11111111-1111-4111-8111-111111111111',repeat('1',64),
+  'MOCK|NSE|UNLEDGERED','UNLEDGERED','NSE','SELL','DELIVERY','MARKET','FILLED',1,
+  11000,11000,1000,1764300000000,1000,true,true,statement_timestamp()),
+ (repeat('f',64),'11111111-1111-4111-8111-111111111111',repeat('2',64),
+  'MOCK|NSE|NOFILL','NOFILL','NSE','BUY','DELIVERY','MARKET','FILLED',1,
+  12000,12000,0,1764300000000,1000,true,true,statement_timestamp());
+
+insert into public.paper_equity_fills(
+ user_id,order_id,execution_id,instrument_key,exchange,product,side,
+ quantity,execution_price_paise,gross_paise,charges_paise,charges_breakdown,
+ cash_delta_paise,realized_pnl_paise,quote_timestamp_ms
+) values (
+ '11111111-1111-4111-8111-111111111111',repeat('e',64),'unledgered-fill',
+ 'MOCK|NSE|UNLEDGERED','NSE','DELIVERY','SELL',1,11000,11000,0,'{}'::jsonb,
+ 11000,1000,1764300000000
+);
+
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',true);
+
+do $snapshot_incomplete_sources$
+declare
+ v_snapshot jsonb;
+begin
+ v_snapshot:=public.get_paper_portfolio_snapshot();
+ if v_snapshot#>>'{assets,EQUITY,coverage,executions,complete}'<>'false' then
+   raise exception 'Filled Equity order without a fill must downgrade execution coverage';
+ end if;
+ if v_snapshot#>>'{assets,EQUITY,coverage,accountingEvents,complete}'<>'false' then
+   raise exception 'Equity fill without matching cash-ledger evidence must downgrade accounting coverage';
+ end if;
+ if not (v_snapshot->'diagnostics' @> '["EQUITY_FILLED_ORDER_WITHOUT_FILL_RECEIPT"]'::jsonb) then
+   raise exception 'Missing-fill diagnostic was not returned';
+ end if;
+ if not (v_snapshot->'diagnostics' @> '["EQUITY_FILL_CASH_LEDGER_PARITY_FAILED"]'::jsonb) then
+   raise exception 'Cash-ledger parity diagnostic was not returned';
+ end if;
+end
+$snapshot_incomplete_sources$;
+
+reset role;
+
 select set_config('request.jwt.claims','{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}',true);
 
 do $snapshot_user_two$
