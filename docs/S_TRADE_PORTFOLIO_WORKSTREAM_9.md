@@ -6,7 +6,8 @@ Status: Draft-only follow-up to Portfolio Workspace PR #334. This PR is based on
 - Portfolio Workspace Tests run 46197927943 completed successfully. Do not rerun that unchanged run or rebuild its implementation.
 - In SQL smoke run 46197927941, ordered migrations, the authenticated portfolio snapshot RPC test, the two-user isolation assertions, the equity fill/cash-ledger parity assertions, and the other named SQL checks completed successfully.
 - The SQL smoke job failed only at the final full market-gateway regression step: 584 passed, 37 skipped, 3 failed.
-- The three failures were two NSE/BSE Intraday LIMIT quote worker tests (expected one fill, observed zero) and paper-wallet.test.js (PAPER_WALLET_STATE_INVALID). These are not failures from the portfolio workspace test or portfolio snapshot RPC step.
+- The two NSE/BSE Intraday LIMIT tests use Date.now() and a mocked session, but the shared eligibility policy independently rejects Saturday/Sunday and out-of-session times. Run 46197927941 executed on Sunday 2026-11-29 at approximately 04:13 IST, so these test fixtures were time-dependent and could not fill. The tests should use a fixed in-session weekday clock or inject the clock; this is not evidence of a Portfolio defect.
+- The paper-wallet.test.js failure is pre-existing: the same `PAPER_WALLET_STATE_INVALID` starting-capital failure appears in PR #297 base workflow run 45977140006, before PR #334. The inspected wallet parser uses a double-escaped digit regex for string paise values, explaining why the numeric string fixture is rejected. This is a separate Wallet parser defect, not a Portfolio RPC failure.
 - PR #340 changes a regex in a different/stale base snapshot. The inspected PR #334 head already uses an unescaped [0-9] digit class; this follow-up adds strict calendar-date validation and India-market (+05:30) date boundaries rather than copying the stale regex-only patch.
 
 ## Added in this follow-up
