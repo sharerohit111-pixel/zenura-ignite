@@ -92,6 +92,9 @@ jobs:
           node --input-type=module --check < markets/stocks/account-settings.js
           node --test markets/stocks/account-settings.test.js
           node --check markets/stocks/stocks.js
+          node --input-type=module --check < markets/stocks/portfolio-workspace.mjs
+          node --input-type=module --check < markets/stocks/portfolio-workspace-page.mjs
+          node --test market-gateway/test/portfolio-workspace.test.mjs
           node --check markets/language-toggle.js
           if grep -Eiq 'firebase-client|firebase-auth|firebase-functions' markets/stocks/supabase-client.js markets/stocks/connect.js markets/stocks/email-auth.js markets/stocks/account-settings.js; then
             echo "Firebase authentication dependency remains in the new market app."
@@ -190,6 +193,8 @@ jobs:
             echo "Applying $migration"
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Verify authenticated read-only cross-asset portfolio snapshot RPC
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/paper_portfolio_snapshot_read_rpc.sql
       - name: Verify least-privilege Supabase market gateway service-role grants
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/market_gateway_service_role_grants.sql
       - name: Reconcile Indian-market Futures ledger cash, charges, realized P&L and margin
