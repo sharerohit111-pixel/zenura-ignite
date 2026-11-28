@@ -21,7 +21,7 @@ async function assertMarketDataEntitlement(serviceDb, userId, env = process.env)
     throw Object.assign(new Error("Market-data entitlement could not be verified."), { status: 503, code: "entitlement_check_failed" });
   }
   const row = result.data[0];
-  if (row.allowed !== true || !["premium", "free_trial"].includes(row.tier)) {
+  if (row.allowed !== true || !["premium", "free_trial"].includes(row.tier) || typeof row.ends_at !== "string" || !Number.isFinite(Date.parse(row.ends_at))) {
     throw Object.assign(new Error("An active five-day trial or Premium entitlement is required for live market data."), { status: 403, code: "market_data_entitlement_required" });
   }
   return Object.freeze({ enforced: true, allowed: true, tier: row.tier, reason: row.reason, endsAt: row.ends_at || null });
