@@ -1,0 +1,46 @@
+name: S-TRADE Chart Indicators Regression
+on:
+  pull_request:
+    paths:
+      - "markets/stocks/chart-time-utils.js"
+      - "markets/stocks/chart-engine.js"
+      - "markets/stocks/chart-indicators.js"
+      - "markets/stocks/stocks.js"
+      - "markets/stocks/index.html"
+      - "market-gateway/test/chart-time-utils.test.js"
+      - ".github/workflows/s-trade-chart-indicators.yml"
+  push:
+    branches:
+      - feature/s-trade-charts-indicators-clean-2026-11-29
+    paths:
+      - "markets/stocks/chart-time-utils.js"
+      - "markets/stocks/chart-engine.js"
+      - "markets/stocks/chart-indicators.js"
+      - "markets/stocks/stocks.js"
+      - "markets/stocks/index.html"
+      - "market-gateway/test/chart-time-utils.test.js"
+      - ".github/workflows/s-trade-chart-indicators.yml"
+permissions:
+  contents: read
+jobs:
+  chart-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax-check chart modules
+        run: |
+          node --check markets/stocks/chart-time-utils.js
+          node --check markets/stocks/chart-engine.js
+          node --check markets/stocks/chart-indicators.js
+          node --check markets/stocks/stocks.js
+      - name: Run chart period and freshness regression tests
+        run: node --test market-gateway/test/chart-time-utils.test.js
+      - name: Verify Demo/Live separation and chart wiring
+        run: |
+          grep -q 'chart-time-utils.js' markets/stocks/index.html
+          grep -q 'chart-engine.js' markets/stocks/index.html
+          ! grep -E 'paper-demo-adapter|mock/fixtures|demo-chart-data' market-gateway/server.js market-gateway/supabase-server.js
