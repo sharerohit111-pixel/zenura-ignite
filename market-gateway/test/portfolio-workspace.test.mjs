@@ -67,7 +67,7 @@ test("keeps lifetime realized P&L unavailable when any asset history is bounded"
   data.assets.OPTIONS.coverage.executions.scope = "PARTIAL";
   const view = buildPortfolioWorkspace(data);
   assert.equal(view.realizedPnlPaise, null);
-  assert.equal(view.observedRealizedPnlPaise, 0);
+  assert.equal(view.observedOverallRealizedPnlPaise, -50);
   assert.equal(view.chargesPaise, null);
 });
 
