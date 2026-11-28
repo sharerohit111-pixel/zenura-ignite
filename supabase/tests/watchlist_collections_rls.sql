@@ -92,6 +92,30 @@ begin
 end
 $spoofed_owner$;
 
+
+-- The per-user 20-list ceiling is enforced in the database, not only by an API pre-check.
+do $watchlist_count_limit$
+declare
+  i integer;
+begin
+  for i in 1..19 loop
+    insert into public.paper_watchlist_collections(user_id,name)
+    values ('b2000000-0000-4000-8000-000000000002','Bob list ' || i);
+  end loop;
+  begin
+    insert into public.paper_watchlist_collections(user_id,name)
+    values ('b2000000-0000-4000-8000-000000000002','Bob list 21');
+    raise exception 'Twenty-first watchlist was accepted';
+  exception when check_violation then
+    null;
+  end;
+  if (select count(*) from public.paper_watchlist_collections
+      where user_id='b2000000-0000-4000-8000-000000000002') <> 20 then
+    raise exception 'Watchlist count limit did not preserve exactly 20 rows';
+  end if;
+end
+$watchlist_count_limit$;
+
 do $alert_owner_fk$
 begin
   insert into public.paper_watchlist_alert_rules(user_id,collection_id,instrument_key,condition,threshold)
