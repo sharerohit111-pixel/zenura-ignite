@@ -40,10 +40,14 @@
 - Dhan and Zerodha remain excluded.
 
 ## Verification status
-- Focused Workstream 5 GitHub Actions run 46196918013 on commit `7217a6c47967b0cca4b4901979cf47f3c413c650`: 74 tests passed, 0 failed at that tested commit.
-- Follow-up regression CI run 46197507416 on head `f49ba7d53147a0f051afa312e48cbb3f1313002e` passed for the expanded provider/router/stream suite.
-- A broader gateway run had exposed a stale FYERS policy assertion; that assertion was corrected. Do not claim the entire gateway suite passed after the correction until rerun.
-- Current release blockers: exact provider-native identity cross-checks; shared distributed rate-limit injection and 429 handling tests; provider SDK binary decoding; provider heartbeat/auth-expiry semantics; end-to-end provider failover; cross-process worker lease; browser Demo-vs-Live isolation; written licensed NSE/BSE data distribution rights and qualified Indian counsel review.
+- Earlier focused Workstream 5 run 46198485624: **PASS**; provider adapters, rights policy, routing and stream lifecycle tests passed after the first compliance hardening.
+- Paired SQL smoke / complete market-gateway regression run 46198485609: **PASS**; disposable PostgreSQL migration smoke, RLS, quota concurrency, order/ledger regression and build checks passed.
+- Later mandatory shared-quota + canonical-mapping run 46199037262: **FAIL** with two test-fixture omissions (integration router did not inject the newly mandatory limiter; one invalid-mapping assertion expected only the old error text). Both fixtures/assertions were corrected.
+- Latest strict-provenance run 46199071460: **FAIL** with 7/152 tests; the source-date regex was over-escaped and the invalid-mapping fixture had a stale expectation. These defects were corrected in subsequent commits. New head `8c6a4010254469e2fb82016da13fc8b27995b6d2` has a fresh Workstream 5 workflow queued; it is not yet a verified PASS. The corresponding SQL smoke run is also queued.
+- Router constructor now requires an injected distributed quota service. Tests use deterministic fake quota adapters only; no real provider or live feed is called.
+- Provider-native resolver now requires canonical instrument/exchange, provider ID/key/symbol and source date/SHA-256 fields. This validates the mapping envelope; it does not independently authenticate that the source file was published by the provider/exchange.
+- The adapter/router library is not yet composed into the production gateway's server entrypoints; no production feed activation is part of this PR. Existing server routes remain separately protected by documentary rights gates.
+- Remaining release blockers: authenticate provider/exchange instrument-master source at ingestion; verify actual router composition and server-side distributed quota RPC wiring; provider-specific 429/Retry-After and provider SDK heartbeat/auth-expiry behavior; real authorized provider failover; browser end-to-end Demo-vs-Live isolation; written licensed NSE/BSE data display/simulator/redistribution rights and separate qualified Indian counsel clearance.
 
 ## Release controls
 - `MARKET_DATA_RIGHTS_APPROVED` and `MARKET_DATA_REGULATORY_APPROVED` must remain false/unset.
