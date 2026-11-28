@@ -45,7 +45,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   }
   if (snapshot.ledgerReconciled !== false) fail("UNSUPPORTED_RECONCILIATION_ASSERTION");
   if (filters.asset && !ASSETS.has(filters.asset)) fail("INVALID_PORTFOLIO_ASSET_FILTER");
-  for (const key of ["from", "to"]) if (filters[key] && !/^\\d{4}-\\d{2}-\\d{2}$/.test(filters[key])) fail("INVALID_PORTFOLIO_DATE_FILTER");
+  for (const key of ["from", "to"]) if (filters[key] && !/^\d{4}-\d{2}-\d{2}$/.test(filters[key])) fail("INVALID_PORTFOLIO_DATE_FILTER");
   if (filters.from && filters.to && filters.from > filters.to) fail("INVALID_PORTFOLIO_DATE_RANGE");
   const account = snapshot.account;
   for (const key of ["cashPaise", "reservedCashPaise", "reservedMarginPaise"]) validateMoney(account[key]);
