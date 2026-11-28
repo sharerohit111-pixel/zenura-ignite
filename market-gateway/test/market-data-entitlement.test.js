@@ -31,7 +31,7 @@ test("expired/revoked/demo rows are denied and resolver failures fail closed", a
     { allowed: false, tier: "demo", reason: "no_active_trial_or_premium" },
     { allowed: false, tier: "demo", reason: "revoked" },
     { allowed: true, tier: "demo", reason: "invalid" },
-    { allowed: true, tier: "free_trial", reason: "missing-server-window" }
+    { allowed: true, tier: "free_trial", reason: "missing-server-window", ends_at: null }
   ]) {
     const db = { rpc: async () => ({ data: [row], error: null }) };
     await assert.rejects(assertMarketDataEntitlement(db, uid, env), { status: 403, code: "market_data_entitlement_required" });
