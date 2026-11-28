@@ -24,3 +24,11 @@ Only an adapter-verified evidence reference and provider event ID are retained. 
 
 ## Deployment boundary
 The migration is draft-only and depends on PR #329's base migration. Do not apply migrations, configure live webhook credentials, deploy, merge, or activate any production integration as part of this workstream.
+
+## Current provider verification evidence
+- Upstox's published developer webhook documentation describes order and GTT-order updates, not account-opening/referral conversion notifications: https://upstox.com/developer/api-documentation/webhook/
+- FYERS documents referral-stage visibility inside the broker's own Refer & Earn / My Referral area, including Yet to Open, Account Opened and Traded states; the public support article does not document a partner webhook/API for exporting those events: https://support.fyers.in/portal/en/kb/articles/how-can-i-track-the-status-of-my-fyers-referrals
+- FYERS referral eligibility also depends on account activation and first eligible trade; the public support flow requires use of the broker's own referral link and does not document a third-party callback carrying S-TRADE's internal click token: https://support.fyers.in/portal/en/kb/articles/how-to-share-your-fyers-referral-link
+- No Angel One affiliate conversion webhook/export contract is assumed by this implementation.
+
+Because the supplied URLs must remain unchanged, S-TRADE's internal click token is not injected into the broker URL. A provider adapter can correlate a conversion only if the broker supplies a documented, authenticated sub-ID/event mapping that carries the token, or an approved evidence-import process is separately implemented. Do not guess URL parameters or match conversions by timing alone.
