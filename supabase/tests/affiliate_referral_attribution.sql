@@ -12,7 +12,7 @@ DO $affiliate_test$
 DECLARE
   result jsonb;
   reward_count integer;
-  conversion_status text;
+  v_conversion_status text;
 BEGIN
   result := public.record_verified_affiliate_conversion(
     'upstox','provider-event-1',repeat('a',64),'partner-evidence-1',
@@ -50,11 +50,11 @@ BEGIN
     RAISE EXCEPTION 'Conversion outside 90-day attribution window was rewarded: %',result;
   END IF;
 
-  SELECT conversion_status INTO conversion_status
+  SELECT conversion_status INTO v_conversion_status
     FROM public.affiliate_conversion_events
    WHERE broker_name='fyers' AND provider_event_id='provider-event-outside-window';
-  IF conversion_status <> 'rejected' THEN
-    RAISE EXCEPTION 'Out-of-window evidence must be recorded as rejected, found %',conversion_status;
+  IF v_conversion_status <> 'rejected' THEN
+    RAISE EXCEPTION 'Out-of-window evidence must be recorded as rejected, found %',v_conversion_status;
   END IF;
 
   SELECT count(*) INTO reward_count FROM public.affiliate_conversion_events
