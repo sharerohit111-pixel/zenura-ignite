@@ -113,7 +113,7 @@ begin
 
   -- A pending event may be promoted only when its broker, event ID, click and
   -- provider timestamp all match. A rejected or already-verified event is terminal.
-  insert into public.affiliate_conversion_events(
+  insert into public.affiliate_conversion_events as existing(
     broker_name,provider_event_id,affiliate_click_id,user_id,conversion_status,
     evidence_reference,provider_event_at,verified_at
   ) values (
@@ -125,10 +125,10 @@ begin
         evidence_reference=excluded.evidence_reference,
         verified_at=excluded.verified_at,
         updated_at=now()
-    where public.affiliate_conversion_events.conversion_status='pending'
-      and public.affiliate_conversion_events.affiliate_click_id=excluded.affiliate_click_id
-      and public.affiliate_conversion_events.user_id=excluded.user_id
-      and public.affiliate_conversion_events.provider_event_at=excluded.provider_event_at
+    where existing.conversion_status='pending'
+      and existing.affiliate_click_id=excluded.affiliate_click_id
+      and existing.user_id=excluded.user_id
+      and existing.provider_event_at=excluded.provider_event_at
   returning * into v_event;
   v_inserted := found;
 
