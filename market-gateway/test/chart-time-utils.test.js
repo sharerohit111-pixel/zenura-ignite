@@ -41,7 +41,7 @@ test("stale or absent full-feed depth never appears as current",()=>{
  assert.equal(normalizeDepth({fullFeed:{indexFF:{ltpc:{ltp:100,ltt:String(now)}}}},now).status,"unavailable");
 });
 
-const {normalizeCandles}=require("../../markets/stocks/chart-time-utils.js");
+const {normalizeCandles,matchesChartRequest}=require("../../markets/stocks/chart-time-utils.js");
 test("historical candle normalization rejects future, malformed OHLC and negative volume",()=>{
  const now=1800000000000;
  const rows=[
@@ -79,4 +79,14 @@ test("1-minute and 15-minute candle buckets preserve exact IST boundaries",()=>{
 test("hourly session anchor remains stable across lunch and afternoon bars",()=>{
  assert.equal(periodBucket(ist("2026-11-29T12:14:59"),{type:"hour",span:1}),ist("2026-11-29T11:15:00"));
  assert.equal(periodBucket(ist("2026-11-29T14:14:59"),{type:"hour",span:1}),ist("2026-11-29T13:15:00"));
+});
+
+test("historical response is bound to the exact selected instrument and timeframe generation",()=>{
+ const current={instrument:{instrument_key:"NSE_EQ|INE001A01036"},timeframe:"5m",version:9};
+ const request={instrumentKey:"NSE_EQ|INE001A01036",timeframe:"5m",version:9};
+ assert.equal(matchesChartRequest(request,current),true);
+ assert.equal(matchesChartRequest({...request,instrumentKey:"NSE_EQ|INE002A01018"},current),false);
+ assert.equal(matchesChartRequest({...request,timeframe:"1m"},current),false);
+ assert.equal(matchesChartRequest({...request,version:8},current),false);
+ assert.equal(matchesChartRequest(null,current),false);
 });
