@@ -14,7 +14,7 @@ test("Angel One refresh response requires a complete bounded token bundle", () =
     jwtToken: "jwt", refreshToken: "refresh", feedToken: "feed"
   } }), false);
   assert.equal(isValidRefreshResponse({ status: true, data: {
-    jwtToken: "jwt\\n", refreshToken: "refresh", feedToken: "feed"
+    jwtToken: "jwt\\u0001", refreshToken: "refresh", feedToken: "feed"
   } }), false);
   assert.equal(isValidRefreshResponse({ status: true, data: {
     jwtToken: "j".repeat(16385), refreshToken: "refresh", feedToken: "feed"
