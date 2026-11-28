@@ -1,14 +1,15 @@
 "use strict";
 
-// Broker API access is not itself a licence to redistribute exchange data.
-// Providers that require affirmative written approval remain conditional.
+// Public S-TRADE paper trading is a third-party display/simulation use.
+// Current official provider terms do not authorize that use. Do not infer
+// permission from free API access, user credentials, or caller-supplied flags.
 const PROVIDER_PAPER_TRADING_POLICY = Object.freeze({
-  upstox: Object.freeze({ status: "approval_required", reason: "Upstox API Usage Policy prohibits displaying broker API market data to other users; a separate written distribution right is not presently established." }),
-  angelone: Object.freeze({ status: "approval_required", reason: "SmartAPI technical access is documented, but Angel One states its client feed may not be redistributed; written product-specific rights are missing." }),
-  fyers: Object.freeze({ status: "approval_required", reason: "FYERS API terms contemplate public/client-facing trading platforms subject to applicable regulatory approvals; written S-TRADE data rights and approvals are not established." }),
+  upstox: Object.freeze({ status: "prohibited", reason: "Upstox API Usage Policy prohibits displaying API market data to other users and expressly disallows educational/paper-trading platforms from showing it. The policy says Upstox does not offer redistribution arrangements." }),
+  fyers: Object.freeze({ status: "prohibited", reason: "FYERS API Terms §11 expressly prohibit using exchange data for paper trading, gaming and virtual trading; §12 requires prior written consent for public display, redistribution and cached copies. No applicable written exception is evidenced for S-TRADE." }),
+  angelone: Object.freeze({ status: "prohibited", reason: "Angel One SmartAPI FAQ establishes technical/free API access only. SmartAPI moderator guidance expressly says client price feeds cannot be further redistributed. No written S-TRADE exception is evidenced." }),
   kite: Object.freeze({ status: "prohibited", reason: "Kite Connect terms expressly prohibit using its APIs/live market data for virtual or mock trading apps." }),
   dhan: Object.freeze({ status: "prohibited", reason: "Dhan support states paper trading with virtual funds and live market data is not supported." }),
-  licensed_vendor: Object.freeze({ status: "approval_required", reason: "A current contract must expressly grant display, simulator use, user scope, and redistribution rights." }),
+  licensed_vendor: Object.freeze({ status: "approval_required", reason: "A current exchange-authorized vendor contract must expressly grant display, simulator use, user scope, redistribution, retention and attribution rights, plus separate regulatory clearance." }),
 });
 
 function providerPaperTradingPolicy(providerId) {
