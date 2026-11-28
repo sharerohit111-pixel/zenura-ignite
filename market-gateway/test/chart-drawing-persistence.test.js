@@ -13,9 +13,9 @@ function makeHarness(savedRows=[]){
     paper_chart_drawings:savedRows,
     paper_chart_templates:[]
   };
-  const builder=(table,operation="select",record=null)=>({
+  const builder=(table,operation="select",record=null)=>{\n    const filters=[];\n    const matches=row=>filters.every(([key,value])=>row?.[key]===value);\n    return ({
     select(){return this;},
-    eq(){return this;},
+    eq(key,value){filters.push([key,value]);return this;},
     order(){return this;},
     limit(){return this;},
     update(value){operation="update";record=value;return this;},
@@ -99,4 +99,16 @@ test("saved drawings survive remount and retain their Supabase identity",async()
   restored[0].onRemoved({overlay:restored[0]});
   await new Promise(resolve=>setTimeout(resolve,0));
   assert.ok(h.writes.some(write=>write.operation==="delete"&&write.table==="paper_chart_drawings"));
+});
+
+test("saved drawings load only for the authenticated user, instrument and timeframe",async()=>{
+  const matching={drawing_id:"owned-current",user_id:"user-1",instrument_key:"NSE_EQ|TEST",timeframe:"5m",drawing_type:"TRENDLINE",payload:{overlayName:"straightLine",points:[{timestamp:1800000000000,value:100},{timestamp:1800000000300,value:105}]}};
+  const h=makeHarness([
+    matching,
+    {...matching,drawing_id:"other-user",user_id:"user-2"},
+    {...matching,drawing_id:"other-symbol",instrument_key:"NSE_EQ|OTHER"},
+    {...matching,drawing_id:"other-period",timeframe:"15m"}
+  ]);
+  await h.api.mount({container:h.container,instrument:{instrument_key:"NSE_EQ|TEST",trading_symbol:"TEST"},timeframe:"5m",gateway:"https://example.invalid",getAccessToken:async()=>"token",supabase:h.supabase});
+  assert.deepEqual(h.chart.getOverlays().map(item=>item.id),["owned-current"]);
 });
