@@ -14,7 +14,7 @@ test("FYERS token response must be successful and contain a bounded access token
 test("FYERS refresh tokens are accepted only as bounded, control-free strings", () => {
   assert.equal(isUsableFyersRefreshToken("refresh-token"), true);
   assert.equal(isUsableFyersRefreshToken(""), false);
-  assert.equal(isUsableFyersRefreshToken("bad\\nvalue"), false);
+  assert.equal(isUsableFyersRefreshToken("bad\nvalue"), false);
   assert.equal(isUsableFyersRefreshToken("r".repeat(16385)), false);
 });
 
