@@ -1,7 +1,8 @@
 import { supabase } from "./supabase-client.js";
 import { buildPortfolioWorkspace, exportPortfolioCsv } from "./portfolio-workspace.mjs";
 const $ = id => document.getElementById(id);
-const gateway = (document.querySelector('meta[name="market-gateway-url"]')?.content || "").trim().replace(/\\/+$/, "");
+let gateway = (document.querySelector('meta[name="market-gateway-url"]')?.content || "").trim();
+while (gateway.endsWith("/")) gateway = gateway.slice(0, -1);
 const money = value => value == null ? "Unavailable" : "₹" + (value / 100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 let snapshot = null, view = null, tab = "positions";
 const columns = {
