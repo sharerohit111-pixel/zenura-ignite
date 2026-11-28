@@ -37,6 +37,10 @@
       !Number.isFinite(maxFutureSkewMs)||maxFutureSkewMs<0)return false;
     const age=now-quote.tradeTimeMs;return age<=maxAgeMs&&age>=-maxFutureSkewMs;
   }
+  function matchesChartRequest(request,current){
+    return !!request&&!!current&&request.instrumentKey===current.instrument?.instrument_key&&
+      request.timeframe===current.timeframe&&request.version===current.version;
+  }
   // Historical bars may be old by design; reject malformed bars and timestamps
   // materially ahead of the local clock, never valid historical sessions.
   function normalizeCandles(candles,now=Date.now(),options={}){
@@ -58,5 +62,5 @@
     }
     return [...byTime.values()].sort((a,b)=>a.timestamp-b.timestamp);
   }
-  return Object.freeze({partsAt,periodBucket,isFreshQuote,normalizeCandles});
+  return Object.freeze({partsAt,periodBucket,isFreshQuote,normalizeCandles,matchesChartRequest});
 });
