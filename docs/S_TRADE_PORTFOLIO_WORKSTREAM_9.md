@@ -14,6 +14,7 @@ Status: Draft-only follow-up to Portfolio Workspace PR #334. This PR is based on
 - Strict calendar-date validation rejects impossible dates (for example, a non-leap-year February 29).
 - Date-range filtering uses the Indian market calendar day boundary (+05:30).
 - Regression fixtures cover combined Equity/Futures/Options realized P&L and source-specific charge semantics.
+- Additional unrealized P&L golden vectors cover long Equity, short Futures and long Options; future-dated marks suppress aggregate valuation rather than being accepted.
 - Regression fixtures cover Holdings as the positive Equity Delivery subset of Positions, while keeping Intraday Equity and derivative positions separate.
 - Receipt export tests assert source table/key provenance for execution and settlement receipts.
 
