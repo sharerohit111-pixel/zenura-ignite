@@ -158,7 +158,7 @@ begin
     return jsonb_build_object('duplicate',false,'status','paid');
   elsif p_event_type='payment.failed' then
     if p_provider_order_id is distinct from v_order.provider_order_id or p_amount_paise is distinct from v_order.amount_paise or p_currency is distinct from 'INR' then raise exception 'failed payment does not match reserved order'; end if;
-    if v_order.status not in ('paid','cancelled') then update public.premium_payment_orders set status='created',failure_code='provider_payment_failed',updated_at=now() where id=v_order.id; end if;
+    if v_order.status not in ('paid','cancelled') then update public.premium_payment_orders set status='failed',failure_code='provider_payment_failed',updated_at=now() where id=v_order.id; end if;
     return jsonb_build_object('duplicate',false,'status','failed');
   elsif p_event_type='refund.processed' then
     if p_provider_payment_id is distinct from v_order.provider_payment_id or p_currency is distinct from 'INR'
