@@ -54,6 +54,8 @@ function createAffiliateRouter({express,auth,serviceDb,adapters={},now=()=>Date.
       if(!data||Date.parse(data.attribution_expires_at)<=now())
         return res.status(410).json({error:"Referral link is invalid or expired."});
       res.set("Cache-Control","no-store");
+      res.set("Referrer-Policy","no-referrer");
+      res.set("X-Robots-Tag","noindex, nofollow");
       return res.redirect(302,APPROVED_BROKER_LINKS[broker]);
     }catch{return res.status(503).json({error:"Referral redirect is temporarily unavailable."});}
   });
