@@ -9,7 +9,30 @@ select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001'
 insert into public.paper_watchlist_collections(id,user_id,name,instrument_keys,is_default)
 values ('a1000000-0000-4000-8000-0000000000a1','a1000000-0000-4000-8000-000000000001','Alice private list',array['NSE_EQ|ALICE'],true);
 select set_config('request.jwt.claim.sub','b2000000-0000-4000-8000-000000000002',true);
-do $$
+
+-- Duplicate rename is rejected without changing either saved list.
+do $
+begin
+  begin
+    update public.paper_watchlist_collections
+       set name='Bob private list'
+     where id='b2000000-0000-4000-8000-0000000000b2';
+    raise exception 'Duplicate watchlist rename was accepted';
+  exception when unique_violation then
+    null;
+  end;
+end
+$;
+-- Deleting the default restores the earliest remaining list atomically.
+select public.delete_paper_watchlist_collection('b2000000-0000-4000-8000-0000000000b2');
+do $
+begin
+  if not exists(select 1 from public.paper_watchlist_collections where name='Bob private list' and is_default) then
+    raise exception 'Deleting the default did not restore a remaining default list';
+  end if;
+end
+$;
+do $
 begin
   if exists(select 1 from public.paper_watchlist_collections where name='Alice private list') then
     raise exception 'User B can read User A Watchlist data';
