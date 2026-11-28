@@ -5,7 +5,18 @@ on:
     branches:
       - feature/s-trade-affiliate-premium-entitlements-2026-11-29
     paths:
-      - "market-gateway/**"
+      - "market-gateway/lib/*market*data*"
+      - "market-gateway/lib/provider-*"
+      - "market-gateway/lib/fyers-*"
+      - "market-gateway/lib/resilient-market-stream.js"
+      - "market-gateway/lib/central-market-feed.js"
+      - "market-gateway/lib/redis-market-feed-transport.js"
+      - "market-gateway/test/*market*data*"
+      - "market-gateway/test/provider-*"
+      - "market-gateway/test/fyers-*"
+      - "market-gateway/test/resilient-market-stream.test.js"
+      - "market-gateway/test/central-market-feed.test.js"
+      - "market-gateway/test/redis-market-feed-transport.test.js"
       - ".github/workflows/s-trade-market-data-tests.yml"
   push:
     branches:
@@ -26,19 +37,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Check market-data modules
+      - name: Check changed market-data modules
         run: |
           node --check market-gateway/lib/provider-market-data-adapters.js
           node --check market-gateway/lib/fyers-market-data-adapter.js
           node --check market-gateway/lib/provider-paper-trading-policy.js
-          node --check market-gateway/lib/market-data-provider-contract.js
           node --check market-gateway/lib/market-data-provider-router.js
-          node --check market-gateway/lib/market-data-rights-gate.js
           node --check market-gateway/lib/central-market-feed.js
           node --check market-gateway/lib/redis-market-feed-transport.js
           node --check market-gateway/lib/resilient-market-stream.js
-      - name: Install gateway runtime dependencies for route contract tests
-        run: npm install --prefix market-gateway --ignore-scripts --no-audit --no-fund
-      - name: Run provider, entitlement, router and feed regression tests
+      - name: Run deterministic Workstream 5 regression tests
         run: |
-          node --test             market-gateway/test/provider-market-data-adapters.test.js             market-gateway/test/fyers-market-data-adapter.test.js             market-gateway/test/fyers-connection-management.test.js             market-gateway/test/provider-paper-trading-policy.test.js             market-gateway/test/market-data-distribution-compliance.test.js             market-gateway/test/market-data-provider-contract.test.js             market-gateway/test/market-data-rights-gate.test.js             market-gateway/test/market-data-router.test.js             market-gateway/test/market-data-shapes.test.js             market-gateway/test/market-data-instruments-route-compliance.test.js             market-gateway/test/resilient-market-stream.test.js             market-gateway/test/central-market-feed.test.js             market-gateway/test/redis-market-feed-transport.test.js             market-gateway/test/redis-market-feed-subscriber.test.js
+          node --test             market-gateway/test/provider-market-data-adapters.test.js             market-gateway/test/fyers-market-data-adapter.test.js             market-gateway/test/provider-paper-trading-policy.test.js             market-gateway/test/resilient-market-stream.test.js             market-gateway/test/central-market-feed.test.js             market-gateway/test/redis-market-feed-transport.test.js

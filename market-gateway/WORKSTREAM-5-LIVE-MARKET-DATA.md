@@ -26,7 +26,6 @@
 - SEBI real-time data sharing circular: https://www.sebi.gov.in/sebi_data/attachdocs/may-2024/1716559553659.pdf
 
 ## Implementation
-
 - `lib/fyers-market-data-adapter.js`: isolated injected FYERS adapter for quotes, depth, historical candles, instrument master and stream handles.
 - `lib/provider-market-data-adapters.js`: existing Upstox and Angel One adapters retained.
 - `lib/provider-paper-trading-policy.js`: Upstox public multi-user display is blocked by policy; FYERS and Angel One require explicit rights and regulatory approval; unknown providers fail closed. Dhan and Zerodha remain excluded.
@@ -35,18 +34,15 @@
 - Demo remains deterministic synthetic fixtures only. No provider fallback may populate Demo or bypass rights checks.
 
 ## Verification status
-
-- Deterministic unit tests added for FYERS adapter, provider rights policy, and stream heartbeat/reconnect lifecycle.
-- GitHub Actions run 46196656055 was observed in progress; it is the repository's broad SQL regression workflow, not a dedicated proof that every new Workstream 5 test passed.
-- Dedicated exact-head market-gateway test result remains pending. Do not label tests passed until exact-head CI reports completion.
-- Full provider SDK binary decoding, exact provider heartbeat-frame semantics, auth-expiry reconnect, cross-process worker lease, end-to-end provider failover, browser Demo-vs-Live isolation and licensed NSE/BSE distribution remain release blockers.
+- Focused Workstream 5 GitHub Actions run 46196918013 on commit `7217a6c47967b0cca4b4901979cf47f3c413c650`: **74 tests passed, 0 failed**. This includes provider adapters, entitlement and distribution policy, router, instrument route contract, central feed, Redis transport and heartbeat/reconnect tests.
+- A broader market-gateway regression run exposed one stale test assertion that still classified FYERS as prohibited. The assertion was corrected to match the updated approval-required policy. The full gateway suite has **not** been rerun after that correction; do not label the full suite passed.
+- Provider SDK binary decoding, exact provider heartbeat-frame semantics, auth-expiry reconnect, cross-process worker lease, end-to-end provider failover, browser Demo-vs-Live isolation and licensed NSE/BSE distribution remain release blockers.
 
 ## Release blockers
-
 1. Written S-TRADE-specific provider permission for public display, paper simulation, downstream users, derived data, cache/retention, user/device limits and attribution.
 2. Written upstream NSE/BSE data rights and sublicensing permissions.
 3. Indian securities counsel review of SEBI real-time data sharing and virtual trading/gaming advisories and applicable amendments.
 4. Provider-specific API account/entitlement verification. No no-cost pricing statement substitutes for data rights.
-5. Exact-head CI and end-to-end tests.
+5. Full gateway regression rerun and provider-specific end-to-end tests.
 
 Until documentary gates are satisfied, both market-data approval environment flags must remain false/unset. Do not purchase subscriptions, deploy or enable production live data.
