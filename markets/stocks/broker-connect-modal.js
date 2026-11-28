@@ -137,7 +137,52 @@
       first.focus();
     }
   });
+  async function loadAffiliateReport() {
+    const button = root.querySelector("[data-affiliate-report-load]");
+    const statusNode = root.querySelector("[data-affiliate-report-status]");
+    const summaryNode = root.querySelector("[data-affiliate-report-summary]");
+    const rowsNode = root.querySelector("[data-affiliate-report-rows]");
+    if (!button || typeof window.ZENURA_GET_AFFILIATE_REPORT !== "function") {
+      if (statusNode) statusNode.textContent = "Secure reporting is unavailable until sign-in and gateway setup.";
+      return;
+    }
+    button.disabled = true;
+    if (statusNode) statusNode.textContent = "Loading your private affiliate report…";
+    try {
+      const report = await window.ZENURA_GET_AFFILIATE_REPORT();
+      const summary = report.summary || {};
+      summaryNode.replaceChildren();
+      [["Clicks",summary.clicks],["Verified conversions",summary.verifiedConversions],["90-day rewards",summary.issuedRewards]].forEach(([label,value]) => {
+        const item = el("div","affiliate-report-stat");
+        item.append(el("span","",label),el("b","",String(Number(value)||0)));
+        summaryNode.append(item);
+      });
+      summaryNode.hidden = false;
+      rowsNode.replaceChildren();
+      [["Upstox","upstox"],["FYERS","fyers"],["Angel One","angel_one"]].forEach(([label,key]) => {
+        const data = report.byBroker?.[key] || {};
+        const row = document.createElement("tr");
+        [label,String(Number(data.clicks)||0),String(Number(data.verifiedConversions)||0)].forEach(value => {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.append(cell);
+        });
+        rowsNode.append(row);
+      });
+      if (statusNode) statusNode.textContent = "Report updated. Only your authenticated account's activity is shown.";
+    } catch (error) {
+      if (statusNode) statusNode.textContent = error?.message || "Affiliate report could not be loaded.";
+      summaryNode.hidden = true;
+      rowsNode.replaceChildren();
+      const row = document.createElement("tr"), cell = document.createElement("td");
+      cell.colSpan = 3; cell.textContent = "Report unavailable.";
+      row.append(cell); rowsNode.append(row);
+    } finally {
+      button.disabled = false;
+    }
+  }
   render();
+  root.querySelector("[data-affiliate-report-load]")?.addEventListener("click",loadAffiliateReport);
   document.body.classList.add("broker-connect-open");
   root.querySelector("[data-close-broker-modal]")?.focus();
   refreshFyersStatus();
