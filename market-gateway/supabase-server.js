@@ -249,18 +249,24 @@ app.get("/upstox/oauth/callback",async(req,res)=>{
       method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},
       body:new URLSearchParams({code,client_id:UPSTOX_CLIENT_ID,client_secret:UPSTOX_CLIENT_SECRET,redirect_uri:VALID_UPSTOX_REDIRECT_URI,grant_type:"authorization_code"})
     });
-    const tokenPayload=await readProviderJson(tokenResponse);
-    if(!tokenResponse.ok||!isUsableUpstoxTokenResponse(tokenPayload))return finish("error");
-    const issuedAt=new Date(),expiresAt=new Date(nextUpstoxTokenExpiry(issuedAt.getTime()));
-    const scopes=Array.isArray(tokenPayload.scope)?tokenPayload.scope.filter(x=>typeof x==="string").slice(0,30):[];
-    const {data:saved,error:saveError}=await serviceDb.rpc("save_upstox_connection",{
-      p_user_id:stateData.user_id,p_generation:stateData.connection_generation,
-      p_token_ciphertext:encryptUpstoxToken(tokenPayload.access_token,ENC_KEY),
-      p_token_type:tokenPayload.token_type||"Bearer",p_token_expires_at:expiresAt.toISOString(),
-      p_token_issued_at:issuedAt.toISOString(),p_scopes:scopes,p_now_ms:issuedAt.getTime()
-    });
-    if(saveError||saved!==true)return finish("error");
-    finish("connected");
+    let tokenPayload=null;
+    try{
+      tokenPayload=await readProviderJson(tokenResponse);
+      if(!tokenResponse.ok||!isUsableUpstoxTokenResponse(tokenPayload))return finish("error");
+      const issuedAt=new Date(),expiresAt=new Date(nextUpstoxTokenExpiry(issuedAt.getTime()));
+      const scopes=Array.isArray(tokenPayload.scope)?tokenPayload.scope.filter(x=>typeof x==="string").slice(0,30):[];
+      const {data:saved,error:saveError}=await serviceDb.rpc("save_upstox_connection",{
+        p_user_id:stateData.user_id,p_generation:stateData.connection_generation,
+        p_token_ciphertext:encryptUpstoxToken(tokenPayload.access_token,ENC_KEY),
+        p_token_type:tokenPayload.token_type||"Bearer",p_token_expires_at:expiresAt.toISOString(),
+        p_token_issued_at:issuedAt.toISOString(),p_scopes:scopes,p_now_ms:issuedAt.getTime()
+      });
+      if(saveError||saved!==true)return finish("error");
+      finish("connected");
+    }finally{
+      // Provider responses may contain credentials even on error; never retain plaintext.
+      if(tokenPayload&&typeof tokenPayload==="object")tokenPayload.access_token="";
+    }
   }catch(error){
     console.error("Supabase Upstox callback failed:",error.message);
     finish("error");
