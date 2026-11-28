@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const {
   entitlementGateEnabled,
   assertMarketDataEntitlement,
+  trustedClientIp,
   createTrialIpHash,
   claimMarketDataTrial
 } = require("../lib/market-data-entitlement");
@@ -37,6 +38,15 @@ test("expired/revoked/demo rows are denied and resolver failures fail closed", a
     await assert.rejects(assertMarketDataEntitlement(db, uid, env), { status: 403, code: "market_data_entitlement_required" });
   }
   await assert.rejects(assertMarketDataEntitlement({ rpc: async () => ({ data: null, error: new Error("db") }) }, uid, env), { status: 503, code: "entitlement_check_failed" });
+});
+
+test("trusted proxy IP extraction requires an explicit bounded hop configuration", () => {
+  const request = { ip: "203.0.113.8" };
+  assert.equal(trustedClientIp(request, "1"), "203.0.113.8");
+  assert.equal(trustedClientIp(request, "5"), "203.0.113.8");
+  for (const value of [undefined, "", "0", "6", "1.5", "true"]) {
+    assert.throws(() => trustedClientIp(request, value), { status: 503, code: "trial_proxy_configuration_unavailable" });
+  }
 });
 
 test("trial IP abuse key is keyed, deterministic and never returns raw address", () => {
