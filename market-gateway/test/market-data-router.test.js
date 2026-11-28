@@ -48,6 +48,7 @@ function makeRouter(providers, entitlementResolver = async ({ providerId }) => (
     providers: new Map(providers),
     plan,
     entitlementResolver,
+    rateLimiter: { consume: async () => ({ remaining: 100 }) },
     clock: () => NOW,
   });
 }
@@ -70,6 +71,7 @@ test("global dual approval gate cannot be replaced by a caller-supplied no-op", 
     plan,
     entitlementResolver: async () => { resolverCalls += 1; return { approved: true, paperTradingAllowed: true, redistributionAllowed: true, reference: "fabricated", rightsApprovalReference: "fabricated", regulatoryApprovalReference: "fabricated" }; },
     rightsGate: () => ({ rightsReference: "caller-supplied", regulatoryReference: "caller-supplied" }),
+    rateLimiter: { consume: async () => ({ remaining: 100 }) },
     clock: () => NOW,
   });
   try {
@@ -82,6 +84,10 @@ test("global dual approval gate cannot be replaced by a caller-supplied no-op", 
     process.env.MARKET_DATA_REGULATORY_APPROVED = previous.regulatory;
     process.env.MARKET_DATA_REGULATORY_REFERENCE = previous.regulatoryReference;
   }
+});
+
+test("router construction rejects a missing shared rate limiter", () => {
+  assert.throws(() => new MarketDataProviderRouter({ providers: new Map(), plan, entitlementResolver: async () => ({}) }), /dependencies are invalid/);
 });
 
 test("provider plan requires ordered, non-empty, unique provider ids", () => {
