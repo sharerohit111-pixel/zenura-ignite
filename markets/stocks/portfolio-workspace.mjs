@@ -39,8 +39,8 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   if (!snapshot || snapshot.mode !== "DUMMY" || snapshot.simulationOnly !== true ||
       !snapshot.account || !snapshot.assets || !snapshot.marks ||
       typeof snapshot.snapshotId !== "string" || !snapshot.snapshotId ||
-      !Number.isSafeInteger(snapshot.snapshotVersion) || snapshot.snapshotVersion < 0 ||
-      snapshot.ledgerReconciled !== false) fail("INVALID_PORTFOLIO_SNAPSHOT");
+      !Number.isSafeInteger(snapshot.snapshotVersion) || snapshot.snapshotVersion < 0) fail("INVALID_PORTFOLIO_SNAPSHOT");
+  if (snapshot.ledgerReconciled !== false) fail("UNSUPPORTED_RECONCILIATION_ASSERTION");
   if (filters.asset && !ASSETS.has(filters.asset)) fail("INVALID_PORTFOLIO_ASSET_FILTER");
   for (const key of ["from", "to"]) {
     if (filters[key] && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(filters[key]) ||
@@ -228,6 +228,8 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     holdings: Object.freeze(holdings), livePositions: Object.freeze(livePositions),
     orders: Object.freeze(selectedOrders),
     executions: Object.freeze(selectedExecutions), settlements: Object.freeze(selectedSettlements),
+    receipts: Object.freeze([...selectedExecutions, ...selectedSettlements].sort((a,b) =>
+      dateMs(a.executedAt || a.settledAt) - dateMs(b.executedAt || b.settledAt))),
     accountingEvents: Object.freeze(selectedAccountingEvents),
     realizedPnlPaise: periodCoverageComplete ? periodRealizedPnlPaise : null,
     observedPeriodRealizedPnlPaise: periodRealizedPnlPaise,
