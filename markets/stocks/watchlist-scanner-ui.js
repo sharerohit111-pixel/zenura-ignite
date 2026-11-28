@@ -24,7 +24,7 @@ async function scan(preset){const min=$("ws-min-pct");if(preset==="gainers")min.
 $("ws-scan").addEventListener("click",()=>scan());root.querySelectorAll("[data-scan-preset]").forEach(b=>b.addEventListener("click",()=>scan(b.dataset.scanPreset)));root.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{scannerMode=b.dataset.mode;root.querySelectorAll("[data-mode]").forEach(x=>x.classList.toggle("active",x===b));scan();}));
 $("ws-language").addEventListener("click",()=>{lang=lang==="en"?"hi":"en";translate();});
 window.addEventListener("zenura:instrument-selected",event=>{selectedInstrument=event.detail?.instrument||null;renderCollections();});
-window.addEventListener("zenura-market-auth-ready",()=>{if(connector()?.isAuthenticated?.())loadCollections();else{collections=[];renderCollections();status(tr("signin"));}});
+window.addEventListener("zenura-market-auth-ready",()=>{if(connector()?.isAuthenticated?.()){loadCollections();scan();}else{collections=[];renderCollections();status(tr("signin"));}});
 window.addEventListener("zenura-market-auth-changed",()=>{collections=[];active=null;renderCollections();loadCollections();});
 translate();renderCollections();loadCollections();scan();
 })();
