@@ -33,12 +33,13 @@ Use a dedicated Google Cloud project in `asia-south1` (Mumbai).
 
 ### Secret Manager entries
 
-Create these four secrets in the same Google Cloud project:
+Create these five secrets in the same Google Cloud project:
 
 - `zenura-supabase-service-role`: the Supabase service-role secret key. Never place this in browser code or GitHub variables.
 - `zenura-upstox-encryption-key`: a strong 32-byte encryption key in the exact encoding expected by the gateway.
 - `zenura-upstox-client-id`: the Upstox API client ID.
 - `zenura-upstox-client-secret`: the Upstox API client secret.
+- `zenura-trial-abuse-hash-secret`: a random secret of at least 32 characters used only to HMAC trial-claim IP addresses. Do not reuse an OAuth, Supabase, or encryption secret.
 
 The Supabase publishable key is public and is already configured in the browser client; the workflow passes it to Cloud Run. No service-role or Upstox secret is embedded in the app.
 
@@ -60,8 +61,11 @@ Configure GitHub Actions **variables**:
 - `ZENURA_APP_REDIRECT_URI`: exactly `FRONTEND_ORIGIN/markets/stocks/`.
 - `MARKET_DATA_RIGHTS_APPROVED`: set to `true` only after written provider/legal approval is actually received.
 - `MARKET_DATA_RIGHTS_REFERENCE`: reference to the written approval (document ID or approved record).
+- `TRUST_PROXY_HOPS`: required integer from 1 to 5, set only after verifying the actual trusted reverse-proxy chain for the chosen Cloud Run ingress path. Do not guess this value or accept a client-provided forwarding header as authoritative.
 
-The workflow validates these values and the four Secret Manager entries before it builds or deploys. It then:
+`MARKET_DATA_ENTITLEMENT_GATE_ENABLED` is explicitly pinned to `false` by the Cloud Run workflow. Do not enable the live-data entitlement gate in Production as part of the five-day trial rollout; a separate reviewed release is required.
+
+The workflow validates these values and the five Secret Manager entries before it builds or deploys. It then:
 
 1. Builds the Docker image from the repository root (the shared OAuth helpers under `functions/lib` are included).
 2. Deploys `zenura-market-gateway` to Cloud Run.

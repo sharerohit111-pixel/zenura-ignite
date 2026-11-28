@@ -52,6 +52,7 @@ const {isUsableUpstoxTokenResponse}=require("../functions/lib/upstox-token-respo
 const {isUsableUpstoxOAuthCallback}=require("../functions/lib/upstox-oauth-callback-input");
 const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/market-data-rights-gate");
+const {assertMarketDataEntitlement,trustedClientIp,createTrialIpHash,claimMarketDataTrial}=require("./lib/market-data-entitlement");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
 
@@ -75,6 +76,8 @@ const runtime=createSupabaseRuntime({
 });
 const serviceDb=runtime.serviceDb;
 const app=express();
+const TRUST_PROXY_HOPS=process.env.TRUST_PROXY_HOPS;
+if(typeof TRUST_PROXY_HOPS==="string" && /^[1-5]$/.test(TRUST_PROXY_HOPS))app.set("trust proxy",Number(TRUST_PROXY_HOPS));
 app.use(express.json({limit:"32kb"}));
 app.use((req,res,next)=>{
   const origin=req.get("origin");
@@ -161,9 +164,10 @@ function connectionUsable(connection){
     &&connection.tokenCiphertext&&typeof connection.tokenCiphertext==="object";
 }
 async function getUpstoxAccessToken(userId){
-  // The deploy-time gate alone is insufficient: enforce the same approval at
-  // runtime for every quote, candle, depth, stream and paper-fill caller.
+  // All live-data routes and workers share this server-side entitlement boundary.
+  // The independent rights/regulatory gate remains mandatory as well.
   assertMarketDataRightsApproved(process.env);
+  await assertMarketDataEntitlement(serviceDb,userId,process.env);
   const connection=await getConnection(userId);
   if(!connection)throw Object.assign(new Error("Connect your Upstox account before requesting market data."),{status:403});
   if(!connectionUsable(connection))throw Object.assign(new Error("Upstox token expired. Reconnect your account."),{status:403});
@@ -192,6 +196,23 @@ app.use("/angel-one",createAngelOneRouter({
   macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,
   sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB"
 }));
+app.post("/trial/claim",async(req,res)=>{
+  try{
+    const {user}=await auth(req);
+    if(user.isAnonymous)return res.status(403).json({error:"Anonymous accounts are not eligible for the trial.",code:"anonymous_trial_not_allowed"});
+    const clientIp=trustedClientIp(req,process.env.TRUST_PROXY_HOPS);
+    const ipHash=createTrialIpHash(clientIp,process.env.TRIAL_ABUSE_HASH_SECRET);
+    const result=await claimMarketDataTrial(serviceDb,user.id,ipHash);
+    res.set("Cache-Control","private, no-store");
+    if(result.claim_status==="rate_limited"||result.claim_status==="ip_rate_limited")
+      return res.status(429).json({status:result.claim_status,trial:null});
+    return res.status(result.claim_status==="claimed"?201:200).json({
+      status:result.claim_status,
+      trial:result.started_at&&result.ends_at?{startedAt:result.started_at,endsAt:result.ends_at}:null
+    });
+  }catch(error){sendError(res,error,"Trial could not be claimed.");}
+});
+
 app.get("/health",(_req,res)=>res.json({
   ok:true,service:"zenura-supabase-market-gateway",authProvider:"supabase",
   feedProtocol:"upstox-v3",marketDataEnabled:!!marketDataRightsApproval(process.env),marketDataBlockReason:marketDataRightsApproval(process.env)?null:"written_provider_and_regulatory_approval_required",instrumentMasterLoaded:instrumentCache.length>0,
@@ -285,7 +306,8 @@ app.delete("/upstox/connection",async(req,res)=>{
 app.get("/instruments",async(req,res)=>{
   try{
     // Never expose exchange-derived reference data publicly or anonymously.
-    await auth(req);
+    const {user}=await auth(req);
+    await assertMarketDataEntitlement(serviceDb,user.id,process.env);
     assertMarketDataRightsApproved(process.env);
     await ensureInstrumentCacheAvailable();
     const kind=String(req.query.kind||"all").toLowerCase(),exchange=String(req.query.exchange||"").toUpperCase();

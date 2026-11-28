@@ -56,6 +56,19 @@ test("Production gateway deployment is manual, main-only and uses WIF plus Secre
  assert.doesNotMatch(workflow,/firebase deploy|firebase functions:deploy/i);
 });
 
+test("Trial abuse controls are provisioned while the Production live entitlement gate stays disabled",()=>{
+ assert.match(deploy,/zenura-trial-abuse-hash-secret/);
+ assert.match(deploy,/TRUST_PROXY_HOPS/);
+ assert.match(deployWorkflow,/TRUST_PROXY_HOPS:\s*\$\{\{ vars\.TRUST_PROXY_HOPS \}\}/);
+ assert.match(deployWorkflow,/\^\[1-5\]\$/);
+ assert.match(deployWorkflow,/zenura-trial-abuse-hash-secret/);
+ assert.match(deployWorkflow,/TRIAL_ABUSE_HASH_SECRET=zenura-trial-abuse-hash-secret:latest/);
+ assert.match(deployWorkflow,/MARKET_DATA_ENTITLEMENT_GATE_ENABLED=false/);
+ assert.doesNotMatch(deployWorkflow,/MARKET_DATA_ENTITLEMENT_GATE_ENABLED=true/);
+ assert.match(server,/TRUST_PROXY_HOPS/);
+ assert.match(server,/TRIAL_ABUSE_HASH_SECRET/);
+});
+
 test("Manual production deployment keeps the leased LIMIT worker active in the gateway",()=>{
  assert.match(deployWorkflow,/workflow_dispatch/);
  assert.match(deployWorkflow,/id-token:\s*write/);

@@ -30,6 +30,7 @@ jobs:
       MARKET_DATA_RIGHTS_REFERENCE: ${{ vars.MARKET_DATA_RIGHTS_REFERENCE }}
       MARKET_DATA_REGULATORY_APPROVED: ${{ vars.MARKET_DATA_REGULATORY_APPROVED }}
       MARKET_DATA_REGULATORY_REFERENCE: ${{ vars.MARKET_DATA_REGULATORY_REFERENCE }}
+      TRUST_PROXY_HOPS: ${{ vars.TRUST_PROXY_HOPS }}
     steps:
       - uses: actions/checkout@v4
 
@@ -37,9 +38,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in PROJECT_ID SERVICE_ACCOUNT WIF_PROVIDER MARKET_GATEWAY_URL FRONTEND_ORIGIN UPSTOX_REDIRECT_URI ZENURA_APP_REDIRECT_URI ; do
+          for name in PROJECT_ID SERVICE_ACCOUNT WIF_PROVIDER MARKET_GATEWAY_URL FRONTEND_ORIGIN UPSTOX_REDIRECT_URI ZENURA_APP_REDIRECT_URI TRUST_PROXY_HOPS ; do
             if [[ -z "${!name}" ]]; then echo "::error::Missing GitHub secret/variable: $name"; exit 1; fi
           done
+          if [[ ! "$TRUST_PROXY_HOPS" =~ ^[1-5]$ ]]; then echo "::error::TRUST_PROXY_HOPS must be verified and set to an integer from 1 to 5."; exit 1; fi
           if [[ "$MARKET_DATA_RIGHTS_APPROVED" != "true" || -z "$MARKET_DATA_RIGHTS_REFERENCE" ]]; then echo "::error::Public market-data deployment is blocked until written provider rights approval is recorded."; exit 1; fi
           if [[ "$MARKET_DATA_REGULATORY_APPROVED" != "true" || -z "$MARKET_DATA_REGULATORY_REFERENCE" ]]; then echo "::error::Public paper-trading deployment is blocked until separate securities-law/regulatory clearance is recorded."; exit 1; fi
           [[ "$MARKET_GATEWAY_URL" == https://* ]] || { echo "::error::MARKET_GATEWAY_URL must be HTTPS"; exit 1; }
@@ -66,7 +68,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for secret in zenura-supabase-service-role zenura-upstox-encryption-key zenura-upstox-client-id zenura-upstox-client-secret; do
+          for secret in zenura-supabase-service-role zenura-upstox-encryption-key zenura-upstox-client-id zenura-upstox-client-secret zenura-trial-abuse-hash-secret; do
             gcloud secrets describe "$secret" --project "$PROJECT_ID" >/dev/null
           done
 
@@ -97,8 +99,8 @@ jobs:
             --platform managed --allow-unauthenticated \
             --min 1 --max 5 --cpu 2 --memory 2Gi --concurrency 40 --timeout 3600 --no-cpu-throttling \
             --service-account "$SERVICE_ACCOUNT" \
-            --set-env-vars "SUPABASE_URL=https://atvbjibhunvzpmfagagm.supabase.co,SUPABASE_PUBLISHABLE_KEY=sb_publishable_kdTDQxlrYkry8mK4Ptlc9w_6oZJEYRQ,UPSTOX_REDIRECT_URI=$UPSTOX_REDIRECT_URI,ZENURA_APP_REDIRECT_URI=$ZENURA_APP_REDIRECT_URI,ALLOWED_ORIGINS=$FRONTEND_ORIGIN,MAX_INSTRUMENT_KEYS=100,MARKET_DATA_RIGHTS_APPROVED=$MARKET_DATA_RIGHTS_APPROVED,MARKET_DATA_RIGHTS_REFERENCE=$MARKET_DATA_RIGHTS_REFERENCE,MARKET_DATA_REGULATORY_APPROVED=$MARKET_DATA_REGULATORY_APPROVED,MARKET_DATA_REGULATORY_REFERENCE=$MARKET_DATA_REGULATORY_REFERENCE,PAPER_LIMIT_WORKER_ENABLED=true,PAPER_LIMIT_WORKER_INTERVAL_MS=2000" \
-            --set-secrets "SUPABASE_SERVICE_ROLE_KEY=zenura-supabase-service-role:latest,UPSTOX_TOKEN_ENCRYPTION_KEY=zenura-upstox-encryption-key:latest,UPSTOX_CLIENT_ID=zenura-upstox-client-id:latest,UPSTOX_CLIENT_SECRET=zenura-upstox-client-secret:latest"
+            --set-env-vars "SUPABASE_URL=https://atvbjibhunvzpmfagagm.supabase.co,SUPABASE_PUBLISHABLE_KEY=sb_publishable_kdTDQxlrYkry8mK4Ptlc9w_6oZJEYRQ,UPSTOX_REDIRECT_URI=$UPSTOX_REDIRECT_URI,ZENURA_APP_REDIRECT_URI=$ZENURA_APP_REDIRECT_URI,ALLOWED_ORIGINS=$FRONTEND_ORIGIN,MAX_INSTRUMENT_KEYS=100,MARKET_DATA_RIGHTS_APPROVED=$MARKET_DATA_RIGHTS_APPROVED,MARKET_DATA_RIGHTS_REFERENCE=$MARKET_DATA_RIGHTS_REFERENCE,MARKET_DATA_REGULATORY_APPROVED=$MARKET_DATA_REGULATORY_APPROVED,MARKET_DATA_REGULATORY_REFERENCE=$MARKET_DATA_REGULATORY_REFERENCE,TRUST_PROXY_HOPS=$TRUST_PROXY_HOPS,MARKET_DATA_ENTITLEMENT_GATE_ENABLED=false,PAPER_LIMIT_WORKER_ENABLED=true,PAPER_LIMIT_WORKER_INTERVAL_MS=2000" \
+            --set-secrets "SUPABASE_SERVICE_ROLE_KEY=zenura-supabase-service-role:latest,UPSTOX_TOKEN_ENCRYPTION_KEY=zenura-upstox-encryption-key:latest,UPSTOX_CLIENT_ID=zenura-upstox-client-id:latest,UPSTOX_CLIENT_SECRET=zenura-upstox-client-secret:latest,TRIAL_ABUSE_HASH_SECRET=zenura-trial-abuse-hash-secret:latest"
 
       - name: Verify configured gateway origin is live
         shell: bash

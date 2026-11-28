@@ -15,6 +15,7 @@ on:
       - "market-gateway/DEPLOYMENT.md"
       - "market-gateway/MARKET-DATA-COMPLIANCE.md"
       - "market-gateway/test/supabase-deployment.test.js"
+      - "market-gateway/test/supabase-runtime.test.js"
       - "market-gateway/lib/paper-limit-worker.js"
       - "market-gateway/lib/paper-intraday-limit-worker.js"
       - "market-gateway/test/paper-intraday-limit-worker.test.js"
@@ -191,6 +192,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/broker_oauth_security.sql
       - name: Verify exact five-day trial claims, duplicate prevention and access isolation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/market_data_trial_access.sql
+      - name: Verify server-only trial claims, IP abuse limits and entitlement expiry/revocation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/trial_entitlement_server_enforcement.sql
       - name: Exercise provider-account and per-user distributed quota boundaries
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/market_data_provider_quotas.sql
       - name: Verify bounded distributed quota bucket retention and active-window safety
