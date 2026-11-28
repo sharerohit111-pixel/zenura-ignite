@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { createFyersOAuthRouter } = require("../lib/fyers-oauth");
 const { createAngelOneRouter } = require("../lib/angel-one-smartapi");
-const { encryptUpstoxToken } = require("../lib/upstox-token-crypto");
+const { encryptUpstoxToken, decryptUpstoxToken } = require("../lib/upstox-token-crypto");
 
 const KEY = crypto.randomBytes(32).toString("base64");
 
@@ -31,7 +31,7 @@ function routeHandler(router, method, routePath) {
 }
 
 function fyersHarness({ consume = { data: [{ user_id: "user-1" }], error: null },
-  providerError = null, tokenPayload = { s: "ok", code: 200, access_token: "fyers-secret-token" },
+  providerError = null, tokenPayload = { s: "ok", code: 200, access_token: "fyers-secret-token", refresh_token: "fyers-refresh-secret" },
   saveError = null, encryptionKey = KEY } = {}) {
   const calls = { rpc: [], fetch: [], upsert: [] };
   const serviceDb = {
@@ -98,12 +98,13 @@ test("FYERS callback fails closed when state storage fails or provider exchange 
 });
 
 test("FYERS callback scrubs invalid token-like payloads and reports persistence failures", async () => {
-  const invalidPayload = { s: "error", code: 401, access_token: "unexpected-secret" };
+  const invalidPayload = { s: "error", code: 401, access_token: "unexpected-secret", refresh_token: "unexpected-refresh-secret" };
   const invalid = fyersHarness({ tokenPayload: invalidPayload });
   const handler = routeHandler(invalid.router, "get", "/oauth/callback");
   const invalidRes = response();
   await handler({ query: { auth_code: "code", state: "d".repeat(64) } }, invalidRes);
   assert.equal(invalidPayload.access_token, "");
+  assert.equal(invalidPayload.refresh_token, "");
   assert.equal(new URL(invalidRes.redirectUrl).searchParams.get("fyers"), "error");
   assert.equal(invalid.calls.upsert.length, 0);
 
@@ -128,6 +129,11 @@ test("FYERS callback stores only encrypted token material on successful exchange
   assert.equal(h.calls.upsert[0].row.user_id, "user-1");
   assert.equal(h.calls.upsert[0].row.broker_name, "fyers");
   assert.notEqual(h.calls.upsert[0].row.access_token_ciphertext, "fyers-secret-token");
+  assert.notEqual(h.calls.upsert[0].row.refresh_token_ciphertext, "fyers-refresh-secret");
+  assert.equal(decryptUpstoxToken(h.calls.upsert[0].row.access_token_ciphertext, KEY), "fyers-secret-token");
+  assert.equal(decryptUpstoxToken(h.calls.upsert[0].row.refresh_token_ciphertext, KEY), "fyers-refresh-secret");
+  assert.equal(h.tokenPayload.access_token, "");
+  assert.equal(h.tokenPayload.refresh_token, "");
 });
 
 function angelDeleteHarness({ clearError = null, logoutError = null, invalidEnvelope = false } = {}) {
