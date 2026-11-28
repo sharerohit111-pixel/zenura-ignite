@@ -1,5 +1,7 @@
+import { supabase } from "./supabase-client.js";
 import { buildPortfolioWorkspace, exportPortfolioCsv } from "./portfolio-workspace.mjs";
 const $ = id => document.getElementById(id);
+const gateway = (document.querySelector('meta[name="market-gateway-url"]')?.content || "").trim().replace(/\\/+$/, "");
 const money = value => value == null ? "Unavailable" : "₹" + (value / 100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 let snapshot = null, view = null, tab = "positions";
 const columns = {
@@ -7,7 +9,7 @@ const columns = {
  holdings:["asset","instrumentKey","quantity","averagePricePaise","markPricePaise","costBasisPaise","unrealizedPnlPaise"],
  executions:["executionId","asset","orderId","side","quantity","executionPricePaise","grossPaise","chargesPaise","realizedPnlPaise","executedAt"],
  orders:["orderId","asset","status","side","quantity","filledQuantity","remainingQuantity","createdAt"],
- receipts:["executionId","asset","orderId","sourceTable","sourceKey","executedAt","grossPaise","chargesPaise"]
+ receipts:["executionId","settlementId","asset","orderId","side","quantity","executionPricePaise","grossPaise","chargesPaise","realizedPnlPaise","executedAt","settledAt","sourceTable","sourceKey"]
 };
 function cellValue(key,value){return /Paise$/.test(key)||["grossPaise","chargesPaise"].includes(key)?money(value):value??"—";}
 function renderTable(rows,keys){
@@ -19,13 +21,17 @@ function renderTable(rows,keys){
 }
 function render(){
  const cards=[
- ["Available balance",money(view.account.availableCashPaise)],["Blocked balance",money(view.account.blockedCashPaise)],
- ["Realized P&L",money(view.realizedPnlPaise)],["Observed realized P&L",money(view.observedRealizedPnlPaise)],
- ["Unrealized P&L",money(view.unrealizedPnlPaise)],["Charges",money(view.chargesPaise)]
+ ["Available balance",money(view.account.availableCashPaise)],
+ ["Blocked balance",money(view.account.blockedCashPaise)],
+ ["Period realized P&L",money(view.realizedPnlPaise)],
+ ["Overall realized P&L",money(view.overallRealizedPnlPaise)],
+ ["Unrealized P&L",money(view.unrealizedPnlPaise)],
+ ["Overall total P&L",money(view.totalPnlPaise)],
+ ["Period charges",money(view.chargesPaise)]
  ];
  $("metrics").replaceChildren(...cards.map(([label,value])=>{const d=document.createElement("article");d.className="metric";const s=document.createElement("small");s.textContent=label;const b=document.createElement("strong");b.textContent=value;d.append(s,b);return d;}));
- $("coverage").textContent="Ledger reconciled: false · Snapshot consistency: "+view.snapshotConsistency+" · Lifetime coverage: "+(view.lifetimeComplete?"complete":"incomplete")+" · Valuation: "+(view.valuationComplete?"complete":"incomplete")+" · Snapshot "+view.snapshotId;
- const rows=tab==="positions"?view.livePositions:tab==="holdings"?view.holdings:tab==="executions"?view.executions:tab==="orders"?view.orders:view.executions;
+ $("coverage").textContent="Ledger reconciled: false · Snapshot consistency: "+view.snapshotConsistency+" · Lifetime source coverage: "+(view.lifetimeComplete?"complete":"incomplete")+" · Mark valuation: "+(view.valuationComplete?"complete":"unavailable")+" · Snapshot "+view.snapshotId;
+ const rows=tab==="positions"?view.livePositions:tab==="holdings"?view.holdings:tab==="executions"?view.executions:tab==="orders"?view.orders:view.receipts;
  renderTable(rows,columns[tab]);
  const heading=document.createElement("h2");heading.textContent="Day-wise realized P&L";heading.style.padding="14px";
  const daily=document.createElement("table"),body=document.createElement("tbody");
@@ -36,17 +42,27 @@ function render(){
  if(!body.children.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=2;cell.textContent="No realized P&L in this date range.";row.append(cell);body.append(row);}
  daily.append(body);$("content").append(heading,daily);
 }
-async function load(){
- const provider=window.S_TRADE_PORTFOLIO_SNAPSHOT_PROVIDER;
- if(!provider||typeof provider.getSnapshot!=="function")throw new Error("Authenticated snapshot provider is not wired. This page will not fall back to mock/demo fixtures or fabricate data.");
- snapshot=await provider.getSnapshot({cache:"no-store"});
- if(!snapshot||snapshot.mode!=="DUMMY")throw new Error("Unsupported snapshot mode; only the approved Paper Trading DUMMY contract is accepted.");
+function applyFilters(){
+ if(!snapshot)return;
  view=buildPortfolioWorkspace(snapshot,{from:$("from").value||undefined,to:$("to").value||undefined,asset:$("asset").value||undefined});
- render();$("status").textContent="Snapshot loaded · read-only Paper Trading view.";
+ render();
+}
+async function load(){
+ if(!gateway)throw new Error("Market gateway URL is not configured. Portfolio data remains unavailable; no local fixture or invented balance is shown.");
+ const {data,error}=await supabase.auth.getSession();
+ if(error)throw error;
+ const token=data.session?.access_token;
+ if(!token)throw new Error("Sign in to view your private Paper Trading portfolio.");
+ const response=await fetch(gateway+"/paper/portfolio/snapshot",{headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store"});
+ const payload=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(payload.error||"Authenticated portfolio snapshot request failed ("+response.status+").");
+ if(!payload||payload.mode!=="DUMMY"||payload.simulationOnly!==true||payload.ledgerReconciled!==false)throw new Error("Portfolio snapshot failed the Paper Trading integrity contract.");
+ snapshot=payload;applyFilters();$("status").textContent="Authenticated snapshot loaded · read-only Paper Trading data.";
 }
 $("refresh").addEventListener("click",()=>load().catch(e=>$("status").textContent=e.message));
-$("apply").addEventListener("click",()=>load().catch(e=>$("status").textContent=e.message));
-$("export").addEventListener("click",()=>{if(!view)return;const csv=exportPortfolioCsv(view,tab==="receipts"?"executions":tab);const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="s-trade-"+tab+".csv";a.click();URL.revokeObjectURL(url);});
+$("apply").addEventListener("click",()=>{try{applyFilters();$("status").textContent="Filters applied to the current consistent snapshot.";}catch(e){$("status").textContent=e.message;}});
+$("export").addEventListener("click",()=>{if(!view)return;const section=tab==="receipts"?"receipts":tab;const csv=exportPortfolioCsv(view,section);const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="s-trade-"+tab+".csv";a.click();URL.revokeObjectURL(url);});
 $("pdf").addEventListener("click",()=>window.print());
 document.querySelectorAll("[data-tab]").forEach(button=>button.addEventListener("click",()=>{tab=button.dataset.tab;document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===button));if(view)render();}));
+supabase.auth.onAuthStateChange((_event,session)=>{if(session?.access_token)load().catch(e=>$("status").textContent=e.message);else{$("status").textContent="Sign in to view your private Paper Trading portfolio.";snapshot=null;view=null;$("metrics").replaceChildren();$("content").replaceChildren();}});
 load().catch(error=>{$("status").textContent=error.message;});
