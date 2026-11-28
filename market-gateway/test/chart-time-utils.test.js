@@ -24,3 +24,19 @@ test("invalid timestamps and prices fail closed",()=>{
  assert.equal(isFreshQuote({ltp:0,tradeTimeMs:1800000000000},1800000000000),false);
  assert.throws(()=>periodBucket(NaN,{type:"day",span:1}),/INVALID_CHART_TIMESTAMP/);
 });
+
+const {normalizeDepth}=require("../../markets/stocks/chart-depth.js");
+test("depth uses only fresh full-feed market-level data and sorts best levels",()=>{
+ const now=1800000000000,feed={fullFeed:{marketFF:{ltpc:{ltp:100,ltt:String(now)},marketLevel:{bidAskQuote:[
+  {bidP:99,bidQ:"10",askP:101,askQ:"12"},{bidP:99.5,bidQ:"20",askP:100.5,askQ:"18"},
+  {bidP:98,bidQ:"0",askP:102,askQ:"0"}]}}}};
+ const depth=normalizeDepth(feed,now);
+ assert.equal(depth.status,"fresh");
+ assert.deepEqual(depth.bids,[{price:99.5,quantity:20},{price:99,quantity:10}]);
+ assert.deepEqual(depth.asks,[{price:100.5,quantity:18},{price:101,quantity:12}]);
+});
+test("stale or absent full-feed depth never appears as current",()=>{
+ const now=1800000000000;
+ assert.equal(normalizeDepth({fullFeed:{marketFF:{ltpc:{ltp:100,ltt:String(now-15001)},marketLevel:{bidAskQuote:[{bidP:99,bidQ:"1"}]}}}},now).status,"stale");
+ assert.equal(normalizeDepth({fullFeed:{indexFF:{ltpc:{ltp:100,ltt:String(now)}}}},now).status,"unavailable");
+});
