@@ -26,9 +26,6 @@ declare
   v_trial public.market_data_trials%rowtype;
   v_ip_accounts integer;
 begin
-  if coalesce(auth.role(), '') <> 'service_role' then
-    raise exception 'server role required' using errcode = '42501';
-  end if;
   if p_user_id is null or p_ip_hash is null or p_ip_hash !~ '^[a-f0-9]{64}$' then
     raise exception 'verified user and keyed IP hash required' using errcode = '22023';
   end if;
@@ -87,6 +84,8 @@ begin
   return query select 'claimed'::text, v_trial.started_at, v_trial.ends_at;
 end;
 $$;
+revoke all on function private.claim_market_data_trial() from public, anon, authenticated;
+revoke all on schema private from authenticated;
 revoke all on function public.claim_market_data_trial_server(uuid,text) from public, anon, authenticated;
 grant execute on function public.claim_market_data_trial_server(uuid,text) to service_role;
 
