@@ -41,8 +41,6 @@ ON CONFLICT(exchange,session_date) DO UPDATE SET
   session_kind='SPECIAL',source_reference='https://www.nseindia.com/market-data/holidays',
   verified_at=clock_timestamp(),source_sha256=repeat('e',64);
 
-DELETE FROM public.paper_futures_fills
- WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP');
 DELETE FROM public.paper_futures_orders
  WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP');
 DELETE FROM public.paper_futures_positions WHERE user_id='$USER_ID';
