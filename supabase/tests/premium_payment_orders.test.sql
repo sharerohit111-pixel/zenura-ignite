@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(19);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values('a8b6c2f0-1e2d-4f30-9a10-000000000329','authenticated','authenticated','premium-payments-test@zenura.invalid','',now(),now(),now())
@@ -90,6 +90,21 @@ select is(
   (select count(*)::int from public.premium_entitlements where source_reference='razorpay:pay_test_0002'),
   0,
   'failed payment never creates Premium entitlement'
+);
+
+create temporary table premium_test_provider_failure as
+select (public.create_premium_payment_order(
+  'a8b6c2f0-1e2d-4f30-9a10-000000000329','year_1','premium-test-key-0004'
+)->'order'->>'id')::uuid as id;
+select is(
+  public.fail_premium_payment_order((select id from premium_test_provider_failure),'a8b6c2f0-1e2d-4f30-9a10-000000000329','provider_order_creation_failed'),
+  true,
+  'provider order creation failure closes the creating reservation'
+);
+select is(
+  (select status from public.premium_payment_orders where id=(select id from premium_test_provider_failure)),
+  'failed',
+  'provider creation failure is recorded as failed'
 );
 
 create temporary table premium_test_cancel_order as
