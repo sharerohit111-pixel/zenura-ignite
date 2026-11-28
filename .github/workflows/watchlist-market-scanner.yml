@@ -1,0 +1,38 @@
+name: S-TRADE Watchlist and Market Scanner
+on:
+  pull_request:
+    paths:
+      - "market-gateway/lib/watchlist-scanner.js"
+      - "market-gateway/test/watchlist-scanner.test.js"
+      - "market-gateway/supabase-server.js"
+      - "markets/stocks/watchlist-scanner-ui.js"
+      - "markets/stocks/watchlist-scanner-ui.css"
+      - "supabase/migrations/*watchlist*"
+      - ".github/workflows/watchlist-market-scanner.yml"
+  push:
+    branches:
+      - "feature/s-trade-watchlist-market-scanner-2026-11-29"
+    paths:
+      - "market-gateway/lib/watchlist-scanner.js"
+      - "market-gateway/test/watchlist-scanner.test.js"
+      - "market-gateway/supabase-server.js"
+      - "markets/stocks/watchlist-scanner-ui.js"
+      - "markets/stocks/watchlist-scanner-ui.css"
+      - "supabase/migrations/*watchlist*"
+      - ".github/workflows/watchlist-market-scanner.yml"
+permissions:
+  contents: read
+jobs:
+  watchlist-scanner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install gateway dependencies
+        run: npm install --prefix market-gateway --ignore-scripts --no-audit --no-fund
+      - name: Check server and browser module syntax
+        run: node --check market-gateway/lib/watchlist-scanner.js && node --check market-gateway/supabase-server.js && node --check markets/stocks/watchlist-scanner-ui.js
+      - name: Run Watchlist and scanner unit tests
+        run: node --test market-gateway/test/watchlist-scanner.test.js
