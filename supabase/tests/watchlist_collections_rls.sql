@@ -6,8 +6,8 @@ insert into auth.users(id) values
 on conflict (id) do nothing;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
-insert into public.paper_watchlist_collections(user_id,name,instrument_keys,is_default)
-values ('a1000000-0000-4000-8000-000000000001','Alice private list',array['NSE_EQ|ALICE'],true);
+insert into public.paper_watchlist_collections(id,user_id,name,instrument_keys,is_default)
+values ('a1000000-0000-4000-8000-0000000000a1','a1000000-0000-4000-8000-000000000001','Alice private list',array['NSE_EQ|ALICE'],true);
 select set_config('request.jwt.claim.sub','b2000000-0000-4000-8000-000000000002',true);
 do $$
 begin
@@ -17,6 +17,10 @@ begin
   if (select count(*) from public.paper_watchlist_collections)<>0 then
     raise exception 'User B sees rows outside their own account';
   end if;
+  update public.paper_watchlist_collections set name='stolen' where name='Alice private list';
+  if found then raise exception 'User B updated User A Watchlist'; end if;
+  delete from public.paper_watchlist_collections where name='Alice private list';
+  if found then raise exception 'User B deleted User A Watchlist'; end if;
 end
 $$;
 insert into public.paper_watchlist_collections(user_id,name,instrument_keys,is_default)
@@ -55,7 +59,7 @@ begin
   begin
     insert into public.paper_watchlist_alert_rules(user_id,collection_id,instrument_key,condition,threshold)
     values ('b2000000-0000-4000-8000-000000000002',
-      (select id from public.paper_watchlist_collections where name='Alice private list'),
+      'a1000000-0000-4000-8000-0000000000a1',
       'NSE_EQ|ALICE','PRICE_ABOVE',100);
     raise exception 'Cross-owner alert-to-collection reference was accepted';
   exception when foreign_key_violation then
