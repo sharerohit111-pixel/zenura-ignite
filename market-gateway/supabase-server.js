@@ -197,6 +197,7 @@ app.use("/angel-one",createAngelOneRouter({
 app.post("/trial/claim",async(req,res)=>{
   try{
     const {user}=await auth(req);
+    if(user.isAnonymous)return res.status(403).json({error:"Anonymous accounts are not eligible for the trial.",code:"anonymous_trial_not_allowed"});
     const ipHash=createTrialIpHash(req.ip||req.socket?.remoteAddress,process.env.TRIAL_ABUSE_HASH_SECRET);
     const result=await claimMarketDataTrial(serviceDb,user.id,ipHash);
     res.set("Cache-Control","private, no-store");
@@ -302,7 +303,8 @@ app.delete("/upstox/connection",async(req,res)=>{
 app.get("/instruments",async(req,res)=>{
   try{
     // Never expose exchange-derived reference data publicly or anonymously.
-    await auth(req);
+    const {user}=await auth(req);
+    await assertMarketDataEntitlement(serviceDb,user.id,process.env);
     assertMarketDataRightsApproved(process.env);
     await ensureInstrumentCacheAvailable();
     const kind=String(req.query.kind||"all").toLowerCase(),exchange=String(req.query.exchange||"").toUpperCase();
