@@ -25,6 +25,23 @@ end
 $$;
 insert into public.paper_watchlist_collections(user_id,name,instrument_keys,is_default)
 values ('b2000000-0000-4000-8000-000000000002','Bob private list',array['NSE_EQ|BOB'],true);
+insert into public.paper_watchlist_collections(id,user_id,name,instrument_keys,is_default)
+values ('b2000000-0000-4000-8000-0000000000b2','b2000000-0000-4000-8000-000000000002','Bob second list',array['NSE_EQ|BOB2'],false);
+select public.set_paper_watchlist_default('b2000000-0000-4000-8000-0000000000b2');
+do $
+begin
+  if (select count(*) from public.paper_watchlist_collections where user_id='b2000000-0000-4000-8000-000000000002' and is_default) <> 1
+     or not exists(select 1 from public.paper_watchlist_collections where id='b2000000-0000-4000-8000-0000000000b2' and is_default) then
+    raise exception 'Default list switch did not preserve exactly one owner default';
+  end if;
+  begin
+    perform public.set_paper_watchlist_default('a1000000-0000-4000-8000-0000000000a1');
+    raise exception 'User B selected User A default list';
+  exception when no_data_found then
+    null;
+  end;
+end
+$;
 do $$
 begin
   if exists(select 1 from public.paper_watchlist_collections where name='Alice private list') then
