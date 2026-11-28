@@ -149,10 +149,6 @@ jobs:
         run: node --test market-gateway/test/derivative-order-transaction.test.js
       - name: Run Existing transaction reference derivative contract validation tests
         run: node --test market-gateway/test/derivative-contract.test.js
-      - name: Run complete market-gateway regression suite
-        run: |
-          npm install --prefix market-gateway --no-audit --no-fund --package-lock=false
-          npm test --prefix market-gateway
       - name: Prepare minimal Supabase-compatible auth roles
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
@@ -1801,7 +1797,8 @@ jobs:
               OR to_regprocedure('public.initialize_paper_trading_account(uuid)') IS NULL
               OR to_regprocedure('public.execute_paper_futures_market_order(uuid,text,uuid,text,text,text,text,text,date,integer,integer,text,text,integer,bigint,bigint,bigint,bigint,bigint)') IS NULL
               OR to_regprocedure('public.execute_paper_futures_limit_fill(text,text,integer,integer,bigint,bigint,bigint,integer,integer,bigint,bigint,bigint)') IS NULL
-              OR to_regprocedure('public.execute_paper_long_option_order(uuid,text,uuid,text,text,text,text,text,text,date,numeric,integer,integer,integer,text,bigint,bigint,bigint)') IS NULL THEN
+              OR to_regprocedure('public.execute_paper_long_option_order(uuid,text,uuid,text,text,text,text,text,text,date,numeric,integer,integer,integer,text,bigint,bigint,bigint)') IS NULL
+              OR to_regprocedure('public.get_paper_portfolio_snapshot()') IS NULL THEN
               RAISE EXCEPTION 'One or more expected trading RPC functions are missing';
             END IF;
           END
@@ -1812,3 +1809,8 @@ jobs:
 
 
 
+
+      - name: Run complete market-gateway regression suite
+        run: |
+          npm install --prefix market-gateway --no-audit --no-fund --package-lock=false
+          npm test --prefix market-gateway
