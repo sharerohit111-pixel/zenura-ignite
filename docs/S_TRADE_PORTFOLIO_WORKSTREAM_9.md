@@ -1,0 +1,29 @@
+# S-TRADE Workstream 9 — Portfolio acceptance follow-up
+
+Status: Draft-only follow-up to Portfolio Workspace PR #334. This PR is based on the inspected PR #334 head and does not replace the existing portfolio implementation.
+
+## Verified before this follow-up
+- Portfolio Workspace Tests run 46197927943 completed successfully. Do not rerun that unchanged run or rebuild its implementation.
+- In SQL smoke run 46197927941, ordered migrations, the authenticated portfolio snapshot RPC test, the two-user isolation assertions, the equity fill/cash-ledger parity assertions, and the other named SQL checks completed successfully.
+- The SQL smoke job failed only at the final full market-gateway regression step: 584 passed, 37 skipped, 3 failed.
+- The three failures were two NSE/BSE Intraday LIMIT quote worker tests (expected one fill, observed zero) and paper-wallet.test.js (PAPER_WALLET_STATE_INVALID). These are not failures from the portfolio workspace test or portfolio snapshot RPC step.
+- PR #340 changes a regex in a different/stale base snapshot. The inspected PR #334 head already uses an unescaped [0-9] digit class; this follow-up adds strict calendar-date validation and India-market (+05:30) date boundaries rather than copying the stale regex-only patch.
+
+## Added in this follow-up
+- Strict calendar-date validation rejects impossible dates (for example, a non-leap-year February 29).
+- Date-range filtering uses the Indian market calendar day boundary (+05:30).
+- Regression fixtures cover combined Equity/Futures/Options realized P&L and source-specific charge semantics.
+- Regression fixtures cover Holdings as the positive Equity Delivery subset of Positions, while keeping Intraday Equity and derivative positions separate.
+- Receipt export tests assert source table/key provenance for execution and settlement receipts.
+
+## Remaining acceptance gates — not claimed complete
+1. Server-side trade-history pagination with stable ordering/cursor semantics. The current snapshot is loaded as a complete response; client-only slicing must not be represented as scalable server pagination.
+2. Broader golden vectors for Equity/Futures/Options realized and unrealized P&L, including Futures short positions, Options expiry and charge treatment.
+3. Concurrent snapshot/write barrier testing and cross-stream receipt/order/position consistency under mutation.
+4. Independent wallet-to-ledger parity coverage for all asset classes, including negative available cash and margin deficit.
+5. Browser desktop/mobile QA for tabs, date filters, receipt details, CSV export and print-to-PDF; physical Android QA remains separate.
+6. Re-run exact-head Portfolio Workspace Tests and SQL smoke after these follow-up changes; run the full gateway suite separately and resolve/baseline its three unrelated failures before claiming repository-wide green.
+7. Keep ledgerReconciled=false. No code path or test in this follow-up may set it true without independent authoritative reconciliation evidence.
+
+## Safety
+Draft only. No merge, production deployment, hosted Supabase migration, real broker order, worker activation, Crypto changes, Wallet/Ledger contract changes, or Delivery LIMIT worker activation.
