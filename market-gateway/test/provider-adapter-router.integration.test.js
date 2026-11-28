@@ -24,8 +24,10 @@ function client(){
   openStream:async()=>({close(){},subscribe(){}}),
  };
 }
-test("provider-neutral router accepts normalized Upstox quote, candles, depth, master and stream",async()=>{
- const adapter=createUpstoxMarketDataAdapter({client:client(),resolveInstrument:async()=>({instrumentKey:args.instrumentId}),now:()=>NOW});
+test("public router hard-blocks Upstox even when caller supplies complete-looking rights claims",async()=>{
+ let providerCalls=0;
+ const base=client();
+ const adapter=createUpstoxMarketDataAdapter({client:{...base,getQuote:async(...args)=>{providerCalls++;return base.getQuote(...args);}},resolveInstrument:async()=>({instrumentKey:args.instrumentId}),now:()=>NOW});
  const router=new MarketDataProviderRouter({
   providers:new Map([["upstox",adapter]]),
   plan:{quote:["upstox"],candles:["upstox"],depth:["upstox"],instrumentMaster:["upstox"],stream:["upstox"]},
@@ -33,11 +35,8 @@ test("provider-neutral router accepts normalized Upstox quote, candles, depth, m
   healthRegistry:new ProviderHealthRegistry({clock:()=>NOW}),
   clock:()=>NOW,
  });
- assert.equal((await router.route("quote",{},args)).lastPricePaise,12345);
- assert.equal((await router.route("candles",{interval:"1m"},args)).candles[0].closePaise,12400);
- assert.equal((await router.route("depth",{},args)).bids[0].pricePaise,12340);
- assert.equal((await router.route("instrumentMaster",{},args)).instruments.length,1);
- assert.equal(typeof (await router.route("stream",{},args)).stream.close,"function");
+ await assert.rejects(router.route("quote",{},args),{code:"market_data_unavailable",status:503});
+ assert.equal(providerCalls,0);
 });
 test("provider-neutral router rejects data until both written approval references exist",async()=>{
  const adapter=createUpstoxMarketDataAdapter({client:client(),resolveInstrument:async()=>({instrumentKey:args.instrumentId}),now:()=>NOW});
