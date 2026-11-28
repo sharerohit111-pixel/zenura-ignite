@@ -28,7 +28,7 @@ values ('b2000000-0000-4000-8000-000000000002','Bob private list',array['NSE_EQ|
 insert into public.paper_watchlist_collections(id,user_id,name,instrument_keys,is_default)
 values ('b2000000-0000-4000-8000-0000000000b2','b2000000-0000-4000-8000-000000000002','Bob second list',array['NSE_EQ|BOB2'],false);
 select public.set_paper_watchlist_default('b2000000-0000-4000-8000-0000000000b2');
-do $$
+do $watchlist_default$
 begin
   if (select count(*) from public.paper_watchlist_collections where user_id='b2000000-0000-4000-8000-000000000002' and is_default) <> 1
      or not exists(select 1 from public.paper_watchlist_collections where id='b2000000-0000-4000-8000-0000000000b2' and is_default) then
