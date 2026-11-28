@@ -28,6 +28,11 @@ declare
   v_futures_coverage jsonb;
   v_options_coverage jsonb;
   v_snapshot_id text;
+  v_equity_execution_complete boolean := true;
+  v_equity_accounting_complete boolean := true;
+  v_futures_execution_complete boolean := true;
+  v_options_execution_complete boolean := true;
+  v_diagnostics jsonb := '[]'::jsonb;
 begin
   if v_user_id is null then
     raise exception 'Authentication is required for the Paper Trading portfolio snapshot.'
@@ -245,24 +250,95 @@ begin
   into v_futures_events
   from public.paper_futures_risk_events e where e.user_id=v_user_id;
 
+  -- Detect historical/legacy rows that cannot be represented as complete receipts.
+  -- Such rows stay visible as diagnostics and suppress lifetime P&L completeness.
+  if exists (
+    select 1 from public.paper_orders o
+     where o.user_id=v_user_id and o.status='FILLED'
+       and not exists (
+         select 1 from public.paper_equity_fills f
+          where f.user_id=o.user_id and f.order_id=o.order_id
+       )
+  ) then
+    v_equity_execution_complete := false;
+    v_diagnostics := v_diagnostics || jsonb_build_array('EQUITY_FILLED_ORDER_WITHOUT_FILL_RECEIPT');
+  end if;
+  if exists (
+    select 1 from public.paper_equity_fills f
+    join public.paper_orders o on o.order_id=f.order_id
+     where f.user_id=v_user_id
+       and (o.user_id<>f.user_id or o.side<>f.side or o.product<>f.product
+         or o.instrument_key<>f.instrument_key or o.quantity<>f.quantity)
+  ) then
+    v_equity_execution_complete := false;
+    v_diagnostics := v_diagnostics || jsonb_build_array('EQUITY_FILL_ORDER_SOURCE_MISMATCH');
+  end if;
+  if exists (
+    select 1 from public.paper_equity_fills f
+     where f.user_id=v_user_id
+       and (select count(*) from public.paper_equity_cash_ledger l
+             where l.fill_id=f.fill_id and l.user_id=f.user_id
+               and l.event_type=case when f.side='BUY' then 'TRADE_DEBIT' else 'TRADE_CREDIT' end
+               and l.cash_delta_paise=f.cash_delta_paise)<>1
+  ) or exists (
+    select 1 from public.paper_equity_cash_ledger l
+    join public.paper_equity_fills f on f.fill_id=l.fill_id
+     where l.user_id=v_user_id and f.user_id<>l.user_id
+  ) then
+    v_equity_accounting_complete := false;
+    v_diagnostics := v_diagnostics || jsonb_build_array('EQUITY_FILL_CASH_LEDGER_PARITY_FAILED');
+  end if;
+
+  if exists (
+    select 1 from public.paper_futures_orders o
+     where o.user_id=v_user_id and o.order_type='MARKET' and o.status='FILLED'
+       and (o.execution_price_paise is null or o.filled_at is null)
+  ) or exists (
+    select 1 from public.paper_futures_orders o
+     where o.user_id=v_user_id and o.order_type='LIMIT'
+       and o.filled_quantity<>coalesce((
+         select sum(f.quantity) from public.paper_futures_fills f
+          where f.user_id=o.user_id and f.order_id=o.order_id
+       ),0)
+  ) or exists (
+    select 1 from public.paper_futures_fills f
+    left join public.paper_futures_orders o on o.order_id=f.order_id and o.user_id=f.user_id
+     where f.user_id=v_user_id and (o.order_id is null or o.order_type<>'LIMIT')
+  ) then
+    v_futures_execution_complete := false;
+    v_diagnostics := v_diagnostics || jsonb_build_array('FUTURES_EXECUTION_RECEIPT_PARITY_FAILED');
+  end if;
+
+  if exists (
+    select 1 from public.paper_option_limit_orders o
+     where o.user_id=v_user_id
+       and o.filled_quantity<>coalesce((
+         select sum(f.fill_quantity) from public.paper_option_limit_fills f
+          where f.order_id=o.order_id
+       ),0)
+  ) then
+    v_options_execution_complete := false;
+    v_diagnostics := v_diagnostics || jsonb_build_array('OPTIONS_LIMIT_FILL_RECEIPT_PARITY_FAILED');
+  end if;
+
   v_equity_coverage := jsonb_build_object(
     'positions',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_equity_positions),'evidenceRef','statement_snapshot:paper_equity_positions'),
     'orders',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_equity_orders),'evidenceRef','statement_snapshot:paper_orders'),
-    'executions',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_equity_exec),'evidenceRef','statement_snapshot:paper_equity_fills'),
+    'executions',jsonb_build_object('complete',v_equity_execution_complete,'scope',case when v_equity_execution_complete then 'LIFETIME' else 'PARTIAL' end,'rowCount',jsonb_array_length(v_equity_exec),'evidenceRef','statement_snapshot:paper_equity_fills'),
     'settlements',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',0,'evidenceRef','statement_snapshot:no_equity_settlement_table'),
-    'accountingEvents',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_equity_events),'evidenceRef','statement_snapshot:paper_equity_cash_ledger')
+    'accountingEvents',jsonb_build_object('complete',v_equity_accounting_complete,'scope',case when v_equity_accounting_complete then 'LIFETIME' else 'PARTIAL' end,'rowCount',jsonb_array_length(v_equity_events),'evidenceRef','statement_snapshot:paper_equity_cash_ledger')
   );
   v_futures_coverage := jsonb_build_object(
     'positions',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_futures_positions),'evidenceRef','statement_snapshot:paper_futures_positions'),
     'orders',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_futures_orders),'evidenceRef','statement_snapshot:paper_futures_orders'),
-    'executions',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_futures_exec),'evidenceRef','statement_snapshot:paper_futures_fills+market_orders'),
+    'executions',jsonb_build_object('complete',v_futures_execution_complete,'scope',case when v_futures_execution_complete then 'LIFETIME' else 'PARTIAL' end,'rowCount',jsonb_array_length(v_futures_exec),'evidenceRef','statement_snapshot:paper_futures_fills+market_orders'),
     'settlements',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',0,'evidenceRef','statement_snapshot:futures_close_events_are_accounting_events'),
     'accountingEvents',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_futures_events),'evidenceRef','statement_snapshot:paper_futures_risk_events')
   );
   v_options_coverage := jsonb_build_object(
     'positions',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_options_positions),'evidenceRef','statement_snapshot:paper_derivative_positions'),
     'orders',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_options_orders),'evidenceRef','statement_snapshot:paper_derivative_orders+paper_option_limit_orders'),
-    'executions',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_options_exec),'evidenceRef','statement_snapshot:paper_derivative_orders+paper_option_limit_fills'),
+    'executions',jsonb_build_object('complete',v_options_execution_complete,'scope',case when v_options_execution_complete then 'LIFETIME' else 'PARTIAL' end,'rowCount',jsonb_array_length(v_options_exec),'evidenceRef','statement_snapshot:paper_derivative_orders+paper_option_limit_fills'),
     'settlements',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',jsonb_array_length(v_options_settlements),'evidenceRef','statement_snapshot:paper_option_expiry_settlements'),
     'accountingEvents',jsonb_build_object('complete',true,'scope','LIFETIME','rowCount',0,'evidenceRef','statement_snapshot:no_separate_options_accounting_events')
   );
@@ -284,7 +360,7 @@ begin
       'OPTIONS',jsonb_build_object('coverage',v_options_coverage,'positions',v_options_positions,'orders',v_options_orders,'executions',v_options_exec,'settlements',v_options_settlements,'accountingEvents','[]'::jsonb)
     ),
     'marks',jsonb_build_object('markSetId',null,'asOf',v_as_of,'items','[]'::jsonb),
-    'diagnostics','[]'::jsonb
+    'diagnostics',v_diagnostics
   );
 end;
 $$;
