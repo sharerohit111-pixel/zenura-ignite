@@ -65,7 +65,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
         !Array.isArray(source.settlements) || !Array.isArray(source.accountingEvents)) {
       fail("MISSING_PORTFOLIO_ASSET_ADAPTER");
     }
-    for (const stream of ["executions", "settlements", "accountingEvents"]) validateCoverage(source.coverage[stream]);
+    for (const stream of ["positions", "orders", "executions", "settlements", "accountingEvents"]) validateCoverage(source.coverage[stream]);
     const executions = uniqueRows(source.executions, "executionId");
     const orders = uniqueRows(source.orders, "orderId");
     const positions = uniqueRows(source.positions, "positionId");
@@ -161,7 +161,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   const overallChargesObservedPaise = chargesFor(allExecutions, allSettlements, allFuturesPnlEvents);
 
   const lifetimeComplete = Object.values(assets).every(a =>
-    a.coverage.executions.complete === true && a.coverage.executions.scope === "LIFETIME" &&
+    a.coverage.positions.complete === true && a.coverage.positions.scope === "LIFETIME" &&\n    a.coverage.orders.complete === true && a.coverage.orders.scope === "LIFETIME" &&\n    a.coverage.executions.complete === true && a.coverage.executions.scope === "LIFETIME" &&
     a.coverage.settlements.complete === true && a.coverage.settlements.scope === "LIFETIME" &&
     a.coverage.accountingEvents.complete === true && a.coverage.accountingEvents.scope === "LIFETIME");
 
@@ -218,7 +218,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     account: Object.freeze({ ...account, availableCashPaise, blockedCashPaise }),
     assets: Object.freeze(assets), positions: Object.freeze(positions),
     holdings: Object.freeze(holdings), livePositions: Object.freeze(livePositions),
-    orders: Object.freeze(allOrders.filter(matches)),
+    orders: Object.freeze(selectedOrders),
     executions: Object.freeze(selectedExecutions), settlements: Object.freeze(selectedSettlements),
     accountingEvents: Object.freeze(selectedAccountingEvents),
     realizedPnlPaise: periodRealizedPnlPaise,
