@@ -45,3 +45,12 @@ test("Delivery LIMIT worker is hard-disabled regardless of environment opt-in",(
  assert.match(source,/deliveryLimitWorkerEnabled:DELIVERY_LIMIT_WORKER_ENABLED/);
  assert.match(source,/if\(DELIVERY_LIMIT_WORKER_ENABLED&&process\.env\.PAPER_LIMIT_WORKER_ENABLED==="true"\)\{/);
 });
+
+test("synthetic Equity Demo execution engine remains isolated from the Supabase live-data gateway",()=>{
+ const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+ assert.doesNotMatch(gateway,/require\(["']\.\/lib\/equity-demo-execution-engine["']\)/);
+ assert.match(gateway,/DELIVERY_LIMIT_WORKER_ENABLED=false/);
+ const engine=fs.readFileSync(path.join(__dirname,"../lib/equity-demo-execution-engine.js"),"utf8");
+ assert.match(engine,/test\/demo-only deterministic cash-equity execution simulator/i);
+ assert.match(engine,/EQUITY_DEMO_EXECUTION_DISABLED_IN_PRODUCTION/);
+});
