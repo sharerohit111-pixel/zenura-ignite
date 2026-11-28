@@ -23,14 +23,14 @@ function render(){
  const cards=[
  ["Available balance",money(view.account.availableCashPaise)],
  ["Blocked balance",money(view.account.blockedCashPaise)],
- ["Period realized P&L",money(view.realizedPnlPaise)],
- ["Overall realized P&L",money(view.overallRealizedPnlPaise)],
+ ["Period realized P&L (net)",money(view.realizedPnlPaise)],
+ ["Overall realized P&L (net)",money(view.overallRealizedPnlPaise)],
  ["Unrealized P&L",money(view.unrealizedPnlPaise)],
- ["Overall total P&L",money(view.totalPnlPaise)],
+ ["Overall total P&L*",money(view.totalPnlPaise)],
  ["Period charges",money(view.chargesPaise)]
  ];
  $("metrics").replaceChildren(...cards.map(([label,value])=>{const d=document.createElement("article");d.className="metric";const s=document.createElement("small");s.textContent=label;const b=document.createElement("strong");b.textContent=value;d.append(s,b);return d;}));
- $("coverage").textContent="Ledger reconciled: false · Snapshot consistency: "+view.snapshotConsistency+" · Lifetime source coverage: "+(view.lifetimeComplete?"complete":"incomplete")+" · Mark valuation: "+(view.valuationComplete?"complete":"unavailable")+" · Snapshot "+view.snapshotId;
+ $("coverage").textContent="Ledger reconciled: false · Snapshot consistency: "+view.snapshotConsistency+" · Lifetime source coverage: "+(view.lifetimeComplete?"complete":"incomplete")+" · Mark valuation: "+(view.valuationComplete?"complete":"unavailable")+" · Snapshot "+view.snapshotId+" · "+view.pnlSemantics;
  const rows=tab==="positions"?view.livePositions:tab==="holdings"?view.holdings:tab==="executions"?view.executions:tab==="orders"?view.orders:view.receipts;
  renderTable(rows,columns[tab]);
  const heading=document.createElement("h2");heading.textContent="Day-wise realized P&L";heading.style.padding="14px";
