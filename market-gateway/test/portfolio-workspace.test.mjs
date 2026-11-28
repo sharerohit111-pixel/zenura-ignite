@@ -4,8 +4,8 @@ import { buildPortfolioWorkspace, exportPortfolioCsv } from "../../markets/stock
 
 function snapshot() {
   const empty = () => ({ coverage: {
-    executions: { complete: true, scope: "LIFETIME" },
-    settlements: { complete: true, scope: "LIFETIME" }
+    executions: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:executions:complete" },
+    settlements: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:settlements:complete" }
   }, positions: [], orders: [], executions: [], settlements: [] });
   const assets = { EQUITY: empty(), FUTURES: empty(), OPTIONS: empty() };
   assets.EQUITY.executions.push({
