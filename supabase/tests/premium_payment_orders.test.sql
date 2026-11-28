@@ -7,14 +7,14 @@ create temporary table premium_test_assertion_state (
   completed integer not null default 0
 );
 create function pg_temp.plan(expected integer) returns text
-language plpgsql as $
+language plpgsql as $$
 begin
   insert into premium_test_assertion_state(planned) values (expected);
   return '1..' || expected;
 end
-$;
+$$;
 create function pg_temp.is(actual anycompatible, expected anycompatible, description text)
-returns text language plpgsql as $
+returns text language plpgsql as $$
 begin
   if actual is distinct from expected then
     raise exception 'Assertion failed: % (expected %, got %)', description, expected, actual;
@@ -22,9 +22,9 @@ begin
   update premium_test_assertion_state set completed = completed + 1;
   return 'ok - ' || description;
 end
-$;
+$$;
 create function pg_temp.throws_ok(statement text, expected_state text, expected_message text, description text)
-returns text language plpgsql as $
+returns text language plpgsql as $$
 declare
   actual_state text;
   actual_message text;
@@ -42,9 +42,9 @@ begin
   end;
   raise exception 'Assertion failed: % (expected statement to raise SQLSTATE %)', description, expected_state;
 end
-$;
+$$;
 create function pg_temp.finish() returns table(result text)
-language plpgsql as $
+language plpgsql as $$
 declare
   expected integer;
   actual integer;
@@ -55,7 +55,7 @@ begin
   end if;
   return query select format('1..%s — all assertions passed', actual);
 end
-$;
+$$;
 
 select plan(25);
 
