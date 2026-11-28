@@ -37,7 +37,7 @@ test("Angel One refresh is authenticated, user-scoped and stores only encrypted 
   assert.match(source, /body: JSON\.stringify\(\{ refreshToken: session\.refreshToken \}\)/);
   assert.match(source, /access_token_ciphertext: encryptedBundle/);
   assert.match(source, /\\.eq\\("access_token_ciphertext", row\\.access_token_ciphertext\\)/);
-  assert.match(source, /if \\(!savedRow\\) return res\\.status\\(409\\)/);
+  assert.match(source, /if \(!savedRow\) return res\.status\(409\)/);
   assert.match(source, /session\.jwtToken = ""; session\.refreshToken = ""; session\.feedToken = ""/);
   assert.match(source, /payload\.data\.jwtToken = ""; payload\.data\.refreshToken = ""; payload\.data\.feedToken = ""/);
   assert.doesNotMatch(source, /console\.(?:log|info|warn)\([^\\n]*(?:jwtToken|refreshToken|feedToken)/i);
