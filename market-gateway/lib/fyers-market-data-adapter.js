@@ -8,7 +8,7 @@ function epochMs(value){const n=Number(value);if(!Number.isFinite(n)||n<=0)retur
 function depth(rows,side){if(!Array.isArray(rows)||!rows.length)fail("FYERS depth is unavailable.");const out=rows.slice(0,50).map(x=>({pricePaise:paise(x.price??x.lp),quantity:Number(x.qty??x.quantity)}));if(out.some(x=>!x.pricePaise||!Number.isSafeInteger(x.quantity)||x.quantity<=0))fail("FYERS depth contains invalid levels.");for(let i=1;i<out.length;i++)if(side==="bid"?out[i-1].pricePaise<=out[i].pricePaise:out[i-1].pricePaise>=out[i].pricePaise)fail("FYERS depth levels are not strictly ordered.");return out;}
 function createFyersMarketDataAdapter({client,resolveInstrument,now=()=>Date.now(),maxAgeMs=15000}={}){
  if(!client||typeof resolveInstrument!=="function"||typeof now!=="function"||!["getHealth","getQuote","getDepth","getCandles","getInstrumentMaster","openStream"].every(k=>typeof client[k]==="function"))throw new TypeError("FYERS adapter requires injected client methods and instrument resolver.");
- async function native(args){const x=await resolveInstrument(args);if(!x||typeof x.symbol!=="string"||!x.symbol.trim()||!["NSE","BSE"].includes(x.exchange))fail("FYERS native symbol mapping is missing.");return x;}
+ async function native(args){const x=await resolveInstrument(args);if(!x||typeof x.symbol!=="string"||!x.symbol.trim()||x.instrumentId!==args.instrumentId||x.exchange!==args.exchange)fail("FYERS native symbol mapping is missing or does not match the canonical instrument and exchange.","instrument_mismatch");return x;}
  function envelope(payload){if(!payload||payload.s!=="ok"||!Array.isArray(payload.d))fail("FYERS response is unsuccessful.");return payload.d;}
  return Object.freeze({
   providerId:"fyers",
