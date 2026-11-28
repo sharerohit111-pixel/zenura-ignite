@@ -62,3 +62,12 @@ test("broker modal traps keyboard focus and supports Escape dismissal", () => {
   assert.match(modal, /returnFocusTo\.focus\(\)/);
   assert.match(modal, /data-close-broker-modal.*?\.focus\(\)/s);
 });
+
+test("account-opening clicks require an authenticated server attribution record before redirect", () => {
+  assert.match(modal, /link\.dataset\.affiliateBroker = p\.id/);
+  assert.match(modal, /window\.ZENURA_TRACK_AFFILIATE_CLICK\(referralLink\.dataset\.affiliateBroker\)/);
+  assert.match(modal, /popup\.location\.replace\(gatewayUrl \+ result\.redirectUrl\)/);
+  assert.match(modal, /popup\.close\(\)/);
+  assert.match(connector, /window\.ZENURA_TRACK_AFFILIATE_CLICK = async function \(broker\)/);
+  assert.match(connector, /api\("\/affiliate\/click"/);
+});
