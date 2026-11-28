@@ -102,7 +102,7 @@ function createFyersOAuthRouter({ auth, serviceDb, fetchProvider, readProviderJs
         access_token_ciphertext: null,
         refresh_token_ciphertext: null,
         token_expires_at: null,
-        refresh_token_expires_at: encryptedRefreshToken ? nextFyersRefreshTokenExpiry(issuedAt.getTime()).toISOString() : null,
+        refresh_token_expires_at: null,
         updated_at: new Date().toISOString()
       }).eq("user_id", user.id).eq("broker_name", "fyers");
       if (error) throw Object.assign(new Error("FYERS connection could not be disconnected."), { status: 503 });
@@ -161,7 +161,7 @@ function createFyersOAuthRouter({ auth, serviceDb, fetchProvider, readProviderJs
         access_token_ciphertext: encryptedAccessToken,
         refresh_token_ciphertext: encryptedRefreshToken,
         token_expires_at: expiresAt.toISOString(),
-        refresh_token_expires_at: null,
+        refresh_token_expires_at: encryptedRefreshToken ? nextFyersRefreshTokenExpiry(issuedAt.getTime()).toISOString() : null,
         provider_account_ref: null,
         granted_scopes: [],
         last_authenticated_at: issuedAt.toISOString(),
