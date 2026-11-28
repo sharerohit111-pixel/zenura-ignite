@@ -52,7 +52,7 @@ const {isUsableUpstoxTokenResponse}=require("../functions/lib/upstox-token-respo
 const {isUsableUpstoxOAuthCallback}=require("../functions/lib/upstox-oauth-callback-input");
 const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/market-data-rights-gate");
-const {assertMarketDataEntitlement,createTrialIpHash,claimMarketDataTrial}=require("./lib/market-data-entitlement");
+const {assertMarketDataEntitlement,trustedClientIp,createTrialIpHash,claimMarketDataTrial}=require("./lib/market-data-entitlement");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
 
@@ -76,6 +76,8 @@ const runtime=createSupabaseRuntime({
 });
 const serviceDb=runtime.serviceDb;
 const app=express();
+const TRUST_PROXY_HOPS=process.env.TRUST_PROXY_HOPS;
+if(typeof TRUST_PROXY_HOPS==="string" && /^[1-5]$/.test(TRUST_PROXY_HOPS))app.set("trust proxy",Number(TRUST_PROXY_HOPS));
 app.use(express.json({limit:"32kb"}));
 app.use((req,res,next)=>{
   const origin=req.get("origin");
@@ -198,7 +200,8 @@ app.post("/trial/claim",async(req,res)=>{
   try{
     const {user}=await auth(req);
     if(user.isAnonymous)return res.status(403).json({error:"Anonymous accounts are not eligible for the trial.",code:"anonymous_trial_not_allowed"});
-    const ipHash=createTrialIpHash(req.ip||req.socket?.remoteAddress,process.env.TRIAL_ABUSE_HASH_SECRET);
+    const clientIp=trustedClientIp(req,process.env.TRUST_PROXY_HOPS);
+    const ipHash=createTrialIpHash(clientIp,process.env.TRIAL_ABUSE_HASH_SECRET);
     const result=await claimMarketDataTrial(serviceDb,user.id,ipHash);
     res.set("Cache-Control","private, no-store");
     if(result.claim_status==="rate_limited"||result.claim_status==="ip_rate_limited")
