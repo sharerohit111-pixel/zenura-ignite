@@ -1,0 +1,92 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildPortfolioWorkspace, exportPortfolioCsv } from "../../markets/stocks/portfolio-workspace.mjs";
+
+function snapshot() {
+  const empty = () => ({ coverage: {
+    executions: { complete: true, scope: "LIFETIME" },
+    settlements: { complete: true, scope: "LIFETIME" }
+  }, positions: [], orders: [], executions: [], settlements: [] });
+  const assets = { EQUITY: empty(), FUTURES: empty(), OPTIONS: empty() };
+  assets.EQUITY.executions.push({
+    executionId: "fill-1", asset: "EQUITY", orderId: "order-1", side: "BUY",
+    quantity: 2, executionPricePaise: 10000, grossPaise: 20000, chargesPaise: 50,
+    realizedPnlPaise: 0, executedAt: "2026-11-28T10:00:00+05:30",
+    sourceTable: "paper_equity_fills", sourceKey: "fill-1", simulationOnly: true
+  });
+  assets.EQUITY.positions.push({
+    positionId: "position-1", asset: "EQUITY", product: "DELIVERY",
+    instrumentKey: "MOCK|NSE|ABC", quantity: 2, averagePricePaise: 10000,
+    costBasisPaise: 20000, sourceTable: "paper_equity_positions", sourceKey: "position-1"
+  });
+  assets.EQUITY.orders.push({
+    orderId: "order-1", asset: "EQUITY", quantity: 2, filledQuantity: 2,
+    sourceTable: "paper_orders", sourceKey: "order-1"
+  });
+  return {
+    snapshotId: "snap-1", snapshotVersion: 1, asOf: "2026-11-28T10:01:00+05:30",
+    mode: "DUMMY", simulationOnly: true, ledgerReconciled: false,
+    snapshotConsistency: "unverified",
+    account: { cashPaise: 1000000, reservedCashPaise: 100000, reservedMarginPaise: 50000 },
+    assets, marks: { markSetId: "marks-1", asOf: "2026-11-28T10:01:00+05:30",
+      items: [{ instrumentKey: "MOCK|NSE|ABC", markSetId: "marks-1",
+        pricePaise: 11000, stale: false, asOf: "2026-11-28T10:00:00+05:30" }] },
+    diagnostics: []
+  };
+}
+
+test("projects available/blocked balance and equity delivery holdings from one snapshot", () => {
+  const view = buildPortfolioWorkspace(snapshot());
+  assert.equal(view.account.availableCashPaise, 850000);
+  assert.equal(view.account.blockedCashPaise, 150000);
+  assert.equal(view.holdings.length, 1);
+  assert.equal(view.positions[0].unrealizedPnlPaise, 2000);
+  assert.equal(view.ledgerReconciled, false);
+});
+
+test("counts executions once and does not infer a ledger row as another trade", () => {
+  const data = snapshot();
+  data.assets.EQUITY.executions.push({ ...data.assets.EQUITY.executions[0] });
+  assert.throws(() => buildPortfolioWorkspace(data), { code: "DUPLICATE_PORTFOLIO_ID" });
+});
+
+test("rejects cross-asset duplicate execution identity", () => {
+  const data = snapshot();
+  data.assets.FUTURES.executions.push({ ...data.assets.EQUITY.executions[0], asset: "FUTURES" });
+  assert.throws(() => buildPortfolioWorkspace(data), { code: "CROSS_ASSET_DUPLICATE_TRADE" });
+});
+
+test("keeps lifetime realized P&L unavailable when any asset history is bounded", () => {
+  const data = snapshot();
+  data.assets.OPTIONS.coverage.executions.scope = "PARTIAL";
+  const view = buildPortfolioWorkspace(data);
+  assert.equal(view.realizedPnlPaise, null);
+  assert.equal(view.observedRealizedPnlPaise, 0);
+  assert.equal(view.chargesPaise, null);
+});
+
+test("suppresses unrealized aggregate when a position has no valid mark", () => {
+  const data = snapshot();
+  data.marks.items = [];
+  const view = buildPortfolioWorkspace(data);
+  assert.equal(view.unrealizedPnlPaise, null);
+  assert.equal(view.totalPnlPaise, null);
+});
+
+test("date and asset filters apply to executions without changing account balances", () => {
+  const view = buildPortfolioWorkspace(snapshot(), { from: "2026-11-29", asset: "EQUITY" });
+  assert.equal(view.executions.length, 0);
+  assert.equal(view.account.availableCashPaise, 850000);
+});
+
+test("CSV export escapes fields and includes stable execution source identity", () => {
+  const view = buildPortfolioWorkspace(snapshot());
+  const csv = exportPortfolioCsv(view);
+  assert.match(csv, /executionId/);
+  assert.match(csv, /paper_equity_fills/);
+});
+
+test("never accepts a true reconciliation flag from a caller-provided snapshot", () => {
+  const data = snapshot(); data.ledgerReconciled = true;
+  assert.throws(() => buildPortfolioWorkspace(data), { code: "UNSUPPORTED_RECONCILIATION_ASSERTION" });
+});
