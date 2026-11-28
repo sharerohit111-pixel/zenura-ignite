@@ -150,13 +150,8 @@ END
 
 DROP TRIGGER IF EXISTS test_delay_futures_limit_terminal_update ON public.paper_futures_orders;
 DROP FUNCTION IF EXISTS public.test_delay_futures_limit_terminal_update();
-DELETE FROM public.paper_futures_fills
- WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP');
-DELETE FROM public.paper_futures_orders
- WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP');
-DELETE FROM public.paper_futures_positions WHERE user_id='$USER_ID';
+-- Keep immutable fill receipts and their owning fixture rows in this disposable
+-- CI database. The append-only contract intentionally forbids cleanup DELETEs.
 DELETE FROM public.paper_exchange_sessions
  WHERE source_reference='https://www.nseindia.com/market-data/holidays';
-DELETE FROM public.paper_accounts WHERE user_id='$USER_ID';
-DELETE FROM auth.users WHERE id='$USER_ID';
 SQL
