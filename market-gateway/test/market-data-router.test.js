@@ -11,11 +11,11 @@ process.env.MARKET_DATA_RIGHTS_REFERENCE = "test-only-provider-rights";
 process.env.MARKET_DATA_REGULATORY_APPROVED = "true";
 process.env.MARKET_DATA_REGULATORY_REFERENCE = "test-only-product-clearance";
 const plan = {
-  quote: ["upstox", "angelone"],
-  candles: ["upstox"],
-  depth: ["upstox", "angelone"],
-  instrumentMaster: ["upstox"],
-  stream: ["upstox", "angelone"],
+  quote: ["vendor-primary", "vendor-fallback"],
+  candles: ["vendor-primary"],
+  depth: ["vendor-primary", "vendor-fallback"],
+  instrumentMaster: ["vendor-primary"],
+  stream: ["vendor-primary", "vendor-fallback"],
 };
 function quote(providerId, overrides = {}) {
   return {
@@ -85,66 +85,66 @@ test("global dual approval gate cannot be replaced by a caller-supplied no-op", 
 });
 
 test("provider plan requires ordered, non-empty, unique provider ids", () => {
-  assert.deepEqual(validateProviderPlan(plan).quote, ["upstox", "angelone"]);
+  assert.deepEqual(validateProviderPlan(plan).quote, ["vendor-primary", "vendor-fallback"]);
   assert.throws(() => validateProviderPlan({ ...plan, quote: [] }));
-  assert.throws(() => validateProviderPlan({ ...plan, quote: ["upstox", "upstox"] }));
+  assert.throws(() => validateProviderPlan({ ...plan, quote: ["vendor-primary", "vendor-primary"] }));
 });
 
 test("routes to first authorized and healthy provider with attribution", async () => {
   const router = makeRouter([
-    ["upstox", provider("upstox", async () => quote("upstox"))],
-    ["angelone", provider("angelone", async () => quote("angelone"))],
+    ["vendor-primary", provider("vendor-primary", async () => quote("vendor-primary"))],
+    ["vendor-fallback", provider("vendor-fallback", async () => quote("vendor-fallback"))],
   ]);
   const result = await router.route("quote", {}, request);
-  assert.equal(result.providerId, "upstox");
-  assert.equal(result.entitlementReference, "entitlement-upstox");
+  assert.equal(result.providerId, "vendor-primary");
+  assert.equal(result.entitlementReference, "entitlement-vendor-primary");
 });
 
 test("fails over after upstream outage to independently entitled provider", async () => {
-  const first = provider("upstox", async () => { throw Object.assign(new Error("timeout"), { status: 503 }); });
-  const second = provider("angelone", async () => quote("angelone"));
-  const router = makeRouter([["upstox", first], ["angelone", second]]);
+  const first = provider("vendor-primary", async () => { throw Object.assign(new Error("timeout"), { status: 503 }); });
+  const second = provider("vendor-fallback", async () => quote("vendor-fallback"));
+  const router = makeRouter([["vendor-primary", first], ["vendor-fallback", second]]);
   const result = await router.route("quote", {}, request);
-  assert.equal(result.providerId, "angelone");
+  assert.equal(result.providerId, "vendor-fallback");
 });
 
 test("does not use a provider without explicit per-user entitlement", async () => {
   const router = makeRouter(
-    [["upstox", provider("upstox", async () => quote("upstox"))]],
+    [["vendor-primary", provider("vendor-primary", async () => quote("vendor-primary"))]],
     async () => ({ approved: false })
   );
   await assert.rejects(router.route("quote", {}, request), { code: "market_data_unavailable" });
 });
 
 test("stale first provider is rejected and only fresh authorized fallback can serve", async () => {
-  const stale = provider("upstox", async () => quote("upstox", { exchangeTimestampMs: NOW - 16000 }));
-  const fresh = provider("angelone", async () => quote("angelone"));
-  const router = makeRouter([["upstox", stale], ["angelone", fresh]]);
+  const stale = provider("vendor-primary", async () => quote("vendor-primary", { exchangeTimestampMs: NOW - 16000 }));
+  const fresh = provider("vendor-fallback", async () => quote("vendor-fallback"));
+  const router = makeRouter([["vendor-primary", stale], ["vendor-fallback", fresh]]);
   const result = await router.route("quote", {}, request);
   assert.equal(result.providerId, "angelone");
 });
 
 test("fails closed when all sources are stale or unhealthy", async () => {
-  const stale = provider("upstox", async () => quote("upstox", { receivedAtMs: NOW - 20000 }));
-  const down = provider("angelone", async () => quote("angelone"));
+  const stale = provider("vendor-primary", async () => quote("vendor-primary", { receivedAtMs: NOW - 20000 }));
+  const down = provider("vendor-fallback", async () => quote("vendor-fallback"));
   down.getHealth = async () => ({ healthy: false });
-  const router = makeRouter([["upstox", stale], ["angelone", down]]);
+  const router = makeRouter([["vendor-primary", stale], ["vendor-fallback", down]]);
   await assert.rejects(router.route("quote", {}, request), { code: "market_data_unavailable", status: 503 });
 });
 
 test("does not silently accept a provider response for a different instrument", async () => {
-  const wrong = provider("upstox", async () => quote("upstox", { instrumentId: "NSE_EQ|WRONG" }));
-  const router = makeRouter([["upstox", wrong]]);
+  const wrong = provider("vendor-primary", async () => quote("vendor-primary", { instrumentId: "NSE_EQ|WRONG" }));
+  const router = makeRouter([["vendor-primary", wrong]]);
   await assert.rejects(router.route("quote", {}, request), { code: "market_data_unavailable" });
 });
 
 test("rate-limit policy enforces per-provider, operation and user windows", () => {
   let now = NOW;
   const policy = new ProviderRateLimitPolicy({
-    limits: { "upstox:quote": { capacity: 2, windowMs: 1000 } },
+    limits: { "vendor-primary:quote": { capacity: 2, windowMs: 1000 } },
     clock: () => now,
   });
-  assert.equal(policy.consume("upstox", "quote", { userId: "u1" }).remaining, 1);
+  assert.equal(policy.consume("vendor-primary", "quote", { userId: "u1" }).remaining, 1);
   assert.equal(policy.consume("upstox", "quote", { userId: "u1" }).remaining, 0);
   assert.throws(() => policy.consume("upstox", "quote", { userId: "u1" }), { code: "provider_rate_limited", status: 429 });
   assert.equal(policy.consume("upstox", "quote", { userId: "u2" }).remaining, 1);
@@ -156,34 +156,34 @@ test("rate-limit policy enforces per-provider, operation and user windows", () =
 test("distributed quota denial skips that provider and never calls its upstream adapter", async () => {
   let primaryCalls = 0;
   let fallbackCalls = 0;
-  const primary = provider("upstox", async () => { primaryCalls += 1; return quote("upstox"); });
-  const fallback = provider("angelone", async () => { fallbackCalls += 1; return quote("angelone"); });
+  const primary = provider("vendor-primary", async () => { primaryCalls += 1; return quote("vendor-primary"); });
+  const fallback = provider("vendor-fallback", async () => { fallbackCalls += 1; return quote("vendor-fallback"); });
   const rateLimiter = {
     consume: async (providerId) => {
-      if (providerId === "upstox") throw Object.assign(new Error("quota"), { status: 429 });
+      if (providerId === "vendor-primary") throw Object.assign(new Error("quota"), { status: 429 });
       return { remaining: 5 };
     },
   };
   const router = new MarketDataProviderRouter({
-    providers: new Map([["upstox", primary], ["angelone", fallback]]),
+    providers: new Map([["vendor-primary", primary], ["vendor-fallback", fallback]]),
     plan, rateLimiter,
     entitlementResolver: async ({ providerId }) => ({ approved: true, paperTradingAllowed: true, redistributionAllowed: true, reference: "entitlement-" + providerId, rightsApprovalReference: "written-rights-" + providerId, regulatoryApprovalReference: "regulatory-" + providerId }),
     clock: () => NOW,
   });
   const result = await router.route("quote", {}, request);
-  assert.equal(result.providerId, "angelone");
+  assert.equal(result.providerId, "vendor-fallback");
   assert.equal(primaryCalls, 0);
   assert.equal(fallbackCalls, 1);
 });
 
 test("distributed quota service failure fails closed when no other provider is configured", async () => {
   let providerCalls = 0;
-  const primary = provider("upstox", async () => { providerCalls += 1; return quote("upstox"); });
+  const primary = provider("vendor-primary", async () => { providerCalls += 1; return quote("vendor-primary"); });
   const router = new MarketDataProviderRouter({
-    providers: new Map([["upstox", primary]]),
-    plan: { ...plan, quote: ["upstox"] },
+    providers: new Map([["vendor-primary", primary]]),
+    plan: { ...plan, quote: ["vendor-primary"] },
     rateLimiter: { consume: async () => { throw Object.assign(new Error("quota db down"), { status: 503 }); } },
-    entitlementResolver: async () => ({ approved: true, paperTradingAllowed: true, redistributionAllowed: true, reference: "entitlement-upstox", rightsApprovalReference: "written-rights-upstox", regulatoryApprovalReference: "regulatory-upstox" }),
+    entitlementResolver: async () => ({ approved: true, paperTradingAllowed: true, redistributionAllowed: true, reference: "entitlement-vendor-primary", rightsApprovalReference: "written-rights-vendor-primary", regulatoryApprovalReference: "regulatory-vendor-primary" }),
     clock: () => NOW,
   });
   await assert.rejects(router.route("quote", {}, request), { code: "market_data_unavailable", status: 503 });
@@ -192,8 +192,8 @@ test("distributed quota service failure fails closed when no other provider is c
 
 test("requires explicit paper-trading and redistribution rights, not a generic API entitlement", async () => {
   let calls = 0;
-  const upstream = provider("upstox", async () => { calls += 1; return quote("upstox"); });
-  const router = makeRouter([["upstox", upstream]], async () => ({
+  const upstream = provider("vendor-primary", async () => { calls += 1; return quote("vendor-primary"); });
+  const router = makeRouter([["vendor-primary", upstream]], async () => ({
     approved: true, reference: "broker-api-access-only",
   }));
   await assert.rejects(router.route("quote", {}, request), { code: "market_data_unavailable" });
