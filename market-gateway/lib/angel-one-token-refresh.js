@@ -9,7 +9,7 @@ const REFRESH_URL = "https://apiconnect.angelone.in/rest/auth/angelbroking/jwt/v
 function isValidRefreshResponse(payload) {
   const data = payload && payload.data;
   const valid = value => typeof value === "string" && value.length > 0
-    && value.length <= 16384 && !/[\\x00-\\x1f\\x7f]/.test(value);
+    && value.length <= 16384 && !/[\x00-\x1f\x7f]/.test(value);
   return payload?.status === true && data && valid(data.jwtToken)
     && valid(data.refreshToken) && valid(data.feedToken);
 }
