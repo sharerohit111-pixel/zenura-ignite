@@ -97,6 +97,9 @@ begin
   insert into public.paper_watchlist_alert_rules(user_id,collection_id,instrument_key,condition,threshold)
   select 'b2000000-0000-4000-8000-000000000002',id,'NSE_EQ|BOB','PRICE_ABOVE',100
     from public.paper_watchlist_collections where name='Bob private list';
+  insert into public.paper_watchlist_alert_rules(user_id,collection_id,instrument_key,condition,threshold)
+  select 'b2000000-0000-4000-8000-000000000002',id,'NSE_EQ|BOB','CHANGE_PCT_BELOW',-2
+    from public.paper_watchlist_collections where name='Bob private list';
   begin
     insert into public.paper_watchlist_alert_rules(user_id,collection_id,instrument_key,condition,threshold)
     values ('b2000000-0000-4000-8000-000000000002',
