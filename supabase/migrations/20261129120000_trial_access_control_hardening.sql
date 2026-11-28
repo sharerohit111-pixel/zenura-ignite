@@ -9,7 +9,7 @@ grant usage on schema private to authenticated;
 create table if not exists private.market_data_trial_claim_limits (
   user_id uuid primary key references auth.users(id) on delete cascade,
   window_started_at timestamptz not null,
-  attempt_count integer not null check (attempt_count between 1 and 3),
+  attempt_count integer not null check (attempt_count between 1 and 4),
   updated_at timestamptz not null default clock_timestamp()
 );
 alter table private.market_data_trial_claim_limits enable row level security;
@@ -71,7 +71,7 @@ begin
         attempt_count = case
           when private.market_data_trial_claim_limits.window_started_at <= v_now - interval '24 hours'
             then 1
-          else private.market_data_trial_claim_limits.attempt_count + 1
+          else least(private.market_data_trial_claim_limits.attempt_count + 1, 4)
         end,
         updated_at = v_now
   returning attempt_count, window_started_at
