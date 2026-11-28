@@ -53,7 +53,7 @@ BEGIN
   'operator-approved-provider-evidence','2026-02-10T10:00:00Z',
   '2026-02-11T10:00:00Z'
  );
- IF result->>'status' <> 'duplicate_or_terminal_event'
+ IF result->>'status' <> 'duplicate_event'
     OR result->>'rewardIssued' <> 'false' THEN
   RAISE EXCEPTION 'Verified event replay was not blocked: %',result;
  END IF;
