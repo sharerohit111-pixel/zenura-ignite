@@ -10,12 +10,12 @@ No recurring mandate, auto-renewal, or subscription debit is implemented.
 
 ## Safety mode
 The gateway accepts checkout creation only when all conditions hold:
-- \`PREMIUM_PAYMENTS_ENABLED=true\`
-- \`PAYMENT_MODE=test\`
-- \`RAZORPAY_KEY_ID\` starts with \`rzp_test_\`
+- `PREMIUM_PAYMENTS_ENABLED=true`
+- `PAYMENT_MODE=test`
+- `RAZORPAY_KEY_ID` starts with `rzp_test_`
 - test key secret and webhook secret are configured
 
-Live Razorpay keys and \`PAYMENT_MODE=live\` fail closed. Keep the feature flag off until test credentials, webhook endpoint and staging validation are configured. Never add secrets to Git, browser bundles, or migration files.
+Live Razorpay keys and `PAYMENT_MODE=live` fail closed. Keep the feature flag off until test credentials, webhook endpoint and staging validation are configured. Never add secrets to Git, browser bundles, or migration files.
 
 ## Lifecycle
 1. Authenticated server creates a local order from the fixed server-side plan catalogue.
@@ -29,13 +29,13 @@ Live Razorpay keys and \`PAYMENT_MODE=live\` fail closed. Keep the feature flag 
 9. History is private and returned only after Supabase authentication.
 
 ## Webhook setup (test environment only)
-Configure Razorpay test webhook events: \`payment.captured\`, \`payment.failed\`, and \`refund.processed\`. Set the exact gateway URL ending in \`/premium/webhook\`. The handler uses \`x-razorpay-signature\` and \`x-razorpay-event-id\`. Preserve the raw body when parsing JSON.
+Configure Razorpay test webhook events: `payment.captured`, `payment.failed`, and `refund.processed`. Set the exact gateway URL ending in `/premium/webhook`. The handler uses `x-razorpay-signature` and `x-razorpay-event-id`. Preserve the raw body when parsing JSON.
 
 ## Database
-\`20261129120000_premium_payment_orders.sql\` is a draft migration. It creates server-only payment/event tables and service-role RPCs. Do not apply it to hosted Supabase from this PR. It is based on the Premium entitlement tables from the separate PR #329 branch.
+`20261129120000_premium_payment_orders.sql` is a draft migration. It creates server-only payment/event tables and service-role RPCs. Do not apply it to hosted Supabase from this PR. It is based on the Premium entitlement tables from the separate PR #329 branch.
 
 ## Release gates
-- Run \`npm test\` and \`npm run check\` in \`market-gateway\`.
+- Run `npm test` and `npm run check` in `market-gateway`.
 - Apply migration only in isolated Supabase staging after schema review.
 - Configure test-only Razorpay credentials and webhook secret in staging secrets.
 - Verify duplicate, mismatched amount/currency, forged signature, failed payment, refund, cancel, and concurrent idempotency cases.
