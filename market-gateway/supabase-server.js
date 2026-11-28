@@ -81,7 +81,7 @@ app.use((req,res,next)=>{
   const origin=req.get("origin");
   if(origin&&ALLOWED_ORIGINS.includes(origin)){
     res.set("Access-Control-Allow-Origin",origin);res.set("Vary","Origin");
-    res.set("Access-Control-Allow-Headers","Authorization, Content-Type, Accept");
+    res.set("Access-Control-Allow-Headers","Authorization, Content-Type, Accept, Idempotency-Key");
     res.set("Access-Control-Expose-Headers","Retry-After");
     res.set("Access-Control-Allow-Methods","GET, POST, PUT, DELETE, OPTIONS");
   }
