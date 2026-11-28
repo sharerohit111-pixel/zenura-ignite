@@ -686,7 +686,7 @@
       if(!rows.length){const empty=document.createElement('p');empty.className='chart-depth-empty';empty.textContent='No verified levels.';host.append(empty);}
     };
     renderSide(depthBids,result.bids,'bid');renderSide(depthAsks,result.asks,'ask');
-    depthStatus.textContent='FRESH · selected instrument · '+result.bids.length+' bid / '+result.asks.length+' ask levels · '+new Date(result.tradeTimeMs).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'});
+    depthStatus.textContent=(window.ZenuraLanguage?.getLanguage?.()==='hi'?'ताज़ा · चुना गया इंस्ट्रूमेंट · ':'FRESH · selected instrument · ')+result.bids.length+(window.ZenuraLanguage?.getLanguage?.()==='hi'?' बिड / ':' bid / ')+result.asks.length+(window.ZenuraLanguage?.getLanguage?.()==='hi'?' आस्क स्तर · ':' ask levels · ')+new Date(result.tradeTimeMs).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'});
   }
   function scheduleReconnect(item,uid){
     const connector=window.ZENURA_MARKET_CONNECTOR;
@@ -700,7 +700,7 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     clearFeedTimers();
     if(streamAbort){streamAbort.abort();streamAbort=null;}
-    selected=item;clearDepth('Waiting for a fresh depth snapshot for '+(item.trading_symbol||item.instrument_key)+'.');window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:item}}));if(!isReconnect)resetOptionChain('Underlying changed. Load the option chain for the selected instrument.');if(futuresMarginStatus)futuresMarginStatus.textContent=item.instrument_type==='FUT'?'Selected '+(item.trading_symbol||'futures contract')+'. Request a fresh broker margin preview.':'Select a verified futures contract from the Futures watchlist.';updateFuturesMarginButton();chartRequest++;lastQuoteText='';if(!isReconnect)reconnectAttempt=0;title.textContent=item.trading_symbol||item.name;symbol.textContent=item.instrument_key;price.textContent='—';
+    selected=item;clearDepth(window.ZenuraLanguage?.getLanguage?.()==='hi'?'चुने गए '+(item.trading_symbol||item.instrument_key)+' के ताज़ा डेप्थ डेटा की प्रतीक्षा है।':'Waiting for a fresh depth snapshot for '+(item.trading_symbol||item.instrument_key)+'.');window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:item}}));if(!isReconnect)resetOptionChain('Underlying changed. Load the option chain for the selected instrument.');if(futuresMarginStatus)futuresMarginStatus.textContent=item.instrument_type==='FUT'?'Selected '+(item.trading_symbol||'futures contract')+'. Request a fresh broker margin preview.':'Select a verified futures contract from the Futures watchlist.';updateFuturesMarginButton();chartRequest++;lastQuoteText='';if(!isReconnect)reconnectAttempt=0;title.textContent=item.trading_symbol||item.name;symbol.textContent=item.instrument_key;price.textContent='—';
     setFeedStatus('Waiting for verified live quote','Connecting to Upstox V3 feed. Prices will appear only when received from the provider.');
     render(items);updatePaperButtons();renderSavedWatchlist();loadCandles();
     if(!gateway||!connector?.getIdToken||!uid){setFeedStatus('Market gateway not configured','Sign in and configure the deployed market gateway to start live quotes.');return;}
