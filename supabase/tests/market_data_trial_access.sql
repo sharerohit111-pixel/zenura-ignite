@@ -77,6 +77,21 @@ BEGIN
   IF NOT v_rejected THEN
     RAISE EXCEPTION 'Immutable trial window unexpectedly changed';
   END IF;
+
+  v_rejected := false;
+  BEGIN
+    DELETE FROM public.market_data_trials
+     WHERE user_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'Immutable trial row was unexpectedly deleted';
+  END IF;
+
+  IF (SELECT count(*) FROM public.market_data_trials) <> 1 THEN
+    RAISE EXCEPTION 'Trial row count changed after mutation attempts';
+  END IF;
   IF has_function_privilege('anon','private.claim_market_data_trial()','EXECUTE')
      OR NOT has_function_privilege('authenticated','private.claim_market_data_trial()','EXECUTE') THEN
     RAISE EXCEPTION 'Trial claim RPC grants are broader or narrower than expected';
