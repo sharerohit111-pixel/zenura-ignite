@@ -136,7 +136,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   const matches = row => (!filters.asset || row.asset === filters.asset);
   const selectedExecutions = allExecutions.filter(row => matches(row) && inRange(row.executedAt, filters.from, filters.to));
   const selectedSettlements = allSettlements.filter(row => matches(row) && inRange(row.settledAt, filters.from, filters.to));
-  const selectedAccountingEvents = allAccountingEvents.filter(row => matches(row) && inRange(row.eventAt, filters.from, filters.to));
+  const selectedAccountingEvents = allAccountingEvents.filter(row => matches(row) && inRange(row.eventAt, filters.from, filters.to));\n  const selectedOrders = allOrders.filter(row => matches(row) && inRange(row.createdAt, filters.from, filters.to));
   const futuresPnlEvents = selectedAccountingEvents.filter(row => row.asset === "FUTURES");
   const allFuturesPnlEvents = allAccountingEvents.filter(row => row.asset === "FUTURES");
 
@@ -229,7 +229,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
 }
 
 export function exportPortfolioCsv(workspace, section = "executions") {
-  if (!workspace || !["executions", "orders", "positions", "holdings", "settlements", "accountingEvents"].includes(section)) fail("INVALID_EXPORT_SECTION");
+  if (!workspace || !["executions", "orders", "positions", "holdings", "settlements", "accountingEvents", "receipts"].includes(section)) fail("INVALID_EXPORT_SECTION");
   const rows = workspace[section];
   const columns = section === "executions"
     ? ["executionId", "asset", "orderId", "side", "quantity", "executionPricePaise", "grossPaise", "chargesPaise", "realizedPnlPaise", "executedAt", "sourceTable", "sourceKey"]
