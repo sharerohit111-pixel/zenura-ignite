@@ -5,8 +5,9 @@ import { buildPortfolioWorkspace, exportPortfolioCsv } from "../../markets/stock
 function snapshot() {
   const empty = () => ({ coverage: {
     executions: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:executions:complete" },
-    settlements: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:settlements:complete" }
-  }, positions: [], orders: [], executions: [], settlements: [] });
+    settlements: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:settlements:complete" },
+    accountingEvents: { complete: true, scope: "LIFETIME", evidenceRef: "fixture:accounting:complete" }
+  }, positions: [], orders: [], executions: [], settlements: [], accountingEvents: [] });
   const assets = { EQUITY: empty(), FUTURES: empty(), OPTIONS: empty() };
   assets.EQUITY.executions.push({
     executionId: "fill-1", asset: "EQUITY", orderId: "order-1", side: "BUY",
