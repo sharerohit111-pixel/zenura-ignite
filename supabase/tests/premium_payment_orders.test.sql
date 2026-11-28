@@ -163,12 +163,12 @@ select (public.create_premium_payment_order(
   'a8b6c2f0-1e2d-4f30-9a10-000000000329','month_1','premium-test-key-0005'
 )->'order'->>'id')::uuid as id;
 select pg_temp.is(
-  public.attach_premium_payment_provider_order((select id from premium_test_partial_refund),'a8b6c2f0-1e2d-4f30-9a10-000000000329','order_test_0003',repeat('1',64)),
+  public.attach_premium_payment_provider_order((select id from premium_test_partial_refund),'a8b6c2f0-1e2d-4f30-9a10-000000000329','order_test0003',repeat('1',64)),
   true,
   'partial-refund test order receives a provider order'
 );
 select pg_temp.is(
-  public.process_premium_payment_event('evt_test_partial_capture','payment.captured','order_test_0003','pay_test_0003',9900,'INR',repeat('2',64),now())->>'status',
+  public.process_premium_payment_event('evt_test_partial_capture','payment.captured','order_test0003','pay_test_0003',9900,'INR',repeat('2',64),now())->>'status',
   'paid',
   'partial-refund test payment is captured'
 );
