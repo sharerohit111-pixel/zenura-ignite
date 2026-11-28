@@ -108,6 +108,7 @@ function createPremiumPaymentsRouter({auth,serviceDb,fetchProvider,env=process.e
   });
 
   router.post("/webhook",async(req,res)=>{
+    if(!paymentsEnabled||!testMode)return res.status(503).json({error:"Only Razorpay TEST-mode webhooks are accepted by this staged gateway.",code:"test_gateway_not_configured"});
     const eventId=String(req.get("x-razorpay-event-id")||"");
     const signature=String(req.get("x-razorpay-signature")||"");
     if(!webhookSecret||!eventId||eventId.length>200||!Buffer.isBuffer(req.rawBody)
