@@ -118,7 +118,7 @@ jobs:
           node --check market-gateway/lib/paper-protective-worker.js
           node --test market-gateway/test/paper-protective-worker.test.js
       - name: Install isolated gateway runtime dependencies for broker OAuth tests
-        run: npm ci --prefix market-gateway --omit=dev
+        run: npm install --prefix market-gateway --omit=dev --no-package-lock
       - name: Exercise broker OAuth HTTP callback, replay, token expiry and refresh contracts
         run: |
           node --check market-gateway/lib/fyers-oauth.js
