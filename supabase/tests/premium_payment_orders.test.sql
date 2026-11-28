@@ -1,8 +1,66 @@
 begin;
+set local search_path = pg_temp, public;
+
+-- Self-contained TAP-compatible assertions: no pgTAP extension is required in CI.
+create temporary table premium_test_assertion_state (
+  planned integer not null,
+  completed integer not null default 0
+);
+create function pg_temp.plan(expected integer) returns text
+language plpgsql as $
+begin
+  insert into premium_test_assertion_state(planned) values (expected);
+  return '1..' || expected;
+end
+$;
+create function pg_temp.is(actual anycompatible, expected anycompatible, description text)
+returns text language plpgsql as $
+begin
+  if actual is distinct from expected then
+    raise exception 'Assertion failed: % (expected %, got %)', description, expected, actual;
+  end if;
+  update premium_test_assertion_state set completed = completed + 1;
+  return 'ok - ' || description;
+end
+$;
+create function pg_temp.throws_ok(statement text, expected_state text, expected_message text, description text)
+returns text language plpgsql as $
+declare
+  actual_state text;
+  actual_message text;
+begin
+  begin
+    execute statement;
+  exception when others then
+    get stacked diagnostics actual_state = returned_sqlstate, actual_message = message_text;
+    if actual_state = expected_state and actual_message = expected_message then
+      update premium_test_assertion_state set completed = completed + 1;
+      return 'ok - ' || description;
+    end if;
+    raise exception 'Assertion failed: % (expected SQLSTATE %, message %; got SQLSTATE %, message %)',
+      description, expected_state, expected_message, actual_state, actual_message;
+  end;
+  raise exception 'Assertion failed: % (expected statement to raise SQLSTATE %)', description, expected_state;
+end
+$;
+create function pg_temp.finish() returns table(result text)
+language plpgsql as $
+declare
+  expected integer;
+  actual integer;
+begin
+  select planned, completed into expected, actual from premium_test_assertion_state;
+  if actual <> expected then
+    raise exception 'Assertion plan mismatch: expected %, executed %', expected, actual;
+  end if;
+  return query select format('1..%s — all assertions passed', actual);
+end
+$;
+
 select plan(25);
 
-insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
-values('a8b6c2f0-1e2d-4f30-9a10-000000000329','authenticated','authenticated','premium-payments-test@zenura.invalid','',now(),now(),now())
+insert into auth.users(id)
+values('a8b6c2f0-1e2d-4f30-9a10-000000000329')
 on conflict(id) do nothing;
 
 insert into public.premium_entitlements(user_id,source,source_reference,status,starts_at,ends_at)
