@@ -3,48 +3,49 @@
 **Branch:** feature/s-trade-live-market-data-provider-apis-2026-11-29  
 **Disposition:** Draft engineering work only. No provider credentials, subscription purchase, live feed activation, deployment, hosted writes or merge.
 
-## Provider terms and technical evidence (reviewed 2026-11-29)
+## Official provider terms and access evidence (reviewed 2026-11-29)
 
-| Provider | Official capabilities | Official price evidence | S-TRADE decision |
+| Provider | Official technical/API access evidence | Published pricing evidence | Public S-TRADE paper-trading/display decision |
 |---|---|---|---|
-| Upstox | REST quotes/candles, V3 WebSocket, LTPC/Full depth, instrument master. V3 normal limits: 2 connections/user; Full up to 2,000 individual keys and 1,500 combined; standard REST 50 req/sec. | Standard API no charge stated on current rate-limit page; Plus is paid for extra feed capacity and D30 depth. | Not approved for public S-TRADE: API Usage Policy expressly restricts displaying API market data to other users. |
-| FYERS | Quotes, historical candles, Data Socket, 5-level depth and TBT depth; Standard Data Socket 100 symbols, Prime 5,000. | Official support says Trading API, quotes, historical and market data currently free; Prime extends limits/features. | Approval-required only. Public/client platform use is subject to applicable SEBI/exchange/depository rules and approvals. No S-TRADE redistribution or simulator approval on file. |
-| Angel One SmartAPI | LTP/OHLC/FULL market data, 5-level depth, historical candles and WebSocket 2.0. Market quote endpoint 10 req/sec, 500/min, 5,000/hour; historical 3/sec, 180/min, 5,000/hour; WebSocket up to 3 connections and 1,000 token-mode subscriptions/session. | Official SmartAPI FAQ says SmartAPI including historical data is free. | Approval-required only. SmartAPI technical access and FAQ pricing do not grant downstream redistribution rights; obtain explicit written S-TRADE permission. |
+| Upstox | REST quotes/candles, V3 WebSocket, LTPC/Full depth and instrument master. Standard limits include 50 REST req/sec; V3 has 2 connections/user, LTPC up to 5,000 keys, Full up to 2,000 individual / 1,500 combined. | Standard API plan is stated as no-cost; Plus is paid for expanded feed capacity and expired-instrument data. | **PROHIBITED.** Current API Usage Policy explicitly says showing API market data to other users is not allowed, including free/paid platforms; educational and paper-trading platforms cannot show it. It says no redistribution arrangement is offered. |
+| FYERS | Quotes, depth, Data Socket and historical candles. Standard Data Socket: 100 symbols; Prime: 5,000. Standard historical plan: 5 years daily / 1 year intraday; Prime expands history. | FYERS currently advertises API, quotes and historical/market data access at zero API subscription fee for its clients; Prime is paid for higher limits/history. | **PROHIBITED for this use.** API Terms §11 expressly say exchange data shall not be used to develop charting/technical tools, paper trading, gaming or virtual trading. §12 requires prior written consent for public display, redistribution and cached copies. Public-platform clauses in §§2/8 do not override the express §11 prohibition. No written exception for S-TRADE exists. |
+| Angel One SmartAPI | LTP/OHLC/FULL quote modes, market depth, historical candles and WebSocket streaming are technically documented. | SmartAPI FAQ says SmartAPI, including historical data, is free. This establishes API pricing only, not data redistribution rights. | **PROHIBITED for public redistribution on current evidence.** SmartAPI moderator guidance says broker feed may be supplied to its client but the client cannot further redistribute it, including public dashboards. No written S-TRADE exception exists. |
 | Dhan / Zerodha | Not evaluated. | Not evaluated. | Explicitly excluded by owner request. |
 
-### Official URLs
+### Official source evidence
 - Upstox API Usage Policy: https://upstox.com/developer/api-documentation/api-usage-policy/
-- Upstox V3 Market Data Feed: https://upstox.com/developer/api-documentation/v3/get-market-data-feed/
 - Upstox rate limits: https://upstox.com/developer/api-documentation/rate-limiting/
-- FYERS API Terms: https://fyers.in/terms-and-conditions-api
-- FYERS WebSockets: https://fyers.in/api-docs/v3/api/websockets/
-- FYERS quotes: https://fyers.in/api-docs/v3/api/market-data/quotes/
+- Upstox V3 WebSocket: https://upstox.com/developer/api-documentation/v3/get-market-data-feed/
+- Upstox historical candle coverage: https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/
+- FYERS API Terms §§2, 8, 11, 12: https://fyers.in/terms-and-conditions-api
 - FYERS API pricing/support: https://support.fyers.in/portal/en/kb/articles/does-fyers-charge-any-subscription-fees-for-trading-api
-- Angel One SmartAPI Market Data: https://smartapi.angelone.in/docs/MarketData
+- FYERS plan limits: https://support.fyers.in/portal/en/kb/articles/what-are-the-fyers-api-rate-limits-for-standard-and-prime-plans
+- FYERS WebSocket limits/reconnect: https://fyers.in/api-docs/v3/api/websockets/
+- FYERS historical candle coverage: https://fyers.in/api-docs/v3/api/market-data/historical-data
 - Angel One SmartAPI FAQ: https://smartapi.angelone.in/faq
-- Angel One SmartAPI forum: https://smartapi.angelbroking.com/smartapi/forum/groups/global-moderators
-- SEBI real-time data sharing circular: https://www.sebi.gov.in/sebi_data/attachdocs/may-2024/1716559553659.pdf
+- Angel One SmartAPI moderator redistribution statement: https://smartapi.angelbroking.com/smartapi/forum/groups/global-moderators
+- Angel One SmartAPI market-data API: https://smartapi.angelone.in/docs/MarketData
+- SEBI real-time price-data sharing circular (24 May 2024): https://www.sebi.gov.in/sebi_data/attachdocs/may-2024/1716559553659.pdf
 
-## Implementation
-- `lib/fyers-market-data-adapter.js`: isolated injected FYERS adapter for quotes, depth, historical candles, instrument master and stream handles.
-- `lib/provider-market-data-adapters.js`: existing Upstox and Angel One adapters retained.
-- `lib/provider-paper-trading-policy.js`: Upstox public multi-user display is blocked by policy; FYERS and Angel One require explicit rights and regulatory approval; unknown providers fail closed. Dhan and Zerodha remain excluded.
-- `lib/resilient-market-stream.js`: injected provider-neutral heartbeat watchdog and bounded exponential reconnect supervisor. Heartbeats are separate from trade ticks; stale callbacks are rejected by generation; reconnect attempts are capped; stop cancels timers and closes transport. Retry budget now persists across short-lived socket opens and resets only after a verified heartbeat, preventing an endless reconnect loop when each connection opens but never becomes healthy.
-- Existing router and central feed retain dual documentary approvals, provider entitlements, source attribution, freshness validation, bounded queues and fail-closed publishing.
-- Demo remains deterministic synthetic fixtures only. No provider fallback may populate Demo or bypass rights checks.
+## Implementation and contract audit
+- Existing Upstox and Angel One adapters remain in `lib/provider-market-data-adapters.js`; the FYERS adapter remains isolated in `lib/fyers-market-data-adapter.js`. No adapter is connected to a real provider by import.
+- Provider-neutral contract and router enforce normalized response shape, requested provider/instrument/exchange identity, source attribution, timestamp freshness, bounded candle/depth/instrument-master sizes and user-scoped entitlements.
+- **Important release finding:** the provider adapters normalize values but do not independently prove that every provider-native symbol/token mapping belongs to the requested canonical instrument/exchange. Keep the adapter contract tests and add authoritative symbol-master cross-checks before any real provider connection.
+- **Rate limits:** Upstox official rate limits and FYERS plan-based quotas are documented above. Router accepts an injected shared rate limiter, but its constructor currently permits no limiter; no provider-wide quota behavior should be described as enforced unless the shared limiter is supplied and tested. Provider-specific 429 / Retry-After behavior still needs adapter integration coverage. Angel One's public docs/FAQ evidence reviewed here does not establish a single universal current quota; do not hard-code an unverified rate number.
+- **Quote freshness:** 15-second default freshness exists in the router/adapter paths. It is a safety policy, not a provider guarantee; future timestamps and stale responses must fail closed.
+- **WebSocket:** provider-neutral heartbeat watchdog and bounded reconnect supervisor exist. Heartbeats are separate from trade ticks; retry count is finite and resets only after a verified heartbeat. Provider-specific heartbeat frames, auth expiry, protobuf decoding and actual disconnect/reconnect behavior remain unverified without provider-authorized test accounts.
+- **Historical candles:** adapter normalizes OHLCV and enforces chronological order, but no single cross-provider history promise exists. Upstox, FYERS and Angel One plan/interval/date-range differences must be requested per provider and validated against the returned range; partial candles must not be treated as completed.
+- **Entitlements:** currently published provider terms require a fail-closed public paper-trading denial for Upstox, FYERS and Angel One. Caller-supplied entitlement references or global flags cannot override these provider prohibitions. A future licensed exchange-authorized vendor must have explicit contractual simulator/display/redistribution rights, scope, retention, attribution and separate regulatory clearance.
+- **Demo/Live isolation:** Demo must remain deterministic synthetic-fixture-only. No provider fallback, live socket, cached provider feed, delayed feed or historical provider feed may populate Demo. Live routes must remain separately gated and must fail closed while global documentary approvals are absent.
+- Dhan and Zerodha remain excluded.
 
 ## Verification status
-- Focused Workstream 5 GitHub Actions run 46196918013 on commit `7217a6c47967b0cca4b4901979cf47f3c413c650`: **74 tests passed, 0 failed**. This includes provider adapters, entitlement and distribution policy, router, instrument route contract, central feed, Redis transport and heartbeat/reconnect tests.
-- A broader market-gateway regression run exposed one stale test assertion that still classified FYERS as prohibited. The assertion was corrected to match the updated approval-required policy. The full gateway suite has **not** been rerun after that correction; do not label the full suite passed.
-- Follow-up regression CI run **46197507416** on head `f49ba7d53147a0f051afa312e48cbb3f1313002e` passed. Coverage was expanded to include provider failover/router, rights gate, distribution compliance, instrument route contract, provider health, stream lifecycle/reconnect, Upstox and Angel One decoders, and FYERS connection management.
-- The reconnect-budget regression test verifies that repeated connections without heartbeat exhaust the finite retry budget, while a verified heartbeat resets the budget for a subsequent recovery cycle.
-- Provider SDK binary decoding, exact provider heartbeat-frame semantics, auth-expiry reconnect, cross-process worker lease, end-to-end provider failover, browser Demo-vs-Live isolation and licensed NSE/BSE distribution remain release blockers.
+- Focused Workstream 5 GitHub Actions run 46196918013 on commit `7217a6c47967b0cca4b4901979cf47f3c413c650`: 74 tests passed, 0 failed at that tested commit.
+- Follow-up regression CI run 46197507416 on head `f49ba7d53147a0f051afa312e48cbb3f1313002e` passed for the expanded provider/router/stream suite.
+- A broader gateway run had exposed a stale FYERS policy assertion; that assertion was corrected. Do not claim the entire gateway suite passed after the correction until rerun.
+- Current release blockers: exact provider-native identity cross-checks; shared distributed rate-limit injection and 429 handling tests; provider SDK binary decoding; provider heartbeat/auth-expiry semantics; end-to-end provider failover; cross-process worker lease; browser Demo-vs-Live isolation; written licensed NSE/BSE data distribution rights and qualified Indian counsel review.
 
-## Release blockers
-1. Written S-TRADE-specific provider permission for public display, paper simulation, downstream users, derived data, cache/retention, user/device limits and attribution.
-2. Written upstream NSE/BSE data rights and sublicensing permissions.
-3. Indian securities counsel review of SEBI real-time data sharing and virtual trading/gaming advisories and applicable amendments.
-4. Provider-specific API account/entitlement verification. No no-cost pricing statement substitutes for data rights.
-5. Full gateway regression rerun and provider-specific end-to-end tests.
-
-Until documentary gates are satisfied, both market-data approval environment flags must remain false/unset. Do not purchase subscriptions, deploy or enable production live data.
+## Release controls
+- `MARKET_DATA_RIGHTS_APPROVED` and `MARKET_DATA_REGULATORY_APPROVED` must remain false/unset.
+- No paid data purchase, credentials, provider connection, production Live enablement, production deployment, merge or real broker order is authorized by this workstream.
+- Keep this PR Draft. Do not merge.
