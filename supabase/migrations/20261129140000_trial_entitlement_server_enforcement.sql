@@ -103,7 +103,7 @@ begin
     raise exception 'verified user required' using errcode = '22023';
   end if;
 
-  select greatest(e.ends_at) into v_end
+  select max(e.ends_at) into v_end
   from public.premium_entitlements e
   where e.user_id = p_user_id
     and e.status = 'active'
