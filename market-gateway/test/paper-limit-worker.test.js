@@ -1,6 +1,8 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
 const {isEligiblePaperLimitOrder,normalizeWorkerCursor,groupOrdersByUser}=require("../lib/paper-limit-worker");
 
 const base={order_type:"LIMIT",status:"PENDING",simulation_only:true,product:"DELIVERY",exchange:"NSE",
@@ -34,4 +36,41 @@ test("LIMIT worker groups pending orders by verified user id",()=>{
  const groups=groupOrdersByUser([base,{...base,order_id:"b".repeat(64)},{...base,user_id:"22222222-2222-4222-8222-222222222222"},{...base,user_id:null}]);
  assert.equal(groups.size,2);
  assert.equal(groups.get(base.user_id).length,2);
+});
+
+
+test("Delivery LIMIT worker is hard-disabled regardless of environment opt-in",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+ assert.match(source,/const DELIVERY_LIMIT_WORKER_ENABLED=false;/);
+ assert.match(source,/deliveryLimitWorkerEnabled:DELIVERY_LIMIT_WORKER_ENABLED/);
+ assert.match(source,/if\(DELIVERY_LIMIT_WORKER_ENABLED&&process\.env\.PAPER_LIMIT_WORKER_ENABLED==="true"\)\{/);
+});
+
+test("synthetic Equity Demo execution engine remains isolated from the Supabase live-data gateway",()=>{
+ const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+ assert.doesNotMatch(gateway,/require\(["']\.\/lib\/equity-demo-execution-engine["']\)/);
+ assert.match(gateway,/DELIVERY_LIMIT_WORKER_ENABLED=false/);
+ const engine=fs.readFileSync(path.join(__dirname,"../lib/equity-demo-execution-engine.js"),"utf8");
+ assert.match(engine,/test\/demo-only deterministic cash-equity execution simulator/i);
+ assert.match(engine,/EQUITY_DEMO_EXECUTION_DISABLED_IN_PRODUCTION/);
+});
+
+test("Delivery LIMIT execution stays disabled until the price-only worker has a real fill-quantity source",()=>{
+ const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+ const migration=fs.readFileSync(path.join(__dirname,"../../supabase/migrations/20261123080000_bse_equity_fee_aware_order_settlement.sql"),"utf8");
+ const workerStart=gateway.indexOf("async function runPaperLimitWorker");
+ const workerEnd=gateway.indexOf("const runPaperIntradayLimitWorker",workerStart);
+ assert.ok(workerStart>=0&&workerEnd>workerStart);
+ const worker=gateway.slice(workerStart,workerEnd);
+ assert.match(worker,/market-quote\/quotes/);
+ assert.match(worker,/p_order_id:order\.order_id,p_execution_price_paise:quote\.pricePaise/);
+ assert.doesNotMatch(worker,/p_fill_quantity|availableQuantity|marketDepth/);
+ const fillStart=migration.indexOf("create or replace function public.execute_paper_limit_fill(");
+ const fillEnd=migration.indexOf("create or replace function public.submit_paper_intraday_limit_order(",fillStart);
+ assert.ok(fillStart>=0&&fillEnd>fillStart);
+ const fillRpc=migration.slice(fillStart,fillEnd);
+ assert.match(fillRpc,/p_order_id text,/);
+ assert.doesNotMatch(fillRpc,/p_fill_quantity/);
+ assert.match(fillRpc,/v_gross := p_execution_price_paise::bigint\*v_order\.quantity::bigint/);
+ assert.match(gateway,/const DELIVERY_LIMIT_WORKER_ENABLED=false;/);
 });
