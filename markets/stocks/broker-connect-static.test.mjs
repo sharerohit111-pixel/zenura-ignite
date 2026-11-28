@@ -80,5 +80,5 @@ test("affiliate report is rendered using text nodes from the authenticated repor
   assert.match(connector, /api\("\/affiliate\/report"\)/);
 });
 test("tracked referral redirect trims only trailing URL slashes", () => {
-  assert.match(modal, /replace\(\/\\\/+\$\/, ""\)/);
+  assert.ok(modal.includes('.trim().replace(/\\/+$/, "")'));
 });
