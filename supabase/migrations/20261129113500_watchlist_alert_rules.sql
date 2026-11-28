@@ -7,7 +7,7 @@ create table if not exists public.paper_watchlist_alert_rules (
   collection_id uuid not null,
   instrument_key text not null check (char_length(instrument_key) between 1 and 100),
   condition text not null check (condition in ('PRICE_ABOVE','PRICE_BELOW','CHANGE_PCT_ABOVE','CHANGE_PCT_BELOW','VOLUME_ABOVE')),
-  threshold numeric not null check (threshold > 0 and threshold::text not in ('NaN','Infinity','-Infinity')),
+  threshold numeric not null check (threshold::text not in ('NaN','Infinity','-Infinity') and ((condition in ('CHANGE_PCT_ABOVE','CHANGE_PCT_BELOW') and threshold between -100 and 1000) or (condition in ('PRICE_ABOVE','PRICE_BELOW','VOLUME_ABOVE') and threshold > 0))),
   cooldown_seconds integer not null default 900 check (cooldown_seconds between 60 and 86400),
   enabled boolean not null default true,
   last_triggered_at timestamptz,
