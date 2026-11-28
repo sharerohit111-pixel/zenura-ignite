@@ -42,8 +42,8 @@ begin
       using errcode = 'P0002';
   end if;
 
-  v_snapshot_id := v_user_id::text || ':' || v_account.version::text || ':' ||
-    to_char(v_as_of at time zone 'UTC', 'YYYYMMDDHH24MISS.US');
+  v_snapshot_id := md5(v_user_id::text || ':' || v_account.version::text || ':' ||
+    to_char(v_as_of at time zone 'UTC', 'YYYYMMDDHH24MISS.US'));
 
   -- Positions are projections only; never counted as executions.
   select coalesce(jsonb_agg(jsonb_build_object(
