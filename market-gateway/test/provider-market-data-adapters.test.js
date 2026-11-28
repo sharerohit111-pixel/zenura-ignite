@@ -55,7 +55,7 @@ test("fails closed when a provider cannot resolve a native instrument for candle
  const up=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>null,now:()=>NOW});
  await assert.rejects(up.getCandles(args),/instrument mapping is missing/);
  await assert.rejects(up.openStream(args),/instrument mapping is missing/);
- const angel=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({instrumentId:args.instrumentId,exchange:"NSE",symbolToken:"3045",exchangeSegment:"NSE"}),now:()=>NOW});
+ const angel=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({instrumentId:"EQ:BSE:INE002A01018",exchange:"BSE",symbolToken:"3045",exchangeSegment:"NSE"}),now:()=>NOW});
  await assert.rejects(angel.getCandles(args),/instrument mapping is missing/);
  await assert.rejects(angel.openStream(args),/instrument mapping is missing/);
 });
