@@ -41,9 +41,6 @@ ON CONFLICT(exchange,session_date) DO UPDATE SET
   session_kind='SPECIAL',source_reference='https://www.nseindia.com/market-data/holidays',
   verified_at=clock_timestamp(),source_sha256=repeat('e',64);
 
-DELETE FROM public.paper_futures_orders
- WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP');
-DELETE FROM public.paper_futures_positions WHERE user_id='$USER_ID';
 UPDATE public.paper_accounts SET cash_paise=starting_cash_paise,
   reserved_cash_paise=0,reserved_margin_paise=0,realized_pnl_paise=0
  WHERE user_id='$USER_ID';
@@ -152,6 +149,5 @@ DROP TRIGGER IF EXISTS test_delay_futures_limit_terminal_update ON public.paper_
 DROP FUNCTION IF EXISTS public.test_delay_futures_limit_terminal_update();
 -- Keep immutable fill receipts and their owning fixture rows in this disposable
 -- CI database. The append-only contract intentionally forbids cleanup DELETEs.
-DELETE FROM public.paper_exchange_sessions
- WHERE source_reference='https://www.nseindia.com/market-data/holidays';
+-- The session fixture is shared by adjacent SQL tests; leave it for container teardown.
 SQL
