@@ -114,3 +114,21 @@
 .stocks-page[data-chart-theme="light"] .chart-template-controls input,
 .stocks-page[data-chart-theme="light"] .chart-template-controls select,
 .stocks-page[data-chart-theme="light"] .chart-template-controls button{background:#f5f9fb;color:#405b70;border-color:#c7d6e1}
+
+.chart-depth-panel{margin-top:12px;padding:12px;border:1px solid var(--chart-border,#29425b);border-radius:12px;background:rgba(7,19,33,.72);color:var(--chart-text,#dce8f5)}
+.chart-depth-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:10px;letter-spacing:.06em}
+.chart-depth-heading span{color:#94a9c2;font-weight:600;letter-spacing:0}
+.chart-depth-columns{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+.chart-depth-columns section{min-width:0}.chart-depth-columns h3{margin:0 0 7px;font-size:10px;letter-spacing:.12em;color:#9eb3c8}
+.chart-depth-label,.chart-depth-row{display:flex;justify-content:space-between;gap:10px;padding:6px 8px;font-size:11px;font-variant-numeric:tabular-nums}
+.chart-depth-label{color:#7f96ac;font-size:9px;letter-spacing:.1em;border-bottom:1px solid var(--chart-border,#29425b)}
+.chart-depth-row{position:relative;overflow:hidden;border-bottom:1px solid #26384e55}
+.chart-depth-row:before{content:"";position:absolute;inset:0 auto 0 0;width:var(--depth,0%);opacity:.16;pointer-events:none}
+.chart-depth-row.bid:before{background:#20c997}.chart-depth-row.ask:before{background:#ff657d}
+.chart-depth-row .depth-price,.chart-depth-row .depth-quantity{position:relative;z-index:1}
+.chart-depth-row.bid .depth-price{color:#54dfb4}.chart-depth-row.ask .depth-price{color:#ff8797}
+.chart-depth-empty{margin:8px 0;color:#91a5ba;font-size:11px}
+.stocks-page[data-chart-theme="light"] .chart-depth-panel{background:#f7fafc;color:#172b3b;border-color:#c7d6e1}
+.stocks-page[data-chart-theme="light"] .chart-depth-heading span,.stocks-page[data-chart-theme="light"] .chart-depth-columns h3,.stocks-page[data-chart-theme="light"] .chart-depth-empty{color:#587083}
+.stocks-page[data-chart-theme="light"] .chart-depth-label{border-color:#dce4ed;color:#60768a}
+@media(max-width:520px){.chart-depth-panel{padding:10px}.chart-depth-columns{gap:8px}.chart-depth-row{font-size:10px;padding:6px 4px}}
