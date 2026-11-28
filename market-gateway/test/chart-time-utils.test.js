@@ -70,3 +70,13 @@ test("historical candle normalization accepts legitimate old history and sorts/d
 test("candle normalization rejects invalid clock configuration",()=>{
  assert.deepEqual(normalizeCandles([[1800000000000,1,2,1,2,1]],NaN),[]);
 });
+
+test("1-minute and 15-minute candle buckets preserve exact IST boundaries",()=>{
+ assert.equal(periodBucket(ist("2026-11-29T09:15:59"),{type:"minute",span:1}),ist("2026-11-29T09:15:00"));
+ assert.equal(periodBucket(ist("2026-11-29T09:29:59"),{type:"minute",span:15}),ist("2026-11-29T09:15:00"));
+ assert.equal(periodBucket(ist("2026-11-29T09:30:00"),{type:"minute",span:15}),ist("2026-11-29T09:30:00"));
+});
+test("hourly session anchor remains stable across lunch and afternoon bars",()=>{
+ assert.equal(periodBucket(ist("2026-11-29T12:14:59"),{type:"hour",span:1}),ist("2026-11-29T11:15:00"));
+ assert.equal(periodBucket(ist("2026-11-29T14:14:59"),{type:"hour",span:1}),ist("2026-11-29T13:15:00"));
+});
