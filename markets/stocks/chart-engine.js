@@ -193,7 +193,8 @@
     if(error){console.warn("Chart preferences could not be loaded:",error.message);return;}
     // A first-time symbol gets the default volume pane. Saved preferences replace the full set.
     if(!data)return;
-    if(data.theme==="light"||data.theme==="dark")setTheme(data.theme,{persist:false});
+    const savedTheme=String(data.theme||"").toLowerCase();
+    if(savedTheme==="light"||savedTheme==="dark")setTheme(savedTheme,{persist:false});
     if(PERIODS[data.timeframe]){
       context.timeframe=data.timeframe;
       const savedPeriod=PERIODS[data.timeframe];
@@ -226,7 +227,7 @@
     const userId=await getSessionUser();if(!userId)return;
     const record={
       user_id:userId,instrument_key:context.instrument.instrument_key,
-      timeframe:context.timeframe,chart_type:activeChartType,theme:activeTheme,
+      timeframe:context.timeframe,chart_type:activeChartType,theme:activeTheme.toUpperCase(),
       indicators:[...activeIndicators]
     };
     const {error}=await context.supabase.from("paper_chart_preferences").upsert(record,{onConflict:"user_id,instrument_key"});
