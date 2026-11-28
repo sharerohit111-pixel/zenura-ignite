@@ -150,3 +150,100 @@ test("keeps selected Equity period P&L available when unrelated Futures coverage
   assert.equal(view.realizedPnlPaise, -50);
   assert.equal(view.overallRealizedPnlPaise, null);
 });
+
+
+test("aggregates Equity, Futures and Options P&L using source-specific charge semantics", () => {
+  const data = snapshot();
+  data.assets.FUTURES.executions.push({
+    executionId: "future-fill-1", asset: "FUTURES", orderId: "future-order-1", side: "SELL",
+    quantity: 1, executionPricePaise: 30000, grossPaise: 30000, chargesPaise: 100,
+    realizedPnlPaise: 500, executedAt: "2026-11-28T11:00:00+05:30",
+    sourceTable: "paper_futures_fills", sourceKey: "future-fill-1", simulationOnly: true
+  });
+  data.assets.FUTURES.accountingEvents.push({
+    eventId: "future-mtm-1", asset: "FUTURES", eventType: "DAILY_MTM",
+    realizedPnlDeltaPaise: 200, chargesPaise: 20,
+    eventAt: "2026-11-28T15:30:00+05:30", simulationOnly: true,
+    sourceTable: "paper_futures_risk_events", sourceKey: "future-mtm-1"
+  });
+  data.assets.OPTIONS.executions.push({
+    executionId: "option-fill-1", asset: "OPTIONS", orderId: "option-order-1", side: "BUY",
+    quantity: 1, executionPricePaise: 1000, grossPaise: 1000, chargesPaise: 25,
+    realizedPnlPaise: 700, executedAt: "2026-11-28T12:00:00+05:30",
+    sourceTable: "paper_derivative_orders", sourceKey: "option-fill-1", simulationOnly: true
+  });
+  data.assets.OPTIONS.settlements.push({
+    settlementId: "option-settlement-1", asset: "OPTIONS", realizedPnlPaise: 300,
+    chargesPaise: 10, settledAt: "2026-11-28T15:45:00+05:30",
+    sourceTable: "paper_option_expiry_settlements", sourceKey: "option-settlement-1"
+  });
+  const view = buildPortfolioWorkspace(data);
+  // Equity: -50; Futures: (500-100)+(200-20); Options: 700+300 (already net).
+  assert.equal(view.overallRealizedPnlPaise, 1530);
+  assert.equal(view.overallChargesPaise, 205);
+  assert.equal(view.executions.length, 3);
+  assert.equal(view.settlements.length, 1);
+  assert.equal(view.dayWiseRealizedPnlPaise["2026-11-28"], 1530);
+});
+
+test("holdings are the positive Equity Delivery subset of positions; derivatives remain positions", () => {
+  const data = snapshot();
+  data.assets.EQUITY.positions.push({
+    positionId: "equity-intraday-1", asset: "EQUITY", product: "INTRADAY",
+    instrumentKey: "MOCK|NSE|DAY", quantity: 1, averagePricePaise: 5000,
+    costBasisPaise: 5000, sourceTable: "paper_equity_positions", sourceKey: "equity-intraday-1"
+  });
+  data.assets.FUTURES.positions.push({
+    positionId: "future-position-1", asset: "FUTURES", product: "INTRADAY", side: "SHORT",
+    instrumentKey: "MOCK|NSE_FO|FUT", quantity: 2, averagePricePaise: 10000,
+    costBasisPaise: 20000, sourceTable: "paper_futures_positions", sourceKey: "future-position-1"
+  });
+  data.assets.OPTIONS.positions.push({
+    positionId: "option-position-1", asset: "OPTIONS", product: "DELIVERY", side: "LONG",
+    instrumentKey: "MOCK|NSE_FO|OPT", quantity: 1, averagePricePaise: 1000,
+    costBasisPaise: 1000, sourceTable: "paper_derivative_positions", sourceKey: "option-position-1"
+  });
+  data.marks.items.push(
+    { instrumentKey: "MOCK|NSE|DAY", markSetId: "marks-1", pricePaise: 5100, stale: false, asOf: "2026-11-28T10:00:00+05:30" },
+    { instrumentKey: "MOCK|NSE_FO|FUT", markSetId: "marks-1", pricePaise: 9000, stale: false, asOf: "2026-11-28T10:00:00+05:30" },
+    { instrumentKey: "MOCK|NSE_FO|OPT", markSetId: "marks-1", pricePaise: 1200, stale: false, asOf: "2026-11-28T10:00:00+05:30" }
+  );
+  const view = buildPortfolioWorkspace(data);
+  assert.equal(view.positions.length, 4);
+  assert.deepEqual(view.holdings.map(x => x.positionId), ["position-1"]);
+  assert.deepEqual(view.livePositions.map(x => x.positionId).sort(), ["equity-intraday-1", "future-position-1", "option-position-1"]);
+  assert.equal(view.positions.find(x => x.positionId === "future-position-1").unrealizedPnlPaise, 2000);
+});
+
+test("receipt export preserves immutable source identity for fills and settlements", () => {
+  const data = snapshot();
+  data.assets.OPTIONS.settlements.push({
+    settlementId: "expiry-1", asset: "OPTIONS", realizedPnlPaise: 250,
+    chargesPaise: 5, settledAt: "2026-11-28T15:45:00+05:30",
+    sourceTable: "paper_option_expiry_settlements", sourceKey: "expiry-1"
+  });
+  const view = buildPortfolioWorkspace(data);
+  assert.equal(view.receipts.length, 2);
+  assert.equal(view.receipts[0].sourceTable, "paper_equity_fills");
+  assert.equal(view.receipts[1].sourceKey, "expiry-1");
+  const csv = exportPortfolioCsv(view, "receipts");
+  assert.match(csv, /paper_equity_fills/);
+  assert.match(csv, /paper_option_expiry_settlements/);
+});
+
+test("rejects impossible calendar dates and accepts leap-day filters", () => {
+  assert.throws(() => buildPortfolioWorkspace(snapshot(), { from: "2026-02-29" }), { code: "INVALID_PORTFOLIO_DATE_FILTER" });
+  assert.throws(() => buildPortfolioWorkspace(snapshot(), { to: "2026-13-01" }), { code: "INVALID_PORTFOLIO_DATE_FILTER" });
+  assert.doesNotThrow(() => buildPortfolioWorkspace(snapshot(), { from: "2024-02-29", to: "2024-02-29" }));
+});
+
+test("keeps date-filter boundaries inclusive for the selected local calendar date", () => {
+  const data = snapshot();
+  data.assets.EQUITY.executions.push({
+    ...data.assets.EQUITY.executions[0], executionId: "fill-next-day",
+    sourceKey: "fill-next-day", executedAt: "2026-11-29T00:00:00+05:30"
+  });
+  const view = buildPortfolioWorkspace(data, { from: "2026-11-28", to: "2026-11-28" });
+  assert.equal(view.executions.length, 1);
+  assert.equal(view.executions[0].executionId, "fill-1");
+});
