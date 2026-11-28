@@ -83,8 +83,8 @@ select is(
 );
 select is(
   (select status from public.premium_payment_orders where id=(select id from premium_test_failed_order)),
-  'created',
-  'failed payment remains retryable at provider order level'
+  'failed',
+  'failed payment is exposed as failed in payment history; a new idempotency key creates a fresh checkout'
 );
 select is(
   (select count(*)::int from public.premium_entitlements where source_reference='razorpay:pay_test_0002'),
