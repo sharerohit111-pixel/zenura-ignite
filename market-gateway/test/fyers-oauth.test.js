@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isUsableFyersTokenResponse, isValidFyersRedirectUri, nextFyersTokenExpiry } = require("../lib/fyers-oauth");
+const { isUsableFyersTokenResponse, isUsableFyersRefreshToken, isValidFyersRedirectUri, nextFyersTokenExpiry } = require("../lib/fyers-oauth");
 
 test("FYERS token response must be successful and contain a bounded access token", () => {
   assert.equal(isUsableFyersTokenResponse({ s: "ok", code: 200, access_token: "token" }), true);
@@ -9,6 +9,13 @@ test("FYERS token response must be successful and contain a bounded access token
   assert.equal(isUsableFyersTokenResponse({ s: "ok", code: 200, access_token: "" }), false);
   assert.equal(isUsableFyersTokenResponse({ s: "ok", code: 200, access_token: "bad\nvalue" }), false);
   assert.equal(isUsableFyersTokenResponse(null), false);
+});
+
+test("FYERS refresh tokens are accepted only as bounded, control-free strings", () => {
+  assert.equal(isUsableFyersRefreshToken("refresh-token"), true);
+  assert.equal(isUsableFyersRefreshToken(""), false);
+  assert.equal(isUsableFyersRefreshToken("bad\\nvalue"), false);
+  assert.equal(isUsableFyersRefreshToken("r".repeat(16385)), false);
 });
 
 test("FYERS access-token expiry is the next 06:30 India-time boundary", () => {
@@ -35,4 +42,7 @@ test("FYERS OAuth adapter clears the plaintext token response after encryption",
   assert.match(source, /finally \{\s*\/\/ Clear the access token for success, invalid responses and encryption failures\.\s*if \(tokenPayload && typeof tokenPayload === "object"\) tokenPayload\.access_token = "";\s*\}/);
   assert.match(source, /if \(!tokenResponse\.ok \|\| !isUsableFyersTokenResponse\(tokenPayload\)\) return finish\(res, "error"\);[\s\S]*encryptedAccessToken = encryptUpstoxToken/);
   assert.match(source, /access_token_ciphertext: encryptedAccessToken/);
+  assert.match(source, /refresh_token_ciphertext: encryptedRefreshToken/);
+  assert.match(source, /encryptedRefreshToken = encryptUpstoxToken\\(tokenPayload\\.refresh_token, encryptionKey\\)/);
+  assert.match(source, /tokenPayload\\.refresh_token = ""/);
 });
