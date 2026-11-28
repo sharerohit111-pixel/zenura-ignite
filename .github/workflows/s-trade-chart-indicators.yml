@@ -7,6 +7,7 @@ on:
       - "markets/stocks/chart-indicators.js"
       - "markets/stocks/chart-theme.js"
       - "market-gateway/test/chart-theme.test.js"
+      - "market-gateway/test/chart-drawing-persistence.test.js"
       - "markets/stocks/stocks.js"
       - "markets/stocks/index.html"
       - "markets/stocks/stocks.js"
@@ -49,7 +50,7 @@ jobs:
           node --check markets/stocks/stocks.js
           node --check markets/language-toggle.js
       - name: Run chart period and freshness regression tests
-        run: node --test market-gateway/test/chart-time-utils.test.js market-gateway/test/chart-theme.test.js
+        run: node --test market-gateway/test/chart-time-utils.test.js market-gateway/test/chart-theme.test.js market-gateway/test/chart-drawing-persistence.test.js
       - name: Verify Demo/Live separation and chart wiring
         run: |
           grep -q 'chart-time-utils.js' markets/stocks/index.html
