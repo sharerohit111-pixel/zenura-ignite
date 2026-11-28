@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>S-TRADE · Portfolio & History</title>
+<link rel="stylesheet" href="./portfolio-workspace.css">
+</head>
+<body>
+<main class="portfolio-shell">
+  <header class="top"><div><p class="eyebrow">ZENURA IGNITE · S-TRADE</p><h1>Portfolio & Trade History</h1><p class="sub">Paper Trading · Equity · Futures · Options</p></div><div class="actions"><button id="refresh">Refresh</button><button id="export">Export CSV</button><button id="pdf">Print / Save PDF</button></div></header>
+  <p id="status" class="notice" role="status">Connecting to the authenticated portfolio snapshot…</p>
+  <section class="metrics" id="metrics" aria-live="polite"></section>
+  <nav class="tabs" aria-label="Portfolio sections">
+    <button data-tab="positions" class="active">Live Positions</button><button data-tab="holdings">Holdings</button>
+    <button data-tab="executions">Trade History</button><button data-tab="orders">Order History</button><button data-tab="receipts">Receipts</button>
+  </nav>
+  <section class="filters"><label>From <input id="from" type="date"></label><label>To <input id="to" type="date"></label>
+    <label>Asset <select id="asset"><option value="">All assets</option><option value="EQUITY">Equity</option><option value="FUTURES">Futures</option><option value="OPTIONS">Options</option></select></label>
+    <button id="apply">Apply filters</button></section>
+  <section id="coverage" class="notice"></section>
+  <section id="content" class="table-wrap" aria-live="polite"></section>
+  <footer>Paper Trading only · No real broker orders · Values are sourced from the authenticated snapshot. Ledger reconciliation is not asserted by this page.</footer>
+</main>
+<script type="module" src="./portfolio-workspace-page.mjs"></script>
+</body></html>
