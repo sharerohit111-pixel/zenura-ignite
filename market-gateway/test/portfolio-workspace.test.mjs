@@ -52,7 +52,7 @@ test("counts executions once and does not infer a ledger row as another trade", 
 
 test("rejects cross-asset duplicate execution identity", () => {
   const data = snapshot();
-  data.assets.FUTURES.executions.push({ ...data.assets.EQUITY.executions[0], asset: "FUTURES" });
+  data.assets.FUTURES.executions.push({ ...data.assets.EQUITY.executions[0], asset: "FUTURES", sourceKey: "futures-fill-1" });
   assert.throws(() => buildPortfolioWorkspace(data), { code: "CROSS_ASSET_DUPLICATE_TRADE" });
 });
 
