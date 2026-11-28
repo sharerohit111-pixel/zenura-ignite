@@ -65,15 +65,20 @@ function createAngelOneRefreshRouter({ auth, serviceDb, fetchProvider, readProvi
         refreshToken: payload.data.refreshToken,
         feedToken: payload.data.feedToken
       }), encryptionKey);
-      const { error: saveError } = await serviceDb.from("broker_connections").update({
+      // Optimistic compare-and-swap prevents a concurrent refresh from overwriting
+      // a newer rotated refresh-token bundle from another gateway instance.
+      const { data: savedRow, error: saveError } = await serviceDb.from("broker_connections").update({
         access_token_ciphertext: encryptedBundle,
         token_expires_at: nextExpiry.toISOString(),
         last_refreshed_at: issuedAt.toISOString(),
         connection_status: "connected",
         last_error_code: null,
         updated_at: issuedAt.toISOString()
-      }).eq("user_id", user.id).eq("broker_name", "angel_one");
+      }).eq("user_id", user.id).eq("broker_name", "angel_one")
+        .eq("access_token_ciphertext", row.access_token_ciphertext)
+        .select("user_id").maybeSingle();
       if (saveError) return res.status(503).json({ error: "Refreshed Angel One session could not be saved securely." });
+      if (!savedRow) return res.status(409).json({ error: "Angel One session changed during refresh. Check connection status and retry if needed." });
       return res.set("Cache-Control", "no-store").json({
         refreshed: true, connected: true, expiresAt: nextExpiry.getTime()
       });
