@@ -42,7 +42,7 @@ test("projects available/blocked balance and equity delivery holdings from one s
   assert.equal(view.account.blockedCashPaise, 150000);
   assert.equal(view.holdings.length, 1);
   assert.equal(view.positions[0].unrealizedPnlPaise, 2000);
-  assert.equal(view.ledgerReconciled, false);\n  assert.equal(view.overallRealizedPnlPaise, 0);\n  assert.equal(view.receipts.length, 1);
+  assert.equal(view.ledgerReconciled, false);\n  assert.equal(view.overallRealizedPnlPaise, -50);\n  assert.equal(view.chargesPaise, 50);\n  assert.equal(view.receipts.length, 1);
 });
 
 test("counts executions once and does not infer a ledger row as another trade", () => {
@@ -101,10 +101,10 @@ test("includes Futures MTM and square-off P&L once as accounting events, not exe
     sourceTable: "paper_futures_risk_events", sourceKey: "futures-mtm-1"
   });
   const view = buildPortfolioWorkspace(data);
-  assert.equal(view.overallRealizedPnlPaise, -2500);
+  assert.equal(view.overallRealizedPnlPaise, -2550);
   assert.equal(view.executions.length, 1);
   assert.equal(view.accountingEvents.length, 1);
-  assert.equal(view.dayWiseRealizedPnlPaise["2026-11-28"], -2500);
+  assert.equal(view.dayWiseRealizedPnlPaise["2026-11-28"], -2550);
 });
 
 test("rejects accounting-event identity duplication across the normalized snapshot", () => {
