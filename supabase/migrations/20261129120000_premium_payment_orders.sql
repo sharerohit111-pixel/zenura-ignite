@@ -123,10 +123,15 @@ begin
     return jsonb_build_object('duplicate',true,'status','already_processed');
   end if;
 
-  select * into v_order from public.premium_payment_orders
-  where (p_provider_order_id is not null and provider_order_id=p_provider_order_id)
-     or (p_provider_payment_id is not null and provider_payment_id=p_provider_payment_id)
-  for update;
+  if p_provider_order_id is not null then
+    select * into v_order from public.premium_payment_orders where provider_order_id=p_provider_order_id for update;
+    if found and p_provider_payment_id is not null and exists(
+      select 1 from public.premium_payment_orders
+      where provider_payment_id=p_provider_payment_id and id<>v_order.id
+    ) then raise exception 'payment ID is already linked to a different order'; end if;
+  else
+    select * into v_order from public.premium_payment_orders where provider_payment_id=p_provider_payment_id for update;
+  end if;
   if not found then
     update public.premium_payment_events set processing_status='ignored' where event_id=p_event_id;
     return jsonb_build_object('duplicate',false,'status','unmatched');
