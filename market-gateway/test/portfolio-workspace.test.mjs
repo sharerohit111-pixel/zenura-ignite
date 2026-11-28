@@ -123,3 +123,21 @@ test("rejects accounting-event identity duplication across the normalized snapsh
   data.assets.FUTURES.accountingEvents.push(event, { ...event });
   assert.throws(() => buildPortfolioWorkspace(data), { code: "DUPLICATE_PORTFOLIO_ID" });
 });
+
+test("preserves negative available cash and validates generated margin deficit", () => {
+  const data = snapshot();
+  data.account.cashPaise = 100000;
+  data.account.reservedCashPaise = 150000;
+  data.account.reservedMarginPaise = 50000;
+  data.account.marginDeficitPaise = 100000;
+  const view = buildPortfolioWorkspace(data);
+  assert.equal(view.account.availableCashPaise, -100000);
+  assert.equal(view.account.marginDeficitPaise, 100000);
+  data.account.marginDeficitPaise = 0;
+  assert.throws(() => buildPortfolioWorkspace(data), { code: "PORTFOLIO_MARGIN_DEFICIT_MISMATCH" });
+});
+
+test("filters order history by its creation date", () => {
+  const view = buildPortfolioWorkspace(snapshot(), { from: "2026-11-29" });
+  assert.equal(view.orders.length, 0);
+});
