@@ -37,7 +37,7 @@ function normalizeWebhookEvent(payload){
   return Object.freeze({
     type:payload.event,
     providerOrderId:typeof entity.order_id==="string"?entity.order_id:null,
-    providerPaymentId:typeof entity.payment_id==="string"?entity.payment_id:(typeof entity.id==="string"&&refund?entity.id:null),
+    providerPaymentId:typeof entity.payment_id==="string"?entity.payment_id:(typeof entity.id==="string"?entity.id:null),
     amountPaise:Number.isSafeInteger(entity.amount)&&entity.amount>=0?entity.amount:null,
     currency:typeof entity.currency==="string"?entity.currency:null
   });
