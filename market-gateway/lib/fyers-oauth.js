@@ -12,10 +12,17 @@ function nextFyersTokenExpiry(now = Date.now()) {
   return new Date(expiryUtc > now ? expiryUtc : expiryUtc + 86400000);
 }
 
+const FYERS_REFRESH_TOKEN_TTL_MS = 15 * 24 * 60 * 60 * 1000;
+
+function nextFyersRefreshTokenExpiry(now = Date.now()) {
+  if (!Number.isSafeInteger(now) || now < 0) throw new TypeError("Invalid refresh-token issue time.");
+  return new Date(now + FYERS_REFRESH_TOKEN_TTL_MS);
+}
+
 function isValidFyersRedirectUri(value) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.pathname.endsWith("/fyers/oauth/callback")
+    return url.protocol === "https:" && url.pathname === "/fyers/oauth/callback"
       && !url.username && !url.password && !url.search && !url.hash;
   } catch (_) { return false; }
 }
@@ -95,7 +102,7 @@ function createFyersOAuthRouter({ auth, serviceDb, fetchProvider, readProviderJs
         access_token_ciphertext: null,
         refresh_token_ciphertext: null,
         token_expires_at: null,
-        refresh_token_expires_at: null,
+        refresh_token_expires_at: encryptedRefreshToken ? nextFyersRefreshTokenExpiry(issuedAt.getTime()).toISOString() : null,
         updated_at: new Date().toISOString()
       }).eq("user_id", user.id).eq("broker_name", "fyers");
       if (error) throw Object.assign(new Error("FYERS connection could not be disconnected."), { status: 503 });
@@ -178,4 +185,4 @@ function createFyersOAuthRouter({ auth, serviceDb, fetchProvider, readProviderJs
   return router;
 }
 
-module.exports = { createFyersOAuthRouter, isUsableFyersTokenResponse, isUsableFyersRefreshToken, isValidFyersRedirectUri, nextFyersTokenExpiry };
+module.exports = { createFyersOAuthRouter, FYERS_REFRESH_TOKEN_TTL_MS, isUsableFyersTokenResponse, isUsableFyersRefreshToken, isValidFyersRedirectUri, nextFyersRefreshTokenExpiry, nextFyersTokenExpiry };
