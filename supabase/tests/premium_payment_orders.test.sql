@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(24);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values('a8b6c2f0-1e2d-4f30-9a10-000000000329','authenticated','authenticated','premium-payments-test@zenura.invalid','',now(),now(),now())
@@ -90,6 +90,36 @@ select is(
   (select count(*)::int from public.premium_entitlements where source_reference='razorpay:pay_test_0002'),
   0,
   'failed payment never creates Premium entitlement'
+);
+
+create temporary table premium_test_partial_refund as
+select (public.create_premium_payment_order(
+  'a8b6c2f0-1e2d-4f30-9a10-000000000329','month_1','premium-test-key-0005'
+)->'order'->>'id')::uuid as id;
+select is(
+  public.attach_premium_payment_provider_order((select id from premium_test_partial_refund),'a8b6c2f0-1e2d-4f30-9a10-000000000329','order_test_0003',repeat('1',64)),
+  true,
+  'partial-refund test order receives a provider order'
+);
+select is(
+  public.process_premium_payment_event('evt_test_partial_capture','payment.captured','order_test_0003','pay_test_0003',9900,'INR',repeat('2',64),now())->>'status',
+  'paid',
+  'partial-refund test payment is captured'
+);
+select is(
+  public.process_premium_payment_event('evt_test_partial_refund_1','refund.processed',null,'pay_test_0003',4000,'INR',repeat('3',64),now())->>'status',
+  'partially_refunded',
+  'first partial refund is tracked'
+);
+select is(
+  (select refunded_amount_paise from public.premium_payment_orders where id=(select id from premium_test_partial_refund)),
+  4000,
+  'partial refund amount is accumulated'
+);
+select is(
+  public.process_premium_payment_event('evt_test_partial_refund_2','refund.processed',null,'pay_test_0003',5900,'INR',repeat('4',64),now())->>'status',
+  'refunded',
+  'multiple partial refunds reaching captured amount become fully refunded'
 );
 
 create temporary table premium_test_provider_failure as
