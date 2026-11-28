@@ -65,8 +65,8 @@ BEGIN
     SELECT * INTO r FROM public.claim_market_data_trial_server(v_ids[i],v_hash);
     IF r.claim_status <> 'claimed' THEN RAISE EXCEPTION 'Shared-IP claim % was unexpectedly rejected',i; END IF;
   END LOOP;
-  SELECT * INTO r FROM public.claim_market_data_trial_server('b6b6b6b6-b6b6-46b6-86b6-b6b6b6b6b6b6',repeat('d',64));
-  IF r.claim_status <> 'claimed' THEN RAISE EXCEPTION 'Different keyed IP hash should have an independent cap'; END IF;
+  SELECT * INTO r FROM public.claim_market_data_trial_server('b6b6b6b6-b6b6-46b6-86b6-b6b6b6b6b6b6',v_hash);
+  IF r.claim_status <> 'ip_rate_limited' THEN RAISE EXCEPTION 'Eleventh account on one keyed IP hash was not blocked'; END IF;
   IF has_function_privilege('anon','public.claim_market_data_trial_server(uuid,text)','EXECUTE')
      OR has_function_privilege('authenticated','public.claim_market_data_trial_server(uuid,text)','EXECUTE')
      OR NOT has_function_privilege('service_role','public.claim_market_data_trial_server(uuid,text)','EXECUTE') THEN
