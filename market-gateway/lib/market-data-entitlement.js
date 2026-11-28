@@ -28,7 +28,7 @@ async function assertMarketDataEntitlement(serviceDb, userId, env = process.env)
 }
 
 function trustedClientIp(request, proxyHopsValue) {
-  const hops = typeof proxyHopsValue === "string" && /^\\d+$/.test(proxyHopsValue) ? Number(proxyHopsValue) : NaN;
+  const hops = typeof proxyHopsValue === "string" && /^[1-5]$/.test(proxyHopsValue) ? Number(proxyHopsValue) : NaN;
   if (!Number.isInteger(hops) || hops < 1 || hops > 5 || !request || typeof request.ip !== "string" || !request.ip.trim()) {
     throw Object.assign(new Error("Trusted proxy configuration is required for trial abuse controls."), { status: 503, code: "trial_proxy_configuration_unavailable" });
   }
