@@ -203,7 +203,7 @@
           throw new Error("Secure referral tracking is not ready. Sign in and retry.");
         }
         const result = await window.ZENURA_TRACK_AFFILIATE_CLICK(referralLink.dataset.affiliateBroker);
-        const gatewayUrl = (document.querySelector('meta[name="market-gateway-url"]')?.content || "").trim().replace(/\\/+$/, "");
+        const gatewayUrl = (document.querySelector('meta[name="market-gateway-url"]')?.content || "").trim().replace(/\/+$/, "");
         if (!gatewayUrl || typeof result.redirectUrl !== "string" || !result.redirectUrl.startsWith("/affiliate/redirect/")) {
           throw new Error("Tracked broker redirect is not configured.");
         }
