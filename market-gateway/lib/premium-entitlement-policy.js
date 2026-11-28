@@ -2,6 +2,7 @@
 const DAY_MS=86400000;
 const LIVE_TRIAL_DAYS=5;
 const AFFILIATE_PREMIUM_DAYS=90;
+const PREMIUM_PLANS=Object.freeze({month_1:Object.freeze({durationDays:30,pricePaise:9900}),month_3:Object.freeze({durationDays:90,pricePaise:19900}),month_6:Object.freeze({durationDays:180,pricePaise:39900}),year_1:Object.freeze({durationDays:365,pricePaise:79900})});
 function timestamp(value){const n=typeof value==="number"?value:Date.parse(value);return Number.isFinite(n)?n:null;}
 function resolveMarketAccess({trialStartedAt,trialEndsAt,premiumEndsAt,now=Date.now()}={}){
  const current=timestamp(now);
@@ -20,4 +21,4 @@ function buildAffiliateRewardWindow({verified,verifiedAt}){
  if(start===null)throw new TypeError("A valid verification timestamp is required.");
  return Object.freeze({startsAt:new Date(start).toISOString(),endsAt:new Date(start+AFFILIATE_PREMIUM_DAYS*DAY_MS).toISOString(),durationDays:AFFILIATE_PREMIUM_DAYS});
 }
-module.exports={LIVE_TRIAL_DAYS,AFFILIATE_PREMIUM_DAYS,resolveMarketAccess,buildAffiliateRewardWindow};
+module.exports={LIVE_TRIAL_DAYS,AFFILIATE_PREMIUM_DAYS,PREMIUM_PLANS,resolveMarketAccess,buildAffiliateRewardWindow};
