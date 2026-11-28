@@ -99,9 +99,6 @@ declare
   v_now timestamptz := clock_timestamp();
   v_end timestamptz;
 begin
-  if coalesce(auth.role(), '') <> 'service_role' then
-    raise exception 'server role required' using errcode = '42501';
-  end if;
   if p_user_id is null then
     raise exception 'verified user required' using errcode = '22023';
   end if;
