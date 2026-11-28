@@ -100,7 +100,7 @@ create or replace function public.cancel_premium_payment_order(p_order_id uuid,p
 returns boolean language plpgsql security definer set search_path=public,pg_temp as $$
 begin
   update public.premium_payment_orders set status='cancelled',updated_at=now()
-  where id=p_order_id and user_id=p_user_id and status in ('pending','created');
+  where id=p_order_id and user_id=p_user_id and status in ('pending','creating','created');
   return found;
 end $$;
 
