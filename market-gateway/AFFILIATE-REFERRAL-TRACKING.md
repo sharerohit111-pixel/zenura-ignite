@@ -35,7 +35,8 @@ The provider-specific capability matrix is implemented in market-gateway/lib/aff
 ## Conversion review lifecycle
 - Trusted service-role ingestion may create a **pending** event through record_pending_affiliate_conversion; pending events never issue Premium.
 - A provider-authenticating adapter may promote only the exact matching pending event (same broker, provider event ID, click, and provider timestamp) to **verified**. The existing atomic RPC then issues at most one 90-day Premium entitlement.
-- Events outside the click's 90-day attribution window are **rejected** and terminal. Replayed, already verified, or rejected provider event IDs cannot issue a second reward or be promoted.
-- The SQL regression workflow tests pending state, no-reward behavior, matching promotion, duplicate replay, rejected terminal state, and the 90-day reward boundary.
+- Provider-authenticated rejection may close a matching pending event as **rejected**; events outside the click's 90-day attribution window are also **rejected**. Rejected events are terminal. Replayed, already verified, or rejected provider event IDs cannot issue a second reward or be promoted.
+- The API and report expose Pending, Verified and Rejected separately; exact all-time summary totals are paired with recent per-broker rows (latest 500 records).
+- The SQL regression workflow tests pending state, no-reward behavior, matching promotion, provider rejection, duplicate replay, rejected terminal state, and the 90-day reward boundary.
 
 Because the supplied short URLs must remain unchanged, S-TRADE's internal click token is not injected into any broker URL. Do not guess query parameters, match conversions by timing, treat a click as an account opening, or activate rewards from unverified dashboard screenshots/claims. Automatic ingestion remains disabled until each broker provides a documented, authenticated conversion event or approved export that can be reliably mapped to the original click token. A separately approved evidence-import process would require its own operator authorization and evidence policy before it can verify or reward any conversion.
