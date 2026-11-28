@@ -86,3 +86,52 @@ test("conversion endpoint fails closed when no verified broker adapter is config
   assert.equal(res.statusCode,503);
   assert.equal(res.body.code,"broker_verification_unavailable");
 });
+
+test("affiliate report returns exact per-broker counts independent of the 500-row detail window",async()=>{
+  const routes={post:{},get:{}};
+  const router={post:(path,handler)=>{routes.post[path]=handler;},get:(path,handler)=>{routes.get[path]=handler;}};
+  const expected={
+    "affiliate_clicks:upstox":601,"affiliate_clicks:fyers":42,"affiliate_clicks:angel_one":17,
+    "affiliate_conversion_events:upstox:pending":11,"affiliate_conversion_events:upstox:verified":8,"affiliate_conversion_events:upstox:rejected":3,
+    "affiliate_conversion_events:fyers:pending":4,"affiliate_conversion_events:fyers:verified":5,"affiliate_conversion_events:fyers:rejected":2,
+    "affiliate_conversion_events:angel_one:pending":1,"affiliate_conversion_events:angel_one:verified":9,"affiliate_conversion_events:angel_one:rejected":6
+  };
+  const serviceDb={from:(table)=>{
+    const filters={};
+    let head=false;
+    const query={
+      select:(_fields,options={})=>{head=options.head===true;return query;},
+      eq:(key,value)=>{filters[key]=value;return query;},
+      order:()=>query,
+      limit:()=>query,
+      then:(resolve,reject)=>{
+        const key=table+":"+filters.broker_name+(filters.conversion_status?":"+filters.conversion_status:"");
+        let count;
+        if(filters.broker_name)count=expected[key]??0;
+        else if(table==="affiliate_clicks")count=660;
+        else if(table==="affiliate_conversion_events")count=49;
+        else count=12;
+        const data=head?null:
+          table==="affiliate_clicks"?[{id:"recent-click",broker_name:"upstox",clicked_at:"2026-11-29T00:00:00Z",attribution_expires_at:"2027-02-27T00:00:00Z"}]:
+          table==="affiliate_conversion_events"?[{id:"recent-event",broker_name:"upstox",conversion_status:"pending",provider_event_at:"2026-11-29T00:00:00Z",created_at:"2026-11-29T00:00:00Z"}]:
+          [{source_reference:"reward-1",status:"active",starts_at:"2026-11-29T00:00:00Z",ends_at:"2027-02-27T00:00:00Z"}];
+        return Promise.resolve({data,count,error:null}).then(resolve,reject);
+      }
+    };
+    return query;
+  }};
+  createAffiliateRouter({express:{Router:()=>router},auth:async()=>({user:{id:"user-report"}}),serviceDb});
+  const res={statusCode:200,body:null,headers:{},set(k,v){this.headers[k]=v;return this;},status(v){this.statusCode=v;return this;},json(v){this.body=v;return this;}};
+  await routes.get["/report"]({params:{}},res);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.byBroker.upstox.clicks,601);
+  assert.equal(res.body.byBroker.fyers.clicks,42);
+  assert.equal(res.body.byBroker.angel_one.clicks,17);
+  assert.equal(res.body.byBroker.upstox.pendingConversions,11);
+  assert.equal(res.body.byBroker.upstox.verifiedConversions,8);
+  assert.equal(res.body.byBroker.upstox.rejectedConversions,3);
+  assert.equal(res.body.byBroker.fyers.verifiedConversions,5);
+  assert.equal(res.body.byBroker.angel_one.rejectedConversions,6);
+  assert.equal(res.body.summary.clicks,660);
+  assert.equal(res.body.clicks.length,1);
+});
