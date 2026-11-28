@@ -17,12 +17,13 @@ Status: Draft-only follow-up to Portfolio Workspace PR #334. This PR is based on
 - Additional unrealized P&L golden vectors cover long Equity, short Futures and long Options; future-dated marks suppress aggregate valuation rather than being accepted.
 - Regression fixtures cover Holdings as the positive Equity Delivery subset of Positions, while keeping Intraday Equity and derivative positions separate.
 - Receipt export tests assert source table/key provenance for execution and settlement receipts.
+- Additional duplicate-prevention tests reject source-table/source-key reuse across execution↔settlement and execution↔accounting-event streams; these exercise the cross-stream uniqueness guard, not just duplicate IDs within one array.
 
 ## Remaining acceptance gates — not claimed complete
 1. Existing Equity `/paper/orders`, Futures `/paper/futures/orders`, and Options LIMIT `/paper/derivative/limit-orders` endpoints already use server-side keyset pagination with `(created_at, order_id)` cursors and `limit+1`. This does not yet paginate the unified cross-asset execution/settlement receipt history returned by the portfolio snapshot; a unified history endpoint needs a source-aware composite cursor across asset streams. Do not claim client slicing is scalable server pagination.
 2. Broader golden vectors for Equity/Futures/Options realized and unrealized P&L, including Futures short positions, Options expiry and charge treatment.
-3. Concurrent snapshot/write barrier testing and cross-stream receipt/order/position consistency under mutation.
-4. Independent wallet-to-ledger parity coverage for all asset classes, including negative available cash and margin deficit.
+3. Concurrent snapshot/write barrier testing and cross-stream receipt/order/position consistency under mutation. The existing SQL snapshot RPC is `STABLE` and reads account/assets under one statement snapshot, and its disposable SQL test asserts `snapshotConsistency=statement_snapshot`; deterministic two-session race barriers are still not present.
+4. Independent wallet-to-ledger parity coverage for all asset classes. Existing disposable SQL smoke proves Equity fill↔cash-ledger parity and the workspace unit fixture checks negative available cash/margin deficit; a complete Futures/Options cash/ledger parity proof is still missing.
 5. Browser desktop/mobile QA for tabs, date filters, receipt details, CSV export and print-to-PDF; physical Android QA remains separate.
 6. Re-run exact-head Portfolio Workspace Tests and SQL smoke after these follow-up changes; run the full gateway suite separately and resolve/baseline its three unrelated failures before claiming repository-wide green.
 7. Keep ledgerReconciled=false. No code path or test in this follow-up may set it true without independent authoritative reconciliation evidence.
