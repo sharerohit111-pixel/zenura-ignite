@@ -41,7 +41,7 @@
       }
       if (p.id === "angel_one") {
         const form = el("div", "angel-one-login-form");
-        form.innerHTML = '<label>Client ID<input data-angel-client autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20"></label><label>Trading PIN<input data-angel-pin type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"></label><label>6-digit TOTP<input data-angel-totp type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label><button type="button" class="broker-connect-action" data-angel-login>Connect Angel One</button><small data-angel-status class="broker-connect-status">PIN and TOTP are sent only to the secure server for login and are not saved.</small><button type="button" class="broker-connect-disconnect" data-angel-disconnect hidden>Disconnect Angel One</button>';
+        form.innerHTML = '<label>Client ID<input data-angel-client autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20"></label><label>Trading PIN<input data-angel-pin type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"></label><label>6-digit TOTP<input data-angel-totp type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label><button type="button" class="broker-connect-action" data-angel-login>Connect Angel One</button><small data-angel-status class="broker-connect-status">PIN and TOTP are sent only to the secure server for login and are not saved.</small><button type="button" class="broker-connect-disconnect" data-angel-refresh hidden>Refresh Angel One Session</button><button type="button" class="broker-connect-disconnect" data-angel-disconnect hidden>Disconnect Angel One</button>';
         card.append(form);
       }
       loginGrid.append(card);
@@ -79,19 +79,23 @@
   async function refreshAngelOneStatus() {
     const node = root.querySelector("[data-angel-status]");
     const disconnect = root.querySelector("[data-angel-disconnect]");
+    const refresh = root.querySelector("[data-angel-refresh]");
     if (!node || typeof window.ZENURA_ANGEL_ONE_STATUS !== "function") return;
     try {
       const result = await window.ZENURA_ANGEL_ONE_STATUS();
       if (result.connected) {
         node.textContent = "CONNECTED · " + (result.account || "Angel One") + " · expires " + new Date(result.expiresAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) + " IST";
         disconnect.hidden = false;
+        refresh.hidden = true;
       } else {
-        node.textContent = "NOT CONNECTED · PIN and TOTP are never stored.";
-        disconnect.hidden = true;
+        node.textContent = result.refreshAvailable ? "SESSION EXPIRED · refresh or reconnect." : "NOT CONNECTED · PIN and TOTP are never stored.";
+        disconnect.hidden = !result.refreshAvailable;
+        refresh.hidden = !result.refreshAvailable;
       }
     } catch (_) {
       node.textContent = "Sign in to check Angel One connection.";
       disconnect.hidden = true;
+      refresh.hidden = true;
     }
   }
   let returnFocusTo = null;
@@ -144,6 +148,19 @@
   root.addEventListener("click", (event) => {
     const target = event.target;
     if (target.matches("[data-close-broker-modal]") || target === root) close();
+    const angelRefresh = target.closest("[data-angel-refresh]");
+    if (angelRefresh) {
+      angelRefresh.disabled = true;
+      const node = root.querySelector("[data-angel-status]");
+      if (node) node.textContent = "Refreshing Angel One session securely…";
+      Promise.resolve().then(() => window.ZENURA_ANGEL_ONE_REFRESH()).then((result) => {
+        if (node) node.textContent = "SESSION REFRESHED · expires " + new Date(result.expiresAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) + " IST";
+        refreshAngelOneStatus();
+      }).catch((error) => {
+        if (node) node.textContent = error?.message || "Session refresh failed. Reconnect Angel One.";
+      }).finally(() => { angelRefresh.disabled = false; });
+      return;
+    }
     const angelDisconnect = target.closest("[data-angel-disconnect]");
     if (angelDisconnect) {
       angelDisconnect.disabled = true;

@@ -26,6 +26,11 @@ function isUsableFyersTokenResponse(payload) {
     && payload.access_token.length <= 16384 && !/[\x00-\x1f\x7f]/.test(payload.access_token);
 }
 
+function isUsableFyersRefreshToken(value) {
+  return typeof value === "string" && value.trim().length > 0
+    && value.length <= 16384 && !/[\x00-\x1f\x7f]/.test(value);
+}
+
 function createFyersOAuthRouter({ auth, serviceDb, fetchProvider, readProviderJson, appRedirectUri,
   clientId, clientSecret, redirectUri, encryptionKey, logger = console }) {
   const router = express.Router();
@@ -126,20 +131,28 @@ function createFyersOAuthRouter({ auth, serviceDb, fetchProvider, readProviderJs
       const issuedAt = new Date();
       const expiresAt = nextFyersTokenExpiry(issuedAt.getTime());
       let encryptedAccessToken;
+      let encryptedRefreshToken = null;
       try {
-        // Invalid/error provider responses can still contain a token-like field.
+        // Invalid/error provider responses can still contain token-like fields.
         if (!tokenResponse.ok || !isUsableFyersTokenResponse(tokenPayload)) return finish(res, "error");
         encryptedAccessToken = encryptUpstoxToken(tokenPayload.access_token, encryptionKey);
+        // FYERS may return a 15-day refresh token; preserve it only as encrypted data.
+        if (isUsableFyersRefreshToken(tokenPayload.refresh_token)) {
+          encryptedRefreshToken = encryptUpstoxToken(tokenPayload.refresh_token, encryptionKey);
+        }
       } finally {
-        // Clear the access token for success, invalid responses and encryption failures.
-        if (tokenPayload && typeof tokenPayload === "object") tokenPayload.access_token = "";
+        // Clear both access and refresh token strings on every callback outcome.
+        if (tokenPayload && typeof tokenPayload === "object") {
+          tokenPayload.access_token = "";
+          tokenPayload.refresh_token = "";
+        }
       }
       const row = {
         user_id: consumed.user_id,
         broker_name: "fyers",
         connection_status: "connected",
         access_token_ciphertext: encryptedAccessToken,
-        refresh_token_ciphertext: null,
+        refresh_token_ciphertext: encryptedRefreshToken,
         token_expires_at: expiresAt.toISOString(),
         refresh_token_expires_at: null,
         provider_account_ref: null,
@@ -165,4 +178,4 @@ function createFyersOAuthRouter({ auth, serviceDb, fetchProvider, readProviderJs
   return router;
 }
 
-module.exports = { createFyersOAuthRouter, isUsableFyersTokenResponse, isValidFyersRedirectUri, nextFyersTokenExpiry };
+module.exports = { createFyersOAuthRouter, isUsableFyersTokenResponse, isUsableFyersRefreshToken, isValidFyersRedirectUri, nextFyersTokenExpiry };

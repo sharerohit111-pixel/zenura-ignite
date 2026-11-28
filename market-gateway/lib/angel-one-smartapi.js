@@ -148,7 +148,7 @@ function createAngelOneRouter({ auth, serviceDb, fetchProvider, readProviderJson
     try {
       const { user } = await auth(req);
       const { data, error } = await serviceDb.from("broker_connections")
-        .select("connection_status,token_expires_at,last_authenticated_at,provider_account_ref")
+        .select("connection_status,token_expires_at,last_authenticated_at,provider_account_ref,access_token_ciphertext")
         .eq("user_id", user.id).eq("broker_name", "angel_one").maybeSingle();
       if (error) throw Object.assign(new Error("status unavailable"), { status: 503 });
       const expiresAt = data?.token_expires_at ? Date.parse(data.token_expires_at) : null;
@@ -156,6 +156,7 @@ function createAngelOneRouter({ auth, serviceDb, fetchProvider, readProviderJson
       res.set("Cache-Control", "private, no-store").json({
         connected, status: connected ? "connected" : (data?.connection_status || "disconnected"),
         expiresAt: connected ? expiresAt : null,
+        refreshAvailable: !!data?.access_token_ciphertext && !!data?.provider_account_ref,
         account: connected ? data.provider_account_ref : null
       });
     } catch (error) {

@@ -62,3 +62,10 @@ test("broker modal traps keyboard focus and supports Escape dismissal", () => {
   assert.match(modal, /returnFocusTo\.focus\(\)/);
   assert.match(modal, /data-close-broker-modal.*?\.focus\(\)/s);
 });
+
+test("Angel One exposes an explicit encrypted-session refresh action", () => {
+  assert.match(modal, /data-angel-refresh/);
+  assert.match(modal, /ZENURA_ANGEL_ONE_REFRESH/);
+  assert.match(connector, /api\("\/angel-one\/refresh", \{ method: "POST"/);
+  assert.match(modal, /SESSION EXPIRED/);
+});
