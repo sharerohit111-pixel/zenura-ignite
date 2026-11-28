@@ -53,13 +53,13 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   const blockedCashPaise = account.reservedCashPaise + account.reservedMarginPaise;
   if (!safeInt(availableCashPaise) || !safeInt(blockedCashPaise)) fail("PORTFOLIO_BALANCE_OUT_OF_RANGE");
   const assets = {};
-  const allExecutions = [], allOrders = [], allPositions = [], allSettlements = [];
+  const allExecutions = [], allOrders = [], allPositions = [], allSettlements = [], allAccountingEvents = [];
   for (const asset of ASSETS) {
     const source = snapshot.assets[asset];
     if (!source || !source.coverage || !Array.isArray(source.positions) ||
         !Array.isArray(source.orders) || !Array.isArray(source.executions) ||
         !Array.isArray(source.settlements)) fail("MISSING_PORTFOLIO_ASSET_ADAPTER");
-    for (const stream of ["executions", "settlements"]) {
+    for (const stream of ["executions", "settlements", "accountingEvents"]) {
       const coverage = source.coverage[stream];
       if (!coverage || typeof coverage.complete !== "boolean" ||
           !["LIFETIME", "PARTIAL", "UNKNOWN"].includes(coverage.scope) ||
@@ -68,7 +68,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     const executions = uniqueRows(source.executions, "executionId");
     const orders = uniqueRows(source.orders, "orderId");
     const positions = uniqueRows(source.positions, "positionId");
-    const settlements = uniqueRows(source.settlements, "settlementId");
+    const settlements = uniqueRows(source.settlements, "settlementId");\n    const accountingEvents = uniqueRows(source.accountingEvents, "eventId");
     for (const execution of executions) {
       if (execution.asset !== asset || !SIDES.has(execution.side) ||
           !safeInt(execution.quantity) || execution.quantity < 1 ||
@@ -101,7 +101,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     }
     assets[asset] = Object.freeze({ coverage: Object.freeze({ ...source.coverage }),
       executions: Object.freeze(executions), orders: Object.freeze(orders),
-      positions: Object.freeze(positions), settlements: Object.freeze(settlements) });
+      positions: Object.freeze(positions), settlements: Object.freeze(settlements), accountingEvents: Object.freeze(accountingEvents) });
   }
   const executionIds = new Set();
   const sourceIds = new Set();
@@ -140,7 +140,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   if (!safeInt(unrealizedTotal)) fail("PORTFOLIO_UNREALIZED_OUT_OF_RANGE");
   const lifetimeComplete = Object.values(assets).every(a =>
     a.coverage.executions?.complete === true && a.coverage.executions?.scope === "LIFETIME" &&
-    a.coverage.settlements?.complete === true && a.coverage.settlements?.scope === "LIFETIME");
+    a.coverage.settlements?.complete === true && a.coverage.settlements?.scope === "LIFETIME" &&\n    a.coverage.accountingEvents?.complete === true && a.coverage.accountingEvents?.scope === "LIFETIME");
   const holdings = positions.filter(p => p.asset === "EQUITY" && p.product === "DELIVERY" && p.quantity > 0);
   const livePositions = positions.filter(p => p.product === "INTRADAY" || p.asset !== "EQUITY");
   const dayPnl = new Map();
@@ -157,7 +157,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     assets: Object.freeze(assets), positions: Object.freeze(positions),
     holdings: Object.freeze(holdings), livePositions: Object.freeze(livePositions),
     orders: Object.freeze(allOrders.filter(x => !filters.asset || x.asset === filters.asset)),
-    executions: Object.freeze(selectedExecutions), settlements: Object.freeze(selectedSettlements),
+    executions: Object.freeze(selectedExecutions), settlements: Object.freeze(selectedSettlements),\n    accountingEvents: Object.freeze(selectedAccountingEvents),
     realizedPnlPaise: lifetimeComplete ? realizedPnlPaise : null,
     observedRealizedPnlPaise: realizedPnlPaise, chargesPaise: lifetimeComplete ? chargesPaise : null,
     observedChargesPaise: chargesPaise,
