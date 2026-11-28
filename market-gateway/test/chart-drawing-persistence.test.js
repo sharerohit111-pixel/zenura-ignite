@@ -57,7 +57,7 @@ function makeHarness(savedRows=[]){
   };
   const window={
     klinecharts:lib,document,console,Date,Map,Set,Promise,Array,Object,String,Number,Math,Intl,
-    URLSearchParams,AbortSignal,setTimeout,clearTimeout,
+    URLSearchParams,AbortSignal,setTimeout,clearTimeout,ResizeObserver:class{observe(){}disconnect(){}},
     ZENURA_MARKET_CONNECTOR:{getUserId(){return "user-1";}},
     addEventListener(){},requestAnimationFrame(callback){callback();}
   };
