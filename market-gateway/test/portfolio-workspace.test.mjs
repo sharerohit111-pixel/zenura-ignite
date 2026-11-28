@@ -41,7 +41,7 @@ test("projects available/blocked balance and equity delivery holdings from one s
   assert.equal(view.account.blockedCashPaise, 150000);
   assert.equal(view.holdings.length, 1);
   assert.equal(view.positions[0].unrealizedPnlPaise, 2000);
-  assert.equal(view.ledgerReconciled, false);
+  assert.equal(view.ledgerReconciled, false);\n  assert.equal(view.overallRealizedPnlPaise, 0);\n  assert.equal(view.receipts.length, 1);
 });
 
 test("counts executions once and does not infer a ledger row as another trade", () => {
@@ -89,4 +89,31 @@ test("CSV export escapes fields and includes stable execution source identity", 
 test("never accepts a true reconciliation flag from a caller-provided snapshot", () => {
   const data = snapshot(); data.ledgerReconciled = true;
   assert.throws(() => buildPortfolioWorkspace(data), { code: "UNSUPPORTED_RECONCILIATION_ASSERTION" });
+});
+
+test("includes Futures MTM and square-off P&L once as accounting events, not executions", () => {
+  const data = snapshot();
+  data.assets.FUTURES.accountingEvents.push({
+    eventId: "futures-mtm-1", asset: "FUTURES", eventType: "DAILY_MTM",
+    realizedPnlDeltaPaise: -2500, chargesPaise: 0,
+    eventAt: "2026-11-28T15:30:00+05:30", simulationOnly: true,
+    sourceTable: "paper_futures_risk_events", sourceKey: "futures-mtm-1"
+  });
+  const view = buildPortfolioWorkspace(data);
+  assert.equal(view.overallRealizedPnlPaise, -2500);
+  assert.equal(view.executions.length, 1);
+  assert.equal(view.accountingEvents.length, 1);
+  assert.equal(view.dayWiseRealizedPnlPaise["2026-11-28"], -2500);
+});
+
+test("rejects accounting-event identity duplication across the normalized snapshot", () => {
+  const data = snapshot();
+  const event = {
+    eventId: "same-source", asset: "FUTURES", eventType: "MARGIN_REFRESH",
+    realizedPnlDeltaPaise: 0, chargesPaise: 0,
+    eventAt: "2026-11-28T15:30:00+05:30", simulationOnly: true,
+    sourceTable: "paper_futures_risk_events", sourceKey: "same-source"
+  };
+  data.assets.FUTURES.accountingEvents.push(event, { ...event });
+  assert.throws(() => buildPortfolioWorkspace(data), { code: "DUPLICATE_PORTFOLIO_ID" });
 });
