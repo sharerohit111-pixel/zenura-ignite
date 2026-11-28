@@ -79,18 +79,19 @@ function createAffiliateRouter({express,auth,serviceDb,adapters={},now=()=>Date.
   router.get("/report",async(req,res)=>{
     try{
       const {user}=await auth(req);
-      const [clicks,events,rewards]=await Promise.all([
+      const [clicks,events,rewards,verifiedEvents]=await Promise.all([
         serviceDb.from("affiliate_clicks").select("id,broker_name,clicked_at,attribution_expires_at",{count:"exact"}).eq("user_id",user.id).order("clicked_at",{ascending:false}).limit(500),
         serviceDb.from("affiliate_conversion_events").select("id,broker_name,conversion_status,provider_event_at,verified_at,evidence_reference,created_at",{count:"exact"}).eq("user_id",user.id).order("created_at",{ascending:false}).limit(500),
-        serviceDb.from("premium_entitlements").select("source_reference,status,starts_at,ends_at",{count:"exact"}).eq("user_id",user.id).eq("source","affiliate_conversion").order("created_at",{ascending:false}).limit(500)
+        serviceDb.from("premium_entitlements").select("source_reference,status,starts_at,ends_at",{count:"exact"}).eq("user_id",user.id).eq("source","affiliate_conversion").order("created_at",{ascending:false}).limit(500),
+        serviceDb.from("affiliate_conversion_events").select("id",{count:"exact",head:true}).eq("user_id",user.id).eq("conversion_status","verified")
       ]);
-      if(clicks.error||events.error||rewards.error)throw httpError("Affiliate report is temporarily unavailable.",503);
+      if(clicks.error||events.error||rewards.error||verifiedEvents.error)throw httpError("Affiliate report is temporarily unavailable.",503);
       const clickRows=clicks.data||[],eventRows=events.data||[],rewardRows=rewards.data||[];
       const byBroker={upstox:{clicks:0,verifiedConversions:0},fyers:{clicks:0,verifiedConversions:0},angel_one:{clicks:0,verifiedConversions:0}};
       for(const row of clickRows)if(byBroker[row.broker_name])byBroker[row.broker_name].clicks++;
       for(const row of eventRows)if(row.conversion_status==="verified"&&byBroker[row.broker_name])byBroker[row.broker_name].verifiedConversions++;
       res.set("Cache-Control","private, no-store");
-      return res.json({summary:{clicks:clicks.count??clickRows.length,verifiedConversions:events.count??eventRows.filter(x=>x.conversion_status==="verified").length,issuedRewards:rewards.count??rewardRows.length},byBroker,clicks:clickRows,conversions:eventRows,rewards:rewardRows});
+      return res.json({summary:{clicks:clicks.count??clickRows.length,verifiedConversions:verifiedEvents.count??eventRows.filter(x=>x.conversion_status==="verified").length,issuedRewards:rewards.count??rewardRows.length},byBroker,clicks:clickRows,conversions:eventRows,rewards:rewardRows});
     }catch(error){return res.status(error.status||500).json({error:error.status?error.message:"Affiliate report could not be loaded."});}
   });
   return router;
