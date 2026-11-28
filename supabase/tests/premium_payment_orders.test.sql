@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(17);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values('a8b6c2f0-1e2d-4f30-9a10-000000000329','authenticated','authenticated','premium-payments-test@zenura.invalid','',now(),now(),now())
@@ -26,6 +26,16 @@ select is(
   'provider order is bound once to the reserved local order'
 );
 select is(
+  public.record_premium_checkout_signature((select id from premium_test_paid_order),'a8b6c2f0-1e2d-4f30-9a10-000000000329','order_test_0001','pay_test_0001'),
+  true,
+  'valid checkout signature evidence is recorded'
+);
+select is(
+  (select count(*)::int from public.premium_entitlements where source_reference='razorpay:pay_test_0001'),
+  0,
+  'checkout signature alone does not activate Premium'
+);
+select is(
   public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test_0001','pay_test_0001',9900,'INR',repeat('b',64),now())->>'status',
   'paid',
   'verified captured payment transitions order to paid'
@@ -39,6 +49,12 @@ select is(
   public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test_0001','pay_test_0001',9900,'INR',repeat('b',64),now())->>'duplicate',
   'true',
   'replayed provider event is idempotently ignored'
+);
+select throws_ok(
+  $select public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test_0001','pay_test_0001',9900,'INR',repeat('f',64),now())$,
+  'P0001',
+  'webhook event ID reused with different payload',
+  'same provider event ID cannot be replayed with a different payload'
 );
 select is(
   public.process_premium_payment_event('evt_test_refund_0001','refund.processed',null,'pay_test_0001',9900,'INR',repeat('c',64),now())->>'status',
