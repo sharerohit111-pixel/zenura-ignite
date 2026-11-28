@@ -14,13 +14,19 @@ function httpError(message,status,code){return Object.assign(new Error(message),
 function sha256(value){return crypto.createHash("sha256").update(value).digest("hex");}
 function safeBroker(value){return Object.prototype.hasOwnProperty.call(APPROVED_BROKER_LINKS,value)?value:null;}
 function createReferralToken(){return crypto.randomBytes(32).toString("base64url");}
+function conversionStatus(event){
+  if(event&&["pending","verified","rejected"].includes(event.status))return event.status;
+  return event&&event.verified===true?"verified":null;
+}
 function validEvent(event){
-  return !!event&&event.verified===true
+  const status=conversionStatus(event);
+  const authenticated=status==="verified"?event?.verified===true:event?.providerAuthenticated===true;
+  return !!event&&!!status&&authenticated
     &&typeof event.providerEventId==="string"&&event.providerEventId.length>0&&event.providerEventId.length<=200
     &&typeof event.attributionToken==="string"&&/^[A-Za-z0-9_-]{32,128}$/.test(event.attributionToken)
     &&typeof event.evidenceReference==="string"&&event.evidenceReference.trim().length>0&&event.evidenceReference.length<=240
     &&Number.isFinite(Date.parse(event.providerEventAt))
-    &&Number.isFinite(Date.parse(event.verifiedAt));
+    &&(status!=="verified"||Number.isFinite(Date.parse(event.verifiedAt)));
 }
 function createAffiliateRouter({express,auth,serviceDb,adapters={},now=()=>Date.now(),tokenFactory=createReferralToken}={}){
   if(!express||typeof express.Router!=="function"||typeof auth!=="function"||!serviceDb)
@@ -65,17 +71,21 @@ function createAffiliateRouter({express,auth,serviceDb,adapters={},now=()=>Date.
       return res.status(503).json({error:"Verified conversion integration is not configured for this broker.",code:"broker_verification_unavailable"});
     try{
       const event=await adapter.verifyWebhook(req);
-      if(!validEvent(event))return res.status(422).json({error:"Broker event did not contain verifiable attribution evidence."});
-      const result=await serviceDb.rpc("record_verified_affiliate_conversion",{
+      if(!validEvent(event))return res.status(422).json({error:"Broker event did not contain provider-authenticated attribution evidence."});
+      const status=conversionStatus(event);
+      const common={
         p_broker_name:broker,p_provider_event_id:event.providerEventId,
         p_click_token_hash:sha256(event.attributionToken),
         p_evidence_reference:event.evidenceReference.trim(),
-        p_provider_event_at:new Date(event.providerEventAt).toISOString(),
-        p_verified_at:new Date(event.verifiedAt).toISOString()
-      });
+        p_provider_event_at:new Date(event.providerEventAt).toISOString()
+      };
+      const rpcName=status==="verified"?"record_verified_affiliate_conversion":
+        status==="pending"?"record_pending_affiliate_conversion":"record_rejected_affiliate_conversion";
+      const rpcArgs=status==="verified"?{...common,p_verified_at:new Date(event.verifiedAt).toISOString()}:common;
+      const result=await serviceDb.rpc(rpcName,rpcArgs);
       if(result.error)throw result.error;
       res.set("Cache-Control","no-store");
-      return res.status(200).json({accepted:true,result:result.data});
+      return res.status(200).json({accepted:true,status,result:result.data});
     }catch(error){return res.status(error.status||503).json({error:error.status?error.message:"Broker conversion could not be verified.",code:error.code||"conversion_verification_failed"});}
   });
   router.get("/report",async(req,res)=>{
@@ -118,4 +128,4 @@ function createAffiliateRouter({express,auth,serviceDb,adapters={},now=()=>Date.
   return router;
 }
 
-module.exports={APPROVED_BROKER_LINKS,ATTRIBUTION_DAYS,createReferralToken,sha256,validEvent,createAffiliateRouter};
+module.exports={APPROVED_BROKER_LINKS,ATTRIBUTION_DAYS,createReferralToken,sha256,conversionStatus,validEvent,createAffiliateRouter};
