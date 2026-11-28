@@ -54,6 +54,8 @@ const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/market-data-rights-gate");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
+const {createAffiliateRouter}=require("./lib/affiliate-referrals");
+const {createBrokerConversionAdapters}=require("./lib/affiliate-provider-adapters");
 
 const PORT=Number(process.env.PORT||8080);
 const SUPABASE_URL=process.env.SUPABASE_URL;
@@ -192,6 +194,8 @@ app.use("/angel-one",createAngelOneRouter({
   macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,
   sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB"
 }));
+app.use("/affiliate",createAffiliateRouter({express,auth,serviceDb,adapters:createBrokerConversionAdapters()}));
+
 app.get("/health",(_req,res)=>res.json({
   ok:true,service:"zenura-supabase-market-gateway",authProvider:"supabase",
   feedProtocol:"upstox-v3",marketDataEnabled:!!marketDataRightsApproval(process.env),marketDataBlockReason:marketDataRightsApproval(process.env)?null:"written_provider_and_regulatory_approval_required",instrumentMasterLoaded:instrumentCache.length>0,

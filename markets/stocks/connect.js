@@ -55,6 +55,13 @@ async function api(path, options = {}) {
   }
   return payload;
 }
+window.ZENURA_GET_AFFILIATE_REPORT = async function () {
+  return api("/affiliate/report");
+};
+window.ZENURA_TRACK_AFFILIATE_CLICK = async function (broker) {
+  if (!["upstox", "fyers", "angel_one"].includes(broker)) throw new Error("Unsupported broker referral.");
+  return api("/affiliate/click", { method: "POST", body: JSON.stringify({ broker }) });
+};
 window.ZENURA_ANGEL_ONE_LOGIN = async function (credentials) {
   return api("/angel-one/session", { method: "POST", body: JSON.stringify(credentials) });
 };

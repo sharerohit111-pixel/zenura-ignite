@@ -52,6 +52,7 @@
       account.append(title, el("p", "broker-account-note", p.note));
       const link = el("a", "broker-account-link", "Open Free Account ↗");
       link.href = p.referralUrl;
+      link.dataset.affiliateBroker = p.id;
       link.target = "_blank";
       link.rel = "noopener noreferrer sponsored";
       account.append(link, el("small", "broker-affiliate-disclosure", "Referral link · S-TRADE may earn a commission. API access is subject to broker eligibility, rate limits and terms; brokerage and statutory charges are separate."));
@@ -136,12 +137,85 @@
       first.focus();
     }
   });
+  async function loadAffiliateReport() {
+    const button = root.querySelector("[data-affiliate-report-load]");
+    const statusNode = root.querySelector("[data-affiliate-report-status]");
+    const summaryNode = root.querySelector("[data-affiliate-report-summary]");
+    const rowsNode = root.querySelector("[data-affiliate-report-rows]");
+    if (!button || typeof window.ZENURA_GET_AFFILIATE_REPORT !== "function") {
+      if (statusNode) statusNode.textContent = "Secure reporting is unavailable until sign-in and gateway setup.";
+      return;
+    }
+    button.disabled = true;
+    if (statusNode) statusNode.textContent = "Loading your private affiliate report…";
+    try {
+      const report = await window.ZENURA_GET_AFFILIATE_REPORT();
+      const summary = report.summary || {};
+      summaryNode.replaceChildren();
+      [["Clicks",summary.clicks],["Pending",summary.pendingConversions],["Verified conversions",summary.verifiedConversions],["Rejected",summary.rejectedConversions],["90-day rewards",summary.issuedRewards]].forEach(([label,value]) => {
+        const item = el("div","affiliate-report-stat");
+        item.append(el("span","",label),el("b","",String(Number(value)||0)));
+        summaryNode.append(item);
+      });
+      summaryNode.hidden = false;
+      rowsNode.replaceChildren();
+      [["Upstox","upstox"],["FYERS","fyers"],["Angel One","angel_one"]].forEach(([label,key]) => {
+        const data = report.byBroker?.[key] || {};
+        const row = document.createElement("tr");
+        [label,String(Number(data.clicks)||0),String(Number(data.pendingConversions)||0),String(Number(data.verifiedConversions)||0),String(Number(data.rejectedConversions)||0)].forEach(value => {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.append(cell);
+        });
+        rowsNode.append(row);
+      });
+      if (statusNode) statusNode.textContent = "Report updated. Only your authenticated account's activity is shown.";
+    } catch (error) {
+      if (statusNode) statusNode.textContent = error?.message || "Affiliate report could not be loaded.";
+      summaryNode.hidden = true;
+      rowsNode.replaceChildren();
+      const row = document.createElement("tr"), cell = document.createElement("td");
+      cell.colSpan = 5; cell.textContent = "Report unavailable.";
+      row.append(cell); rowsNode.append(row);
+    } finally {
+      button.disabled = false;
+    }
+  }
   render();
+  root.querySelector("[data-affiliate-report-load]")?.addEventListener("click",loadAffiliateReport);
   document.body.classList.add("broker-connect-open");
   root.querySelector("[data-close-broker-modal]")?.focus();
   refreshFyersStatus();
   refreshAngelOneStatus();
-  root.addEventListener("click", (event) => {
+  root.addEventListener("click", async (event) => {
+    const referralLink = event.target.closest("[data-affiliate-broker]");
+    if (referralLink) {
+      event.preventDefault();
+      const popup = window.open("about:blank", "_blank");
+      if (!popup) {
+        feedback.textContent = "Allow pop-ups to open the tracked broker referral link.";
+        return;
+      }
+      popup.opener = null;
+      referralLink.setAttribute("aria-busy", "true");
+      try {
+        if (typeof window.ZENURA_TRACK_AFFILIATE_CLICK !== "function") {
+          throw new Error("Secure referral tracking is not ready. Sign in and retry.");
+        }
+        const result = await window.ZENURA_TRACK_AFFILIATE_CLICK(referralLink.dataset.affiliateBroker);
+        const gatewayUrl = (document.querySelector('meta[name="market-gateway-url"]')?.content || "").trim().replace(/\/+$/, "");
+        if (!gatewayUrl || typeof result.redirectUrl !== "string" || !result.redirectUrl.startsWith("/affiliate/redirect/")) {
+          throw new Error("Tracked broker redirect is not configured.");
+        }
+        popup.location.replace(gatewayUrl + result.redirectUrl);
+      } catch (error) {
+        popup.close();
+        feedback.textContent = error?.message || "Referral click could not be recorded. Please sign in and retry.";
+      } finally {
+        referralLink.removeAttribute("aria-busy");
+      }
+      return;
+    }
     const target = event.target;
     if (target.matches("[data-close-broker-modal]") || target === root) close();
     const angelDisconnect = target.closest("[data-angel-disconnect]");

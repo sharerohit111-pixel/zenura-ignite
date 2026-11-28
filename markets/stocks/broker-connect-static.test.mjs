@@ -62,3 +62,27 @@ test("broker modal traps keyboard focus and supports Escape dismissal", () => {
   assert.match(modal, /returnFocusTo\.focus\(\)/);
   assert.match(modal, /data-close-broker-modal.*?\.focus\(\)/s);
 });
+
+test("account-opening clicks require an authenticated server attribution record before redirect", () => {
+  assert.match(modal, /link\.dataset\.affiliateBroker = p\.id/);
+  assert.match(modal, /window\.ZENURA_TRACK_AFFILIATE_CLICK\(referralLink\.dataset\.affiliateBroker\)/);
+  assert.match(modal, /popup\.location\.replace\(gatewayUrl \+ result\.redirectUrl\)/);
+  assert.match(modal, /popup\.close\(\)/);
+  assert.match(connector, /window\.ZENURA_TRACK_AFFILIATE_CLICK = async function \(broker\)/);
+  assert.match(connector, /api\("\/affiliate\/click"/);
+});
+
+test("affiliate report is rendered using text nodes from the authenticated report API", () => {
+  assert.match(html, /data-affiliate-report-load/);
+  assert.match(html, /data-affiliate-report-summary/);
+  assert.match(modal, /window\.ZENURA_GET_AFFILIATE_REPORT\(\)/);
+  assert.match(modal, /cell\.textContent = value/);
+  assert.match(modal, /pendingConversions/);
+  assert.match(modal, /rejectedConversions/);
+  assert.match(html, /<th>Pending<\/th><th>Verified<\/th><th>Rejected<\/th>/);
+  assert.match(connector, /api\("\/affiliate\/report"\)/);
+});
+test("tracked referral redirect trims only trailing URL slashes", () => {
+  assert.ok(modal.includes('trim().replace(/'));
+  assert.ok(modal.includes('/+$/, "")'));
+});
