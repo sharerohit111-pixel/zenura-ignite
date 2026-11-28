@@ -7,6 +7,7 @@ on:
       - "markets/stocks/chart-indicators.js"
       - "markets/stocks/stocks.js"
       - "markets/stocks/index.html"
+      - "markets/service-worker.js"
       - "market-gateway/test/chart-time-utils.test.js"
       - ".github/workflows/s-trade-chart-indicators.yml"
   push:
@@ -18,6 +19,7 @@ on:
       - "markets/stocks/chart-indicators.js"
       - "markets/stocks/stocks.js"
       - "markets/stocks/index.html"
+      - "markets/service-worker.js"
       - "market-gateway/test/chart-time-utils.test.js"
       - ".github/workflows/s-trade-chart-indicators.yml"
 permissions:
@@ -44,6 +46,9 @@ jobs:
         run: |
           grep -q 'chart-time-utils.js' markets/stocks/index.html
           grep -q 'chart-depth.js' markets/stocks/index.html
+          grep -q 'stocks/chart-time-utils.js' markets/service-worker.js
+          grep -q 'stocks/chart-depth.js' markets/service-worker.js
+          grep -q 'zenura-markets-shell-v3' markets/service-worker.js
           grep -q "mode:'full'" markets/stocks/stocks.js
           grep -q 'chart-engine.js' markets/stocks/index.html
           ! grep -E 'paper-demo-adapter|mock/fixtures|demo-chart-data' market-gateway/server.js market-gateway/supabase-server.js
