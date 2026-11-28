@@ -89,11 +89,28 @@ function createAffiliateRouter({express,auth,serviceDb,adapters={},now=()=>Date.
       ]);
       if(clicks.error||events.error||rewards.error||verifiedEvents.error)throw httpError("Affiliate report is temporarily unavailable.",503);
       const clickRows=clicks.data||[],eventRows=events.data||[],rewardRows=rewards.data||[];
-      const byBroker={upstox:{clicks:0,verifiedConversions:0},fyers:{clicks:0,verifiedConversions:0},angel_one:{clicks:0,verifiedConversions:0}};
+      const byBroker={
+        upstox:{clicks:0,pendingConversions:0,verifiedConversions:0,rejectedConversions:0},
+        fyers:{clicks:0,pendingConversions:0,verifiedConversions:0,rejectedConversions:0},
+        angel_one:{clicks:0,pendingConversions:0,verifiedConversions:0,rejectedConversions:0}
+      };
+      const conversionCounts={pending:0,verified:0,rejected:0};
       for(const row of clickRows)if(byBroker[row.broker_name])byBroker[row.broker_name].clicks++;
-      for(const row of eventRows)if(row.conversion_status==="verified"&&byBroker[row.broker_name])byBroker[row.broker_name].verifiedConversions++;
+      for(const row of eventRows){
+        if(conversionCounts[row.conversion_status]!==undefined)conversionCounts[row.conversion_status]++;
+        if(byBroker[row.broker_name]){
+          const key=row.conversion_status+"Conversions";
+          if(byBroker[row.broker_name][key]!==undefined)byBroker[row.broker_name][key]++;
+        }
+      }
       res.set("Cache-Control","private, no-store");
-      return res.json({summary:{clicks:clicks.count??clickRows.length,verifiedConversions:verifiedEvents.count??eventRows.filter(x=>x.conversion_status==="verified").length,issuedRewards:rewards.count??rewardRows.length},byBroker,clicks:clickRows,conversions:eventRows,rewards:rewardRows});
+      return res.json({summary:{
+        clicks:clicks.count??clickRows.length,
+        pendingConversions:conversionCounts.pending,
+        verifiedConversions:verifiedEvents.count??conversionCounts.verified,
+        rejectedConversions:conversionCounts.rejected,
+        issuedRewards:rewards.count??rewardRows.length
+      },byBroker,clicks:clickRows,conversions:eventRows,rewards:rewardRows});
     }catch(error){return res.status(error.status||500).json({error:error.status?error.message:"Affiliate report could not be loaded."});}
   });
   return router;
