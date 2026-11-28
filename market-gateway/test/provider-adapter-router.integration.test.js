@@ -33,6 +33,7 @@ test("public router hard-blocks Upstox even when caller supplies complete-lookin
   plan:{quote:["upstox"],candles:["upstox"],depth:["upstox"],instrumentMaster:["upstox"],stream:["upstox"]},
   entitlementResolver:async()=>({approved:true,paperTradingAllowed:true,redistributionAllowed:true,reference:"entitlement-upstox",rightsApprovalReference:"written-rights",regulatoryApprovalReference:"counsel-clearance"}),
   healthRegistry:new ProviderHealthRegistry({clock:()=>NOW}),
+  rateLimiter:{consume:async()=>({remaining:100})},
   clock:()=>NOW,
  });
  await assert.rejects(router.route("quote",{},args),{code:"market_data_unavailable",status:503});
