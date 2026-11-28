@@ -141,3 +141,12 @@ test("filters order history by its creation date", () => {
   const view = buildPortfolioWorkspace(snapshot(), { from: "2026-11-29" });
   assert.equal(view.orders.length, 0);
 });
+
+test("keeps selected Equity period P&L available when unrelated Futures coverage is incomplete", () => {
+  const data = snapshot();
+  data.assets.FUTURES.coverage.accountingEvents.scope = "PARTIAL";
+  const view = buildPortfolioWorkspace(data, { asset: "EQUITY" });
+  assert.equal(view.periodCoverageComplete, true);
+  assert.equal(view.realizedPnlPaise, -50);
+  assert.equal(view.overallRealizedPnlPaise, null);
+});
