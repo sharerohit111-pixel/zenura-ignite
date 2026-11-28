@@ -1505,7 +1505,7 @@ jobs:
             protected_tables text[] := ARRAY[
               'paper_accounts','paper_equity_positions',
               'paper_derivative_positions','paper_orders','paper_derivative_orders',
-              'paper_watchlists','upstox_connections','upstox_oauth_states',
+              'paper_watchlists','paper_watchlist_collections','paper_watchlist_alert_rules','upstox_connections','upstox_oauth_states',
               'upstox_connection_controls','paper_market_stream_leases',
               'paper_market_worker_state','paper_margin_preview_limits',
               'paper_futures_positions','paper_futures_orders','paper_protective_orders',
@@ -1742,6 +1742,8 @@ jobs:
           END
           $protective_fill_assertions$;
           SQL
+      - name: Verify private Watchlist collection and alert ownership isolation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/watchlist_collections_rls.sql
       - name: Verify owner-bound protective cancellation and idempotent replay
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/protective_order_cancel.sql
       - name: Verify MARKET and LIMIT sells cannot consume protective-reserved shares
@@ -1771,7 +1773,7 @@ jobs:
               END IF;
             END LOOP;
             IF (SELECT count(*) FROM pg_tables
-                WHERE schemaname='public' AND tablename = ANY(expected_tables)) <> 21 THEN
+                WHERE schemaname='public' AND tablename = ANY(expected_tables)) <> 23 THEN
               RAISE EXCEPTION 'Unexpected public table count for migration schema';
             END IF;
             IF to_regprocedure('public.execute_paper_market_order(uuid,text,uuid,text,text,text,text,text,text,integer,bigint,bigint,bigint)') IS NULL
