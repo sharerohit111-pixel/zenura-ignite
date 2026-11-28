@@ -324,7 +324,9 @@
     framePending=true;
     requestAnimationFrame(()=>{
       framePending=false;
-      const q=pendingQuote;pendingQuote=null;if(!q||!barCallback||!context)return;
+      const q=pendingQuote;pendingQuote=null;
+      if(!q||!barCallback||!context||!root.ZenuraChartTime?.isFreshQuote?.(q)||
+        (q.instrumentKey&&q.instrumentKey!==context.instrument.instrument_key))return;
       const period=PERIODS[context.timeframe]||PERIODS["1m"];
       const timestamp=periodBucket(q.tradeTimeMs,period),price=q.ltp;
       if(lastBar&&timestamp<lastBar.timestamp)return;
