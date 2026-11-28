@@ -4,40 +4,19 @@ insert into auth.users(id) values
  ('a1000000-0000-4000-8000-000000000001'),
  ('b2000000-0000-4000-8000-000000000002')
 on conflict (id) do nothing;
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
 insert into public.paper_watchlist_collections(id,user_id,name,instrument_keys,is_default)
 values ('a1000000-0000-4000-8000-0000000000a1','a1000000-0000-4000-8000-000000000001','Alice private list',array['NSE_EQ|ALICE'],true);
-select set_config('request.jwt.claim.sub','b2000000-0000-4000-8000-000000000002',true);
 
--- Duplicate rename is rejected without changing either saved list.
-do $
-begin
-  begin
-    update public.paper_watchlist_collections
-       set name='Bob private list'
-     where id='b2000000-0000-4000-8000-0000000000b2';
-    raise exception 'Duplicate watchlist rename was accepted';
-  exception when unique_violation then
-    null;
-  end;
-end
-$;
--- Deleting the default restores the earliest remaining list atomically.
-select public.delete_paper_watchlist_collection('b2000000-0000-4000-8000-0000000000b2');
-do $
-begin
-  if not exists(select 1 from public.paper_watchlist_collections where name='Bob private list' and is_default) then
-    raise exception 'Deleting the default did not restore a remaining default list';
-  end if;
-end
-$;
-do $
+select set_config('request.jwt.claim.sub','b2000000-0000-4000-8000-000000000002',true);
+do $owner_isolation$
 begin
   if exists(select 1 from public.paper_watchlist_collections where name='Alice private list') then
     raise exception 'User B can read User A Watchlist data';
   end if;
-  if (select count(*) from public.paper_watchlist_collections)<>0 then
+  if (select count(*) from public.paper_watchlist_collections) <> 0 then
     raise exception 'User B sees rows outside their own account';
   end if;
   update public.paper_watchlist_collections set name='stolen' where name='Alice private list';
@@ -45,13 +24,15 @@ begin
   delete from public.paper_watchlist_collections where name='Alice private list';
   if found then raise exception 'User B deleted User A Watchlist'; end if;
 end
-$$;
+$owner_isolation$;
+
 insert into public.paper_watchlist_collections(user_id,name,instrument_keys,is_default)
 values ('b2000000-0000-4000-8000-000000000002','Bob private list',array['NSE_EQ|BOB'],true);
 insert into public.paper_watchlist_collections(id,user_id,name,instrument_keys,is_default)
 values ('b2000000-0000-4000-8000-0000000000b2','b2000000-0000-4000-8000-000000000002','Bob second list',array['NSE_EQ|BOB2'],false);
 select public.set_paper_watchlist_default('b2000000-0000-4000-8000-0000000000b2');
-do $watchlist_default$
+
+do $default_switch$
 begin
   if (select count(*) from public.paper_watchlist_collections where user_id='b2000000-0000-4000-8000-000000000002' and is_default) <> 1
      or not exists(select 1 from public.paper_watchlist_collections where id='b2000000-0000-4000-8000-0000000000b2' and is_default) then
@@ -64,18 +45,42 @@ begin
     null;
   end;
 end
-$watchlist_default$;
-do $$
+$default_switch$;
+
+do $duplicate_rename$
+begin
+  begin
+    update public.paper_watchlist_collections
+       set name='Bob private list'
+     where id='b2000000-0000-4000-8000-0000000000b2';
+    raise exception 'Duplicate watchlist rename was accepted';
+  exception when unique_violation then
+    null;
+  end;
+end
+$duplicate_rename$;
+
+select public.delete_paper_watchlist_collection('b2000000-0000-4000-8000-0000000000b2');
+do $default_delete_fallback$
+begin
+  if not exists(select 1 from public.paper_watchlist_collections where name='Bob private list' and is_default) then
+    raise exception 'Deleting the default did not restore a remaining default list';
+  end if;
+end
+$default_delete_fallback$;
+
+do $owner_visibility$
 begin
   if exists(select 1 from public.paper_watchlist_collections where name='Alice private list') then
-    raise exception 'User B can see Alice list after creating their own list';
+    raise exception 'User B can read User A Watchlist data after creating own list';
   end if;
   if not exists(select 1 from public.paper_watchlist_collections where name='Bob private list') then
     raise exception 'User B cannot read their own Watchlist';
   end if;
 end
-$$;
-do $$
+$owner_visibility$;
+
+do $spoofed_owner$
 begin
   begin
     insert into public.paper_watchlist_collections(user_id,name)
@@ -85,17 +90,13 @@ begin
     null;
   end;
 end
-$$;
-do $$
+$spoofed_owner$;
+
+do $alert_owner_fk$
 begin
-  begin
-    insert into public.paper_watchlist_alert_rules(user_id,collection_id,instrument_key,condition,threshold)
-    select 'b2000000-0000-4000-8000-000000000002',id,'NSE_EQ|ALICE','PRICE_ABOVE',100
-      from public.paper_watchlist_collections where name='Bob private list';
-    -- This own-collection alert is allowed; cross-owner FK is checked separately below.
-  exception when others then
-    raise;
-  end;
+  insert into public.paper_watchlist_alert_rules(user_id,collection_id,instrument_key,condition,threshold)
+  select 'b2000000-0000-4000-8000-000000000002',id,'NSE_EQ|BOB','PRICE_ABOVE',100
+    from public.paper_watchlist_collections where name='Bob private list';
   begin
     insert into public.paper_watchlist_alert_rules(user_id,collection_id,instrument_key,condition,threshold)
     values ('b2000000-0000-4000-8000-000000000002',
@@ -106,5 +107,6 @@ begin
     null;
   end;
 end
-$$;
+$alert_owner_fk$;
+
 rollback;
