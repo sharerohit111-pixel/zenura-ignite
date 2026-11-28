@@ -61,7 +61,7 @@ begin
     'affiliate_conversion:' || p_broker_name || ':' || p_provider_event_id,
     'active',p_verified_at,p_verified_at + interval '90 days'
   ) on conflict (source_reference) do nothing;
-  get diagnostics v_reward_inserted = row_count;
+  v_reward_inserted := found;
 
   return jsonb_build_object(
     'status',case when v_reward_inserted then 'verified_reward_issued' else 'duplicate_reward' end,
