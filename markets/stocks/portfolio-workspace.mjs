@@ -3,6 +3,11 @@ const SIDES = new Set(["BUY", "SELL"]);
 const safeInt = value => Number.isSafeInteger(value);
 const fail = code => { throw Object.assign(new TypeError(code), { code }); };
 const dateMs = value => typeof value === "string" ? Date.parse(value) : NaN;
+const validDateOnly = value => {
+  if (typeof value !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+};
 const sumSafe = values => values.reduce((sum, value) => {
   const next = sum + value;
   if (!safeInt(next)) fail("PORTFOLIO_TOTAL_OUT_OF_RANGE");
