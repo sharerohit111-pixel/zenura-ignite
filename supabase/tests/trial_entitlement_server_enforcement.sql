@@ -62,11 +62,11 @@ BEGIN
   SELECT * INTO r FROM public.claim_market_data_trial_server('adadadad-adad-4dad-8dad-adadadadadad',v_hash);
   IF r.claim_status <> 'rate_limited' THEN RAISE EXCEPTION 'Account claim limit was not enforced'; END IF;
 
-  FOR i IN 1..10 LOOP
+  FOR i IN 1..9 LOOP
     SELECT * INTO r FROM public.claim_market_data_trial_server(v_ids[i],v_hash);
     IF r.claim_status <> 'claimed' THEN RAISE EXCEPTION 'Shared-IP claim % was unexpectedly rejected',i; END IF;
   END LOOP;
-  SELECT * INTO r FROM public.claim_market_data_trial_server('b7b7b7b7-b7b7-47b7-87b7-b7b7b7b7b7b7',v_hash);
+  SELECT * INTO r FROM public.claim_market_data_trial_server('b6b6b6b6-b6b6-46b6-86b6-b6b6b6b6b6b6',v_hash);
   IF r.claim_status <> 'ip_rate_limited' THEN RAISE EXCEPTION 'Eleventh account on one keyed IP hash was not blocked'; END IF;
   IF has_function_privilege('anon','public.claim_market_data_trial_server(uuid,text)','EXECUTE')
      OR has_function_privilege('authenticated','public.claim_market_data_trial_server(uuid,text)','EXECUTE')
