@@ -4,9 +4,9 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const { createUpstoxMarketDataAdapter, createAngelOneMarketDataAdapter, istTimestamp }=require("../lib/provider-market-data-adapters");
 const NOW=Date.parse("2026-11-24T04:30:00Z");
-const args={userId:"user-1",instrumentId:"NSE_EQ|INE002A01018",exchange:"NSE",entitlementReference:"rights-ref"};
-const upNative={instrumentKey:"NSE_EQ|INE002A01018",instrumentId:args.instrumentId,exchange:args.exchange};
-const angelNative={instrumentId:args.instrumentId,exchange:"NSE",exchangeSegment:"NSE",symbolToken:"3045"};
+const args={userId:"user-1",instrumentId:"EQ:NSE:INE002A01018",exchange:"NSE",entitlementReference:"rights-ref"};
+const upNative={providerId:"upstox",instrumentKey:"NSE_EQ|INE002A01018",providerInstrumentKey:"NSE_EQ|INE002A01018",providerSymbol:"RELIANCE-EQ",instrumentId:args.instrumentId,exchange:args.exchange,sourceDate:"2026-11-24",sourceSha256:"a".repeat(64)};
+const angelNative={providerId:"angelone",instrumentId:args.instrumentId,exchange:"NSE",exchangeSegment:"NSE",symbolToken:"3045",providerInstrumentKey:"3045",providerSymbol:"RELIANCE-EQ",sourceDate:"2026-11-24",sourceSha256:"b".repeat(64)};
 function upQuote(){return {status:"success",data:{"NSE_EQ:RELIANCE":{instrument_token:upNative.instrumentKey,last_price:123.45,timestamp:new Date(NOW-200).toISOString(),last_trade_time:String(NOW-300),depth:{buy:[{price:123.4,quantity:10}],sell:[{price:123.5,quantity:12}]}}}};}
 function angelQuote(){return {status:true,data:{fetched:[{exchange:"NSE",symbolToken:"3045",ltp:123.45,exchFeedTime:"24-Nov-2026 10:00:00",exchTradeTime:"24-Nov-2026 09:59:59",depth:{buy:[{price:123.4,quantity:10}],sell:[{price:123.5,quantity:12}]}}]}};}
 function clientFor(provider,quote){
@@ -55,7 +55,7 @@ test("fails closed when a provider cannot resolve a native instrument for candle
  const up=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>null,now:()=>NOW});
  await assert.rejects(up.getCandles(args),/instrument mapping is missing/);
  await assert.rejects(up.openStream(args),/instrument mapping is missing/);
- const angel=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({instrumentId:"EQ:BSE:INE002A01018",exchange:"BSE",symbolToken:"3045",exchangeSegment:"NSE"}),now:()=>NOW});
+ const angel=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,instrumentId:"EQ:BSE:INE002A01018",exchange:"BSE"}),now:()=>NOW});
  await assert.rejects(angel.getCandles(args),/instrument mapping is missing/);
  await assert.rejects(angel.openStream(args),/instrument mapping is missing/);
 });
