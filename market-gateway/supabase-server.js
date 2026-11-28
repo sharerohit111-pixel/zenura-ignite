@@ -54,6 +54,7 @@ const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/market-data-rights-gate");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
+const {createPremiumPaymentsRouter}=require("./lib/premium-payments");
 
 const PORT=Number(process.env.PORT||8080);
 const SUPABASE_URL=process.env.SUPABASE_URL;
@@ -75,7 +76,7 @@ const runtime=createSupabaseRuntime({
 });
 const serviceDb=runtime.serviceDb;
 const app=express();
-app.use(express.json({limit:"32kb"}));
+app.use(express.json({limit:"32kb",verify:(req,_res,buf)=>{req.rawBody=Buffer.from(buf);}}));
 app.use((req,res,next)=>{
   const origin=req.get("origin");
   if(origin&&ALLOWED_ORIGINS.includes(origin)){
@@ -115,6 +116,7 @@ function auth(req){
   const accessToken=readBearerToken(req);
   return runtime.authenticateRequest(req).then(user=>({user,accessToken,userDb:runtime.createUserClient(accessToken)}));
 }
+app.use("/premium",createPremiumPaymentsRouter({auth,serviceDb,fetchProvider,env:process.env}));
 function localNowMs(){return Date.now();}
 function validDate(value){
   if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
