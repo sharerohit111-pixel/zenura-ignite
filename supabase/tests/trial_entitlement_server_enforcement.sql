@@ -15,7 +15,8 @@ INSERT INTO auth.users(id) VALUES
  ('b3b3b3b3-b3b3-43b3-83b3-b3b3b3b3b3b3'),
  ('b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4'),
  ('b5b5b5b5-b5b5-45b5-85b5-b5b5b5b5b5b5'),
- ('b6b6b6b6-b6b6-46b6-86b6-b6b6b6b6b6b6');
+ ('b6b6b6b6-b6b6-46b6-86b6-b6b6b6b6b6b6'),
+ ('b7b7b7b7-b7b7-47b7-87b7-b7b7b7b7b7b7');
 SET ROLE service_role;
 INSERT INTO public.market_data_trials(user_id,started_at,ends_at) VALUES
  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '119 hours'),
@@ -43,19 +44,19 @@ $entitlement_checks$;
 DO $claim_checks$
 DECLARE r record; i integer; v_user uuid; v_hash text:=repeat('c',64);
   v_ids uuid[]:=ARRAY[
-   'acacacac-acac-4cac-8cac-acacacacacac'::uuid,'adadadad-adad-4dad-8dad-adadadadadad'::uuid,
+   'acacacac-acac-4cac-8cac-acacacacacac'::uuid,
    'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'::uuid,'afafafaf-afaf-4faf-8faf-afafafafafaf'::uuid,
    'b0b0b0b0-b0b0-40b0-80b0-b0b0b0b0b0b0'::uuid,'b1b1b1b1-b1b1-41b1-81b1-b1b1b1b1b1b1'::uuid,
    'b2b2b2b2-b2b2-42b2-82b2-b2b2b2b2b2b2'::uuid,'b3b3b3b3-b3b3-43b3-83b3-b3b3b3b3b3b3'::uuid,
    'b4b4b4b4-b4b4-44b4-84b4-b4b4b4b4b4b4'::uuid,'b5b5b5b5-b5b5-45b5-85b5-b5b5b5b5b5b5'::uuid,
    'b6b6b6b6-b6b6-46b6-86b6-b6b6b6b6b6b6'::uuid];
 BEGIN
-  SELECT * INTO r FROM public.claim_market_data_trial_server('acacacac-acac-4cac-8cac-acacacacacac',v_hash);
+  SELECT * INTO r FROM public.claim_market_data_trial_server('adadadad-adad-4dad-8dad-adadadadadad',v_hash);
   IF r.claim_status <> 'claimed' OR r.ends_at <> r.started_at+interval '5 days' THEN
     RAISE EXCEPTION 'Server trial claim did not create an exact five-day database-clock window';
   END IF;
   FOR i IN 1..2 LOOP
-    SELECT * INTO r FROM public.claim_market_data_trial_server('acacacac-acac-4cac-8cac-acacacacacac',v_hash);
+    SELECT * INTO r FROM public.claim_market_data_trial_server('adadadad-adad-4dad-8dad-adadadadadad',v_hash);
     IF r.claim_status <> 'already_claimed' THEN RAISE EXCEPTION 'Duplicate trial claim was not rejected'; END IF;
   END LOOP;
   SELECT * INTO r FROM public.claim_market_data_trial_server('acacacac-acac-4cac-8cac-acacacacacac',v_hash);
@@ -65,7 +66,7 @@ BEGIN
     SELECT * INTO r FROM public.claim_market_data_trial_server(v_ids[i],v_hash);
     IF r.claim_status <> 'claimed' THEN RAISE EXCEPTION 'Shared-IP claim % was unexpectedly rejected',i; END IF;
   END LOOP;
-  SELECT * INTO r FROM public.claim_market_data_trial_server('b6b6b6b6-b6b6-46b6-86b6-b6b6b6b6b6b6',v_hash);
+  SELECT * INTO r FROM public.claim_market_data_trial_server('b7b7b7b7-b7b7-47b7-87b7-b7b7b7b7b7b7',v_hash);
   IF r.claim_status <> 'ip_rate_limited' THEN RAISE EXCEPTION 'Eleventh account on one keyed IP hash was not blocked'; END IF;
   IF has_function_privilege('anon','public.claim_market_data_trial_server(uuid,text)','EXECUTE')
      OR has_function_privilege('authenticated','public.claim_market_data_trial_server(uuid,text)','EXECUTE')
