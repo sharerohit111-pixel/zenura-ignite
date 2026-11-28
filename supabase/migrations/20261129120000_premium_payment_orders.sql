@@ -181,7 +181,7 @@ create or replace function public.get_premium_payment_history(p_user_id uuid)
 returns jsonb language sql security invoker set search_path=public,pg_temp as $$
   select jsonb_build_object(
     'orders',coalesce((select jsonb_agg(jsonb_build_object('id',o.id,'planKey',o.plan_key,'amountPaise',o.amount_paise,'currency',o.currency,'status',o.status,'createdAt',o.created_at,'paidAt',o.paid_at,'failureCode',o.failure_code) order by o.created_at desc) from public.premium_payment_orders o where o.user_id=p_user_id),'[]'::jsonb),
-    'entitlements',coalesce((select jsonb_agg(jsonb_build_object('source',e.source,'status',e.status,'startsAt',e.starts_at,'endsAt',e.ends_at) order by e.created_at desc) from public.premium_entitlements e where e.user_id=p_user_id),'[]'::jsonb)
+    'entitlements',coalesce((select jsonb_agg(jsonb_build_object('source',e.source,'status',case when e.status='active' and e.ends_at<=now() then 'expired' else e.status end,'startsAt',e.starts_at,'endsAt',e.ends_at) order by e.created_at desc) from public.premium_entitlements e where e.user_id=p_user_id),'[]'::jsonb)
   )
 $$;
 
