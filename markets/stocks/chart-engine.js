@@ -25,7 +25,7 @@
     simpleTag:"TEXT",brush:"BRUSH",segment:"PRICE_RANGE",priceLine:"HORIZONTAL_LINE"
   };
   let libraryPromise=null,chart=null,container=null,context=null,barCallback=null,lastBar=null;
-  let pendingQuote=null,framePending=false,activeTheme=(document.body?.dataset?.chartTheme||"dark"),activeChartType="CANDLE",suppressRemove=false;
+  let pendingQuote=null,framePending=false,chartRequestVersion=0,activeTheme=(document.body?.dataset?.chartTheme||"dark"),activeChartType="CANDLE",suppressRemove=false;
   const overlayRows=new Map(),undoStack=[],redoStack=[],activeIndicators=new Set(),candleCache=new Map();
 
   function loadLibrary(){
@@ -234,7 +234,11 @@
   }
   async function loadBars({type,timestamp,callback}){
     const current=context;if(!current)return callback([],false);
-    const period=PERIODS[current.timeframe]||PERIODS["1m"];
+    const request={instrumentKey:current.instrument.instrument_key,timeframe:current.timeframe,version:chartRequestVersion};
+    const isCurrent=()=>context===current&&(root.ZenuraChartTime?.matchesChartRequest?.(request,{...current,version:chartRequestVersion})??(
+      current.instrument?.instrument_key===request.instrumentKey&&current.timeframe===request.timeframe&&chartRequestVersion===request.version
+    ));
+    const period=PERIODS[request.timeframe]||PERIODS["1m"];
     const days=period.days;
     const to=type==="forward"&&timestamp?dateFromTimestamp(timestamp,-1):localDate();
     const from=type==="forward"&&timestamp?dateFromTimestamp(timestamp,-days):type==="backward"&&timestamp?dateFromTimestamp(timestamp,0):localDate(-days);
@@ -250,7 +254,7 @@
     }
     if(cached)candleCache.delete(cacheKey);
     const token=await current.getAccessToken();
-    if(context!==current)return callback([],{forward:false,backward:false});
+    if(!isCurrent())return callback([],{forward:false,backward:false});
     const params=new URLSearchParams({
       instrument_key:current.instrument.instrument_key,unit:period.unit,
       interval:String(period.interval),to_date:to,from_date:from
@@ -261,7 +265,7 @@
     });
     if(!response.ok)throw new Error("Historical candles unavailable ("+response.status+").");
     const payload=await response.json();
-    if(context!==current)return callback([],{forward:false,backward:false});
+    if(!isCurrent())return callback([],{forward:false,backward:false});
     let bars=normalizeBars(payload.data?.candles||[]);
     if(type==="forward"&&timestamp)bars=bars.filter(bar=>bar.timestamp<timestamp);
     if(type==="backward"&&timestamp)bars=bars.filter(bar=>bar.timestamp>timestamp);
@@ -300,6 +304,7 @@
       observer.observe(container);
       container.__zenuraResizeObserver=observer;
     }
+    chartRequestVersion++;
     context={...options,supabase:options.supabase||root.ZENURA_SUPABASE};
     lastBar=null;pendingQuote=null;
     const oldOverlays=chart.getOverlays?.()||[];
@@ -317,16 +322,16 @@
   }
   function updateQuote(quote){
     if(!quote||!Number.isFinite(quote.ltp)||quote.ltp<=0||!Number.isFinite(quote.tradeTimeMs)||!barCallback||!context||
-      !root.ZenuraChartTime?.isFreshQuote?.(quote)||
-      (quote.instrumentKey&&quote.instrumentKey!==context.instrument.instrument_key))return;
+      quote.instrumentKey!==context.instrument.instrument_key||
+      !root.ZenuraChartTime?.isFreshQuote?.(quote))return;
     pendingQuote=quote;
     if(framePending)return;
     framePending=true;
     requestAnimationFrame(()=>{
       framePending=false;
       const q=pendingQuote;pendingQuote=null;
-      if(!q||!barCallback||!context||!root.ZenuraChartTime?.isFreshQuote?.(q)||
-        (q.instrumentKey&&q.instrumentKey!==context.instrument.instrument_key))return;
+      if(!q||!barCallback||!context||q.instrumentKey!==context.instrument.instrument_key||
+        !root.ZenuraChartTime?.isFreshQuote?.(q))return;
       const period=PERIODS[context.timeframe]||PERIODS["1m"];
       const timestamp=periodBucket(q.tradeTimeMs,period),price=q.ltp;
       if(lastBar&&timestamp<lastBar.timestamp)return;
@@ -392,6 +397,7 @@
   }
   function setTimeframe(timeframe){
     if(!chart||!context||!PERIODS[timeframe])return false;
+    chartRequestVersion++;
     context.timeframe=timeframe;
     const period=PERIODS[timeframe];
     chart.setPeriod({type:period.type,span:period.span});
