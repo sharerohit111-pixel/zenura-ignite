@@ -19,12 +19,12 @@ INSERT INTO auth.users(id) VALUES
  ('b7b7b7b7-b7b7-47b7-87b7-b7b7b7b7b7b7');
 SET ROLE service_role;
 INSERT INTO public.market_data_trials(user_id,started_at,ends_at) VALUES
- ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '119 hours'),
- ('ffffffff-ffff-4fff-8fff-ffffffffffff',clock_timestamp()-interval '7 days',clock_timestamp()-interval '2 days'),
- ('abababab-abab-4bab-8bab-abababababab',clock_timestamp()-interval '7 days',clock_timestamp()-interval '2 days');
+ ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',now()-interval '1 hour',now()+interval '119 hours'),
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff',now()-interval '7 days',now()-interval '2 days'),
+ ('abababab-abab-4bab-8bab-abababababab',now()-interval '7 days',now()-interval '2 days');
 INSERT INTO public.premium_entitlements(user_id,source,source_reference,status,starts_at,ends_at) VALUES
- ('ffffffff-ffff-4fff-8fff-ffffffffffff','admin_grant','trial-test-active-premium','active',clock_timestamp()-interval '1 day',clock_timestamp()+interval '30 days'),
- ('abababab-abab-4bab-8bab-abababababab','admin_grant','trial-test-revoked-premium','revoked',clock_timestamp()-interval '1 day',clock_timestamp()+interval '30 days');
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff','admin_grant','trial-test-active-premium','active',now()-interval '1 day',now()+interval '30 days'),
+ ('abababab-abab-4bab-8bab-abababababab','admin_grant','trial-test-revoked-premium','revoked',now()-interval '1 day',now()+interval '30 days');
 DO $entitlement_checks$
 DECLARE r record;
 BEGIN
