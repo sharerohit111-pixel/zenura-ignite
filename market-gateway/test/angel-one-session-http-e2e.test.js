@@ -106,7 +106,8 @@ test("Angel One HTTP disconnect clears encrypted session before provider logout"
     const response = await fetch(origin + "/angel-one/connection", { method: "DELETE" });
     assert.equal(response.status, 200);
     assert.match(response.headers.get("cache-control"), /no-store/);
-    assert.deepEqual(await response.json(), { disconnected: true, providerRevocation: "confirmed" });
+    const body = await response.json();
+    assert.deepEqual(body, { disconnected: true, providerRevocation: "confirmed" });
     assert.equal(h.calls.updates.length, 1);
     assert.equal(h.calls.updates[0].connection_status, "disconnected");
     assert.equal(h.calls.updates[0].access_token_ciphertext, null);
@@ -119,7 +120,7 @@ test("Angel One HTTP disconnect clears encrypted session before provider logout"
     assert.equal(h.calls.provider[0].options.headers.Authorization, "Bearer session-jwt-secret");
     assert.equal(h.calls.provider[0].options.headers["x-feed-token"], "session-feed-secret");
     assert.deepEqual(JSON.parse(h.calls.provider[0].options.body), { clientcode: "CLIENT123" });
-    assert.doesNotMatch(JSON.stringify(await response.clone().json()), /session-(?:jwt|refresh|feed)-secret/);
+    assert.doesNotMatch(JSON.stringify(body), /session-(?:jwt|refresh|feed)-secret/);
   });
 });
 
