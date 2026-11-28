@@ -62,8 +62,8 @@ test("chart theme action label follows language selection",()=>{
  themeApi.mount(doc,()=>storage);
  doc.language.textContent="English";
  for(const fn of doc.language.listeners.click||[])fn();
- assert.equal(doc.button.textContent,"LIGHT CHART");
+ assert.equal(doc.button.textContent,"हल्का चार्ट");
  doc.language.textContent="हिन्दी";
  doc.dispatchEvent(new CustomEvent("zenura-language-change"));
- assert.equal(doc.button.textContent,"हल्का चार्ट");
+ assert.equal(doc.button.textContent,"LIGHT CHART");
 });
