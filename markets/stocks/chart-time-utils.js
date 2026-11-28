@@ -37,5 +37,30 @@
       !Number.isFinite(maxFutureSkewMs)||maxFutureSkewMs<0)return false;
     const age=now-quote.tradeTimeMs;return age<=maxAgeMs&&age>=-maxFutureSkewMs;
   }
-  return Object.freeze({partsAt,periodBucket,isFreshQuote});
+  function matchesChartRequest(request,current){
+    return !!request&&!!current&&request.instrumentKey===current.instrument?.instrument_key&&
+      request.timeframe===current.timeframe&&request.version===current.version;
+  }
+  // Historical bars may be old by design; reject malformed bars and timestamps
+  // materially ahead of the local clock, never valid historical sessions.
+  function normalizeCandles(candles,now=Date.now(),options={}){
+    if(!Array.isArray(candles))return [];
+    const futureSkewMs=options.maxFutureSkewMs??5000;
+    if(!Number.isFinite(now)||!Number.isFinite(futureSkewMs)||futureSkewMs<0)return [];
+    const byTime=new Map();
+    for(const row of candles){
+      if(!Array.isArray(row)||row.length<5)continue;
+      const timestamp=typeof row[0]==="number"?row[0]:Date.parse(row[0]);
+      const open=Number(row[1]),high=Number(row[2]),low=Number(row[3]),close=Number(row[4]);
+      const volume=Number(row[5]??0),turnover=Number(row[7]??0);
+      if(!Number.isFinite(timestamp)||timestamp<=0||timestamp>now+futureSkewMs)continue;
+      if(![open,high,low,close,volume].every(Number.isFinite)||open<=0||high<=0||low<=0||close<=0||
+        volume<0||high<low||high<Math.max(open,close)||low>Math.min(open,close))continue;
+      const bar={timestamp,open,high,low,close,volume};
+      if(Number.isFinite(turnover)&&turnover>=0&&turnover>0)bar.turnover=turnover;
+      byTime.set(timestamp,bar);
+    }
+    return [...byTime.values()].sort((a,b)=>a.timestamp-b.timestamp);
+  }
+  return Object.freeze({partsAt,periodBucket,isFreshQuote,normalizeCandles,matchesChartRequest});
 });
