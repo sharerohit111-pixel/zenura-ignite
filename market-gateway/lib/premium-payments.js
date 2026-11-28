@@ -53,11 +53,13 @@ function createPremiumPaymentsRouter({auth,serviceDb,fetchProvider,env=process.e
       const plan=PREMIUM_PLANS[planKey];
       const {data,error}=await serviceDb.rpc("create_premium_payment_order",{p_user_id:user.id,p_plan_key:planKey,p_idempotency_key:idempotencyKey});
       if(error)throw rpcError(error,"A secure payment order could not be reserved.");
-      const local=asObject(data);
+      const reservation=asObject(data);
+      const local=reservation?.order||reservation;
       if(!local?.id||local.plan_key!==planKey||Number(local.amount_paise)!==plan.pricePaise)throw rpcError(null,"The payment order reservation could not be verified.");
       if(local.provider_order_id){
         return res.json({orderId:local.id,providerOrderId:local.provider_order_id,amount:plan.pricePaise,currency:"INR",keyId,testMode:true,reused:true});
       }
+      if(reservation?.creationClaimed!==true)return res.status(409).json({error:"This order is already being prepared. Retry shortly or refresh subscription history.",code:"order_creation_in_progress"});
       const providerResponse=await fetchProvider("https://api.razorpay.com/v1/orders",{
         method:"POST",
         headers:{Authorization:"Basic "+Buffer.from(keyId+":"+keySecret).toString("base64"),"Content-Type":"application/json",Accept:"application/json"},
