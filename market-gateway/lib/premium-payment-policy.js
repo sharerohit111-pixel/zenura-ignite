@@ -33,7 +33,6 @@ function normalizeWebhookEvent(payload){
   if(!entity||typeof entity!=="object")return null;
   const supported=new Set(["payment.captured","payment.failed","refund.processed"]);
   if(!supported.has(payload.event))return null;
-  const refund=payload.event==="refund.processed";
   return Object.freeze({
     type:payload.event,
     providerOrderId:typeof entity.order_id==="string"?entity.order_id:null,
