@@ -73,13 +73,17 @@ function normalizeCandles(rows) {
 }
 function requireNativeInstrument(native, providerId, args) {
   if (!native || typeof native !== "object" || Array.isArray(native)) fail(providerId + " instrument mapping is missing.");
-  if (!args || native.instrumentId !== args.instrumentId || native.exchange !== args.exchange) {
+  if (!args || native.providerId !== providerId || native.instrumentId !== args.instrumentId || native.exchange !== args.exchange ||
+      typeof native.providerInstrumentKey !== "string" || !native.providerInstrumentKey.trim() ||
+      typeof native.providerSymbol !== "string" || !native.providerSymbol.trim() ||
+      typeof native.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(native.sourceSha256) ||
+      typeof native.sourceDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(native.sourceDate)) {
     fail(providerId + " native instrument mapping does not match the canonical instrument and exchange.", "instrument_mismatch");
   }
   if (providerId === "upstox" &&
-      (typeof native.instrumentKey !== "string" || !native.instrumentKey.trim())) fail("Upstox instrument mapping is missing.");
+      (typeof native.instrumentKey !== "string" || !native.instrumentKey.trim() || native.instrumentKey !== native.providerInstrumentKey)) fail("Upstox instrument mapping is missing.");
   if (providerId === "angelone" &&
-      (typeof native.symbolToken !== "string" || !native.symbolToken.trim() ||
+      (typeof native.symbolToken !== "string" || !native.symbolToken.trim() || native.symbolToken !== native.providerInstrumentKey ||
        typeof native.exchangeSegment !== "string" || !native.exchangeSegment.trim() ||
        typeof native.exchange !== "string" || !native.exchange.trim())) fail("Angel One instrument mapping is missing.");
   return native;
