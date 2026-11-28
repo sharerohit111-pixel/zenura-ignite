@@ -55,7 +55,7 @@ declare
   v_window_started_at timestamptz;
   v_trial public.market_data_trials%rowtype;
 begin
-  if v_user_id is null or coalesce(auth.jwt() ->> 'is_anonymous', 'false') = 'true' then
+  if v_user_id is null or coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'is_anonymous', 'false') = 'true' then
     raise exception 'authenticated non-anonymous account required'
       using errcode = '28000';
   end if;
