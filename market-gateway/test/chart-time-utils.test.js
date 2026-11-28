@@ -40,3 +40,33 @@ test("stale or absent full-feed depth never appears as current",()=>{
  assert.equal(normalizeDepth({fullFeed:{marketFF:{ltpc:{ltp:100,ltt:String(now-15001)},marketLevel:{bidAskQuote:[{bidP:99,bidQ:"1"}]}}}},now).status,"stale");
  assert.equal(normalizeDepth({fullFeed:{indexFF:{ltpc:{ltp:100,ltt:String(now)}}}},now).status,"unavailable");
 });
+
+const {normalizeCandles}=require("../../markets/stocks/chart-time-utils.js");
+test("historical candle normalization rejects future, malformed OHLC and negative volume",()=>{
+ const now=1800000000000;
+ const rows=[
+  [now-60000,100,105,99,103,20],
+  [now+5001,103,106,102,105,10],
+  [now-30000,100,99,98,99,10],
+  [now-20000,100,105,99,103,-1],
+  [now-10000,100,105,99,103,0]
+ ];
+ const bars=normalizeCandles(rows,now);
+ assert.deepEqual(bars.map(x=>x.timestamp),[now-60000,now-10000]);
+ assert.equal(bars[0].volume,20);
+ assert.equal(bars[1].volume,0);
+});
+test("historical candle normalization accepts legitimate old history and sorts/deduplicates timestamps",()=>{
+ const now=1800000000000,old=now-86400000;
+ const bars=normalizeCandles([
+  [old+60000,101,103,100,102,5],
+  [old,100,102,99,101,4],
+  [old,100,103,99,102,6]
+ ],now);
+ assert.deepEqual(bars.map(x=>x.timestamp),[old,old+60000]);
+ assert.equal(bars[0].close,102);
+ assert.equal(bars[0].volume,6);
+});
+test("candle normalization rejects invalid clock configuration",()=>{
+ assert.deepEqual(normalizeCandles([[1800000000000,1,2,1,2,1]],NaN),[]);
+});
