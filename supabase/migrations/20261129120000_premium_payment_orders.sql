@@ -85,7 +85,7 @@ end $$;
 create or replace function public.fail_premium_payment_order(p_order_id uuid,p_user_id uuid,p_failure_code text)
 returns boolean language sql security definer set search_path=public,pg_temp as $$
   update public.premium_payment_orders set status='failed',failure_code=left(coalesce(p_failure_code,'provider_error'),100),updated_at=now()
-  where id=p_order_id and user_id=p_user_id and status='pending' returning true
+  where id=p_order_id and user_id=p_user_id and status in ('pending','creating') returning true
 $$;
 
 create or replace function public.record_premium_checkout_signature(p_order_id uuid,p_user_id uuid,p_provider_order_id text,p_provider_payment_id text)
@@ -143,6 +143,7 @@ begin
     if v_order.status not in ('created','cancelled','failed') then raise exception 'order is not payable'; end if;
     update public.premium_payment_orders set status='paid',provider_payment_id=p_provider_payment_id,paid_at=coalesce(p_received_at,now()),updated_at=now()
       where id=v_order.id;
+    perform 1 from auth.users where id=v_order.user_id for update;
     insert into public.premium_entitlements(user_id,source,source_reference,status,starts_at,ends_at)
     values(v_order.user_id,'one_time_purchase','razorpay:'||p_provider_payment_id,'active',
       greatest(coalesce(p_received_at,now()),coalesce((select max(ends_at) from public.premium_entitlements where user_id=v_order.user_id and status='active' and ends_at>coalesce(p_received_at,now())),coalesce(p_received_at,now()))),
@@ -150,7 +151,7 @@ begin
     on conflict(source_reference) do nothing;
     return jsonb_build_object('duplicate',false,'status','paid');
   elsif p_event_type='payment.failed' then
-    if p_provider_order_id is distinct from v_order.provider_order_id or p_currency is distinct from 'INR' then raise exception 'failed payment does not match reserved order'; end if;
+    if p_provider_order_id is distinct from v_order.provider_order_id or p_amount_paise is distinct from v_order.amount_paise or p_currency is distinct from 'INR' then raise exception 'failed payment does not match reserved order'; end if;
     if v_order.status not in ('paid','cancelled') then update public.premium_payment_orders set status='created',failure_code='provider_payment_failed',updated_at=now() where id=v_order.id; end if;
     return jsonb_build_object('duplicate',false,'status','failed');
   elsif p_event_type='refund.processed' then
