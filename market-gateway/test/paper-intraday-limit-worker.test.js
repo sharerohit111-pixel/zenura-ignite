@@ -41,7 +41,7 @@ function deps(db,overrides={}){
     readProviderJson:async()=>({data:{quote:{instrument_token:instrument.instrument_key}}}),
     normalizeProviderQuote:()=>({pricePaise:9900,tradeTimeMs:FIXED_NOW-1000,quoteAgeMs:1000}),
     loadSession:async()=>({exchange:"NSE",sessionDate:marketDateString(FIXED_NOW),
-      isTradingDay:true,openMinute:0,closeMinute:1440}),
+      isTradingDay:true,openMinute:9*60+15,closeMinute:15*60+30}),
     ...overrides
   };
 }
@@ -96,7 +96,7 @@ test("fresh BSE quote uses the BSE-verified session and atomic Intraday LIMIT fi
     readProviderJson:async()=>({data:{quote:{instrument_token:bseInstrument.instrument_key}}}),
     normalizeProviderQuote:()=>({pricePaise:9900,tradeTimeMs:FIXED_NOW-1000,quoteAgeMs:1000}),
     loadSession:async(_serviceDb,exchange)=>({exchange,sessionDate:marketDateString(FIXED_NOW),
-      isTradingDay:true,openMinute:0,closeMinute:1440})
+      isTradingDay:true,openMinute:9*60+15,closeMinute:15*60+30})
   }));
   const result=await run();
   assert.equal(result.scanned,1);
