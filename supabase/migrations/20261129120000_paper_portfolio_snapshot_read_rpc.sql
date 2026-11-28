@@ -103,8 +103,10 @@ begin
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'orderId','FUTURES:'||o.order_id,'asset','FUTURES','status',o.status,
-    'side',o.side,'quantity',o.quantity,'filledQuantity',o.filled_quantity,
-    'remainingQuantity',o.remaining_quantity,'orderType',o.order_type,
+    'side',o.side,'quantity',o.quantity,
+    'filledQuantity',case when o.order_type='MARKET' and o.status='FILLED' then o.quantity else o.filled_quantity end,
+    'remainingQuantity',case when o.order_type='MARKET' and o.status='FILLED' then 0 else o.remaining_quantity end,
+    'orderType',o.order_type,
     'product',o.product,'createdAt',o.created_at,'updatedAt',o.updated_at,
     'sourceTable','paper_futures_orders','sourceKey',o.order_id
   ) order by o.created_at desc,o.order_id),'[]'::jsonb)
