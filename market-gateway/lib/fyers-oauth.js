@@ -26,6 +26,11 @@ function isUsableFyersTokenResponse(payload) {
     && payload.access_token.length <= 16384 && !/[\x00-\x1f\x7f]/.test(payload.access_token);
 }
 
+function isUsableFyersRefreshToken(value) {
+  return typeof value === "string" && value.trim().length > 0
+    && value.length <= 16384 && !/[\x00-\x1f\x7f]/.test(value);
+}
+
 function createFyersOAuthRouter({ auth, serviceDb, fetchProvider, readProviderJson, appRedirectUri,
   clientId, clientSecret, redirectUri, encryptionKey, logger = console }) {
   const router = express.Router();
