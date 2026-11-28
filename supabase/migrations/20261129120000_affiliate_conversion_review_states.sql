@@ -154,6 +154,61 @@ begin
 end;
 $$;
 
+-- Provider-authenticated rejection is retained for reporting/audit and is terminal.
+create or replace function public.record_rejected_affiliate_conversion(
+  p_broker_name text,
+  p_provider_event_id text,
+  p_click_token_hash text,
+  p_evidence_reference text,
+  p_provider_event_at timestamptz
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  v_click public.affiliate_clicks%rowtype;
+  v_event public.affiliate_conversion_events%rowtype;
+begin
+  if p_broker_name not in ('upstox','fyers','angel_one')
+     or p_provider_event_id is null or length(p_provider_event_id) not between 1 and 200
+     or p_click_token_hash !~ '^[a-f0-9]{64}(text,text,text,text,timestamptz) from public,anon,authenticated;
+revoke all on function public.record_verified_affiliate_conversion(text,text,text,text,timestamptz,timestamptz) from public,anon,authenticated;
+grant execute on function public.record_pending_affiliate_conversion(text,text,text,text,timestamptz) to service_role;
+revoke all on function public.record_rejected_affiliate_conversion(text,text,text,text,timestamptz) from public,anon,authenticated;
+grant execute on function public.record_rejected_affiliate_conversion(text,text,text,text,timestamptz) to service_role;
+grant execute on function public.record_verified_affiliate_conversion(text,text,text,text,timestamptz,timestamptz) to service_role;
+
+     or p_evidence_reference is null or length(trim(p_evidence_reference)) not between 1 and 240
+     or p_provider_event_at is null then
+    raise exception 'invalid affiliate rejection evidence' using errcode = '22023';
+  end if;
+
+  select * into v_click
+    from public.affiliate_clicks
+   where broker_name = p_broker_name and click_token_hash = p_click_token_hash
+   for update;
+  if not found then
+    return jsonb_build_object('status','unattributed','rewardIssued',false);
+  end if;
+
+  insert into public.affiliate_conversion_events(
+    broker_name,provider_event_id,affiliate_click_id,user_id,conversion_status,
+    evidence_reference,provider_event_at,verified_at
+  ) values (
+    p_broker_name,p_provider_event_id,v_click.id,v_click.user_id,'rejected',
+    trim(p_evidence_reference),p_provider_event_at,null
+  ) on conflict (broker_name,provider_event_id) do nothing
+  returning * into v_event;
+
+  if not found then
+    return jsonb_build_object('status','duplicate_or_terminal_event','rewardIssued',false);
+  end if;
+
+  return jsonb_build_object('status','rejected','rewardIssued',false,'conversionId',v_event.id);
+end;
+$;
+
 revoke all on function public.record_pending_affiliate_conversion(text,text,text,text,timestamptz) from public,anon,authenticated;
 revoke all on function public.record_verified_affiliate_conversion(text,text,text,text,timestamptz,timestamptz) from public,anon,authenticated;
 grant execute on function public.record_pending_affiliate_conversion(text,text,text,text,timestamptz) to service_role;
