@@ -231,6 +231,28 @@ test("receipt export preserves immutable source identity for fills and settlemen
   assert.match(csv, /paper_option_expiry_settlements/);
 });
 
+test("rejects duplicate receipt source identity across execution and settlement streams", () => {
+  const data = snapshot();
+  data.assets.OPTIONS.settlements.push({
+    settlementId: "settlement-source-collision", asset: "OPTIONS",
+    realizedPnlPaise: 100, chargesPaise: 0,
+    settledAt: "2026-11-28T15:45:00+05:30",
+    sourceTable: "paper_equity_fills", sourceKey: "fill-1"
+  });
+  assert.throws(() => buildPortfolioWorkspace(data), { code: "CROSS_ASSET_DUPLICATE_TRADE" });
+});
+
+test("rejects an accounting event that reuses an execution source identity", () => {
+  const data = snapshot();
+  data.assets.FUTURES.accountingEvents.push({
+    eventId: "event-source-collision", asset: "FUTURES", eventType: "DAILY_MTM",
+    realizedPnlDeltaPaise: 0, chargesPaise: 0,
+    eventAt: "2026-11-28T15:30:00+05:30", simulationOnly: true,
+    sourceTable: "paper_equity_fills", sourceKey: "fill-1"
+  });
+  assert.throws(() => buildPortfolioWorkspace(data), { code: "CROSS_ASSET_DUPLICATE_TRADE" });
+});
+
 test("rejects impossible calendar dates and accepts leap-day filters", () => {
   assert.throws(() => buildPortfolioWorkspace(snapshot(), { from: "2026-02-29" }), { code: "INVALID_PORTFOLIO_DATE_FILTER" });
   assert.throws(() => buildPortfolioWorkspace(snapshot(), { to: "2026-13-01" }), { code: "INVALID_PORTFOLIO_DATE_FILTER" });
