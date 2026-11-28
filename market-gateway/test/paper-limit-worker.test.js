@@ -1,6 +1,8 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
 const {isEligiblePaperLimitOrder,normalizeWorkerCursor,groupOrdersByUser}=require("../lib/paper-limit-worker");
 
 const base={order_type:"LIMIT",status:"PENDING",simulation_only:true,product:"DELIVERY",exchange:"NSE",
@@ -34,4 +36,12 @@ test("LIMIT worker groups pending orders by verified user id",()=>{
  const groups=groupOrdersByUser([base,{...base,order_id:"b".repeat(64)},{...base,user_id:"22222222-2222-4222-8222-222222222222"},{...base,user_id:null}]);
  assert.equal(groups.size,2);
  assert.equal(groups.get(base.user_id).length,2);
+});
+
+
+test("Delivery LIMIT worker is hard-disabled regardless of environment opt-in",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+ assert.match(source,/const DELIVERY_LIMIT_WORKER_ENABLED=false;/);
+ assert.match(source,/deliveryLimitWorkerEnabled:DELIVERY_LIMIT_WORKER_ENABLED/);
+ assert.match(source,/if\(DELIVERY_LIMIT_WORKER_ENABLED&&process\.env\.PAPER_LIMIT_WORKER_ENABLED==="true"\)\{/);
 });
