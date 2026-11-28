@@ -68,18 +68,17 @@
     return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(shifted);
   }
   function normalizeBars(candles){
+    if(root.ZenuraChartTime?.normalizeCandles)return root.ZenuraChartTime.normalizeCandles(candles);
     if(!Array.isArray(candles))return [];
     const byTime=new Map();
     for(const row of candles){
       if(!Array.isArray(row)||row.length<5)continue;
       const timestamp=typeof row[0]==="number"?row[0]:Date.parse(row[0]);
-      const open=Number(row[1]),high=Number(row[2]),low=Number(row[3]),close=Number(row[4]);
-      const volume=Number(row[5]??0),turnover=Number(row[7]??0);
-      if(!Number.isFinite(timestamp)||timestamp<=0||![open,high,low,close].every(Number.isFinite))continue;
-      if(open<=0||high<=0||low<=0||close<=0||high<low||high<Math.max(open,close)||low>Math.min(open,close))continue;
-      const bar={timestamp,open,high,low,close,volume:Number.isFinite(volume)&&volume>=0?volume:0};
-      if(Number.isFinite(turnover)&&turnover>=0&&turnover>0)bar.turnover=turnover;
-      byTime.set(timestamp,bar);
+      const open=Number(row[1]),high=Number(row[2]),low=Number(row[3]),close=Number(row[4]),volume=Number(row[5]??0);
+      if(!Number.isFinite(timestamp)||timestamp<=0||timestamp>Date.now()+5000||
+        ![open,high,low,close,volume].every(Number.isFinite)||open<=0||high<=0||low<=0||close<=0||
+        volume<0||high<low||high<Math.max(open,close)||low>Math.min(open,close))continue;
+      byTime.set(timestamp,{timestamp,open,high,low,close,volume});
     }
     return [...byTime.values()].sort((a,b)=>a.timestamp-b.timestamp);
   }
