@@ -27,6 +27,14 @@ function render(){
  $("coverage").textContent="Ledger reconciled: false · Snapshot consistency: "+view.snapshotConsistency+" · Lifetime coverage: "+(view.lifetimeComplete?"complete":"incomplete")+" · Valuation: "+(view.valuationComplete?"complete":"incomplete")+" · Snapshot "+view.snapshotId;
  const rows=tab==="positions"?view.livePositions:tab==="holdings"?view.holdings:tab==="executions"?view.executions:tab==="orders"?view.orders:view.executions;
  renderTable(rows,columns[tab]);
+ const heading=document.createElement("h2");heading.textContent="Day-wise realized P&L";heading.style.padding="14px";
+ const daily=document.createElement("table"),body=document.createElement("tbody");
+ Object.entries(view.dayWiseRealizedPnlPaise).sort(([a],[b])=>b.localeCompare(a)).forEach(([day,pnl])=>{
+   const row=document.createElement("tr"),date=document.createElement("td"),value=document.createElement("td");
+   date.textContent=day;value.textContent=money(pnl);row.append(date,value);body.append(row);
+ });
+ if(!body.children.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=2;cell.textContent="No realized P&L in this date range.";row.append(cell);body.append(row);}
+ daily.append(body);$("content").append(heading,daily);
 }
 async function load(){
  const provider=window.S_TRADE_PORTFOLIO_SNAPSHOT_PROVIDER;
