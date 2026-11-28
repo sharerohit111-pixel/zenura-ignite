@@ -247,3 +247,46 @@ test("keeps date-filter boundaries inclusive for the selected local calendar dat
   assert.equal(view.executions.length, 1);
   assert.equal(view.executions[0].executionId, "fill-1");
 });
+
+
+test("golden unrealized P&L aggregates Equity, short Futures and long Options in paise", () => {
+  const data = snapshot();
+  data.assets.FUTURES.positions.push({
+    positionId: "future-short-golden", asset: "FUTURES", product: "INTRADAY", side: "SHORT",
+    instrumentKey: "MOCK|NSE_FO|FUT-GOLD", quantity: 2, averagePricePaise: 10000,
+    costBasisPaise: 20000, sourceTable: "paper_futures_positions", sourceKey: "future-short-golden"
+  });
+  data.assets.OPTIONS.positions.push({
+    positionId: "option-long-golden", asset: "OPTIONS", product: "INTRADAY", side: "LONG",
+    instrumentKey: "MOCK|NSE_FO|OPT-GOLD", quantity: 1, averagePricePaise: 1000,
+    costBasisPaise: 1000, sourceTable: "paper_derivative_positions", sourceKey: "option-long-golden"
+  });
+  data.marks.items.push(
+    { instrumentKey: "MOCK|NSE_FO|FUT-GOLD", markSetId: "marks-1", pricePaise: 9000, stale: false, asOf: "2026-11-28T10:00:00+05:30" },
+    { instrumentKey: "MOCK|NSE_FO|OPT-GOLD", markSetId: "marks-1", pricePaise: 1200, stale: false, asOf: "2026-11-28T10:00:00+05:30" }
+  );
+  const view = buildPortfolioWorkspace(data);
+  // Equity long: +2,000; Futures short: +2,000; Options long: +200.
+  assert.equal(view.unrealizedPnlPaise, 4200);
+  assert.equal(view.valuationComplete, true);
+});
+
+test("rejects future-dated marks and suppresses aggregate unrealized P&L", () => {
+  const data = snapshot();
+  data.assets.FUTURES.positions.push({
+    positionId: "future-mark-position", asset: "FUTURES", product: "INTRADAY", side: "LONG",
+    instrumentKey: "MOCK|NSE_FO|FUT-FUTURE-MARK", quantity: 1, averagePricePaise: 10000,
+    costBasisPaise: 10000, sourceTable: "paper_futures_positions", sourceKey: "future-mark-position"
+  });
+  data.marks.items.push({
+    instrumentKey: "MOCK|NSE_FO|FUT-FUTURE-MARK", markSetId: "marks-1",
+    pricePaise: 11000, stale: false, asOf: "2026-11-28T10:02:00+05:30"
+  });
+  const view = buildPortfolioWorkspace(data);
+  const position = view.positions.find(row => row.positionId === "future-mark-position");
+  assert.equal(position.markPricePaise, null);
+  assert.equal(position.unrealizedPnlPaise, null);
+  assert.equal(view.valuationComplete, false);
+  assert.equal(view.unrealizedPnlPaise, null);
+  assert.equal(view.totalPnlPaise, null);
+});
