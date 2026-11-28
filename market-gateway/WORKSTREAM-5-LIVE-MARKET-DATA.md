@@ -40,13 +40,15 @@
 - Dhan and Zerodha remain excluded.
 
 ## Verification status
-- Earlier focused Workstream 5 run 46198485624: **PASS**; provider adapters, rights policy, routing and stream lifecycle tests passed after the first compliance hardening.
+- Focused Workstream 5 run 46198485624: **PASS**; provider adapters, rights policy, routing and stream lifecycle tests passed after the initial compliance hardening.
 - Paired SQL smoke / complete market-gateway regression run 46198485609: **PASS**; disposable PostgreSQL migration smoke, RLS, quota concurrency, order/ledger regression and build checks passed.
-- Later mandatory shared-quota + canonical-mapping run 46199037262: **FAIL** with two test-fixture omissions (integration router did not inject the newly mandatory limiter; one invalid-mapping assertion expected only the old error text). Both fixtures/assertions were corrected.
-- Latest strict-provenance run 46199071460: **FAIL** with 7/152 tests; the source-date regex was over-escaped and the invalid-mapping fixture had a stale expectation. These defects were corrected in subsequent commits. New head `8c6a4010254469e2fb82016da13fc8b27995b6d2` has a fresh Workstream 5 workflow queued; it is not yet a verified PASS. The corresponding SQL smoke run is also queued.
-- Router constructor now requires an injected distributed quota service. Tests use deterministic fake quota adapters only; no real provider or live feed is called.
-- Provider-native resolver now requires canonical instrument/exchange, provider ID/key/symbol and source date/SHA-256 fields. This validates the mapping envelope; it does not independently authenticate that the source file was published by the provider/exchange.
-- The adapter/router library is not yet composed into the production gateway's server entrypoints; no production feed activation is part of this PR. Existing server routes remain separately protected by documentary rights gates.
+- Mandatory shared-quota + canonical-mapping iterations initially exposed missing test-only limiter injection, incomplete native mapping fixtures and stale assertion text. These were corrected; no production provider was called.
+- Strict-provenance run 46199071460: 145/152 passed before the source-date regex and invalid-mapping assertion corrections. Those defects were corrected.
+- **Latest Workstream 5 run 46199277722: PASS — 152 tests passed, 0 failed.** Duplicate run 46199273141 also completed successfully.
+- Legacy Firebase gateway route bypass was found and fixed: `server.js` now checks documentary rights before instrument-master cache refresh/read, token decryption, new paper orders and stream startup. New `test/legacy-market-data-rights-compliance.test.js` protects both Firebase and Supabase entrypoint gates. Workstream 5 CI after this change also passed.
+- Router construction requires an injected shared distributed quota service. Tests use deterministic fake quota adapters only; no real provider or live feed is called.
+- Provider-native resolvers require exact canonical instrument ID + exchange, provider ID/key/symbol and source date/SHA-256 provenance. This validates the mapping envelope; it does not independently authenticate that the source file was published by the provider/exchange.
+- The adapter/router library is not yet composed into the production gateway's server entrypoints; no production feed activation is part of this PR. Existing server routes are separately protected by documentary rights gates.
 - Remaining release blockers: authenticate provider/exchange instrument-master source at ingestion; verify actual router composition and server-side distributed quota RPC wiring; provider-specific 429/Retry-After and provider SDK heartbeat/auth-expiry behavior; real authorized provider failover; browser end-to-end Demo-vs-Live isolation; written licensed NSE/BSE data display/simulator/redistribution rights and separate qualified Indian counsel clearance.
 
 ## Release controls
