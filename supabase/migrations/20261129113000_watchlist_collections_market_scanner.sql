@@ -69,3 +69,44 @@ end;
 $$;
 revoke all on function public.set_paper_watchlist_default(uuid) from public, anon;
 grant execute on function public.set_paper_watchlist_default(uuid) to authenticated;
+
+ 
+-- Delete a collection and restore a default in one transaction. This prevents
+-- concurrent deletes from leaving the account without a default collection.
+create or replace function public.delete_paper_watchlist_collection(p_collection_id uuid)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_was_default boolean;
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_user_id::text, 0)
+  );
+  delete from public.paper_watchlist_collections
+   where id = p_collection_id and user_id = v_user_id
+   returning is_default into v_was_default;
+  if not found then
+    raise exception 'Watchlist not found' using errcode = 'P0002';
+  end if;
+  if v_was_default then
+    update public.paper_watchlist_collections
+       set is_default = true, updated_at = pg_catalog.now()
+     where id = (
+       select id from public.paper_watchlist_collections
+        where user_id = v_user_id
+        order by created_at asc, id asc
+        limit 1
+     ) and user_id = v_user_id;
+  end if;
+  return true;
+end;
+$$;
+revoke all on function public.delete_paper_watchlist_collection(uuid) from public, anon;
+grant execute on function public.delete_paper_watchlist_collection(uuid) to authenticated;
