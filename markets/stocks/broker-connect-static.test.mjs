@@ -71,3 +71,14 @@ test("account-opening clicks require an authenticated server attribution record 
   assert.match(connector, /window\.ZENURA_TRACK_AFFILIATE_CLICK = async function \(broker\)/);
   assert.match(connector, /api\("\/affiliate\/click"/);
 });
+
+test("affiliate report is rendered using text nodes from the authenticated report API", () => {
+  assert.match(html, /data-affiliate-report-load/);
+  assert.match(html, /data-affiliate-report-summary/);
+  assert.match(modal, /window\.ZENURA_GET_AFFILIATE_REPORT\(\)/);
+  assert.match(modal, /cell\.textContent = value/);
+  assert.match(connector, /api\("\/affiliate\/report"\)/);
+});
+test("tracked referral redirect trims only trailing URL slashes", () => {
+  assert.match(modal, /replace\(\/\\\/+\$\/, ""\)/);
+});
