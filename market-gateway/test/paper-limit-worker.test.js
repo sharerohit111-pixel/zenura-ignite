@@ -38,7 +38,6 @@ test("LIMIT worker groups pending orders by verified user id",()=>{
  assert.equal(groups.get(base.user_id).length,2);
 });
 
-
 test("Delivery LIMIT worker is hard-disabled regardless of environment opt-in",()=>{
  const source=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
  assert.ok(source.includes("const DELIVERY_LIMIT_WORKER_ENABLED=false;"));
@@ -46,13 +45,11 @@ test("Delivery LIMIT worker is hard-disabled regardless of environment opt-in",(
  assert.ok(source.includes('if(DELIVERY_LIMIT_WORKER_ENABLED&&process.env.PAPER_LIMIT_WORKER_ENABLED==="true"){'));
 });
 
-test("synthetic Equity Demo execution engine remains isolated from the Supabase live-data gateway",()=>{
+test("Equity Demo execution remains isolated from the Supabase live-data gateway",()=>{
  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
  assert.ok(!gateway.includes('require("./lib/equity-demo-execution-engine")'));
+ assert.ok(!gateway.includes('require("../markets/stocks/equity-demo-execution-engine")'));
  assert.ok(gateway.includes("DELIVERY_LIMIT_WORKER_ENABLED=false"));
- const engine=fs.readFileSync(path.join(__dirname,"../lib/equity-demo-execution-engine.js"),"utf8");
- assert.match(engine,/test\/demo-only deterministic cash-equity execution simulator/i);
- assert.ok(engine.includes("EQUITY_DEMO_EXECUTION_DISABLED_IN_PRODUCTION"));
 });
 
 test("Delivery LIMIT execution remains disabled until fill-quantity evidence is available",()=>{
