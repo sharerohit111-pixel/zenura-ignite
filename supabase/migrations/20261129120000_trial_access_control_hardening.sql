@@ -22,18 +22,15 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if tg_op = 'UPDATE' then
-    raise exception 'market data trial windows are immutable'
-      using errcode = '55000';
-  end if;
-  return old;
+  raise exception 'market data trial rows are immutable'
+    using errcode = '55000';
 end;
 $$;
 revoke all on function private.prevent_market_data_trial_mutation() from public, anon, authenticated;
 
 drop trigger if exists market_data_trials_immutable on public.market_data_trials;
 create trigger market_data_trials_immutable
-before update on public.market_data_trials
+before update or delete on public.market_data_trials
 for each row execute function private.prevent_market_data_trial_mutation();
 
 revoke update, delete on public.market_data_trials from service_role;
@@ -110,4 +107,3 @@ grant execute on function private.claim_market_data_trial() to authenticated;
 
 comment on function private.claim_market_data_trial() is
   'Atomically grants one exact five-day trial using the database clock; three claim attempts per account per rolling 24 hours.';
-
