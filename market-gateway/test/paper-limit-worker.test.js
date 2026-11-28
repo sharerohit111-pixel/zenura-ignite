@@ -54,3 +54,23 @@ test("synthetic Equity Demo execution engine remains isolated from the Supabase 
  assert.match(engine,/test\/demo-only deterministic cash-equity execution simulator/i);
  assert.match(engine,/EQUITY_DEMO_EXECUTION_DISABLED_IN_PRODUCTION/);
 });
+
+test("Delivery LIMIT execution stays disabled until the price-only worker has a real fill-quantity source",()=>{
+ const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+ const migration=fs.readFileSync(path.join(__dirname,"../../supabase/migrations/20261123080000_bse_equity_fee_aware_order_settlement.sql"),"utf8");
+ const workerStart=gateway.indexOf("async function runPaperLimitWorker");
+ const workerEnd=gateway.indexOf("const runPaperIntradayLimitWorker",workerStart);
+ assert.ok(workerStart>=0&&workerEnd>workerStart);
+ const worker=gateway.slice(workerStart,workerEnd);
+ assert.match(worker,/market-quote\/quotes/);
+ assert.match(worker,/p_order_id:order\.order_id,p_execution_price_paise:quote\.pricePaise/);
+ assert.doesNotMatch(worker,/p_fill_quantity|availableQuantity|marketDepth/);
+ const fillStart=migration.indexOf("create or replace function public.execute_paper_limit_fill(");
+ const fillEnd=migration.indexOf("create or replace function public.submit_paper_intraday_limit_order(",fillStart);
+ assert.ok(fillStart>=0&&fillEnd>fillStart);
+ const fillRpc=migration.slice(fillStart,fillEnd);
+ assert.match(fillRpc,/p_order_id text,/);
+ assert.doesNotMatch(fillRpc,/p_fill_quantity/);
+ assert.match(fillRpc,/v_gross := p_execution_price_paise::bigint\*v_order\.quantity::bigint/);
+ assert.match(gateway,/const DELIVERY_LIMIT_WORKER_ENABLED=false;/);
+});
