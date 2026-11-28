@@ -152,7 +152,7 @@
       const report = await window.ZENURA_GET_AFFILIATE_REPORT();
       const summary = report.summary || {};
       summaryNode.replaceChildren();
-      [["Clicks",summary.clicks],["Verified conversions",summary.verifiedConversions],["90-day rewards",summary.issuedRewards]].forEach(([label,value]) => {
+      [["Clicks",summary.clicks],["Pending",summary.pendingConversions],["Verified conversions",summary.verifiedConversions],["Rejected",summary.rejectedConversions],["90-day rewards",summary.issuedRewards]].forEach(([label,value]) => {
         const item = el("div","affiliate-report-stat");
         item.append(el("span","",label),el("b","",String(Number(value)||0)));
         summaryNode.append(item);
@@ -162,7 +162,7 @@
       [["Upstox","upstox"],["FYERS","fyers"],["Angel One","angel_one"]].forEach(([label,key]) => {
         const data = report.byBroker?.[key] || {};
         const row = document.createElement("tr");
-        [label,String(Number(data.clicks)||0),String(Number(data.verifiedConversions)||0)].forEach(value => {
+        [label,String(Number(data.clicks)||0),String(Number(data.pendingConversions)||0),String(Number(data.verifiedConversions)||0),String(Number(data.rejectedConversions)||0)].forEach(value => {
           const cell = document.createElement("td");
           cell.textContent = value;
           row.append(cell);
@@ -175,7 +175,7 @@
       summaryNode.hidden = true;
       rowsNode.replaceChildren();
       const row = document.createElement("tr"), cell = document.createElement("td");
-      cell.colSpan = 3; cell.textContent = "Report unavailable.";
+      cell.colSpan = 5; cell.textContent = "Report unavailable.";
       row.append(cell); rowsNode.append(row);
     } finally {
       button.disabled = false;
