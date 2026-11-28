@@ -12,7 +12,7 @@ create table if not exists public.premium_payment_orders (
   provider_payment_id text unique,
   provider_payload_sha256 text check (provider_payload_sha256 is null or provider_payload_sha256 ~ '^[a-f0-9]{64}$'),
   idempotency_key text not null check (length(idempotency_key) between 16 and 100),
-  status text not null default 'pending' check (status in ('pending','created','paid','failed','cancelled','partially_refunded','refunded')),
+  status text not null default 'pending' check (status in ('pending','creating','created','paid','failed','cancelled','partially_refunded','refunded')),
   checkout_signature_verified boolean not null default false,
   checkout_verified_at timestamptz,
   failure_code text,
@@ -51,7 +51,7 @@ grant select,insert,update,delete on public.premium_payment_events to service_ro
 
 create or replace function public.create_premium_payment_order(p_user_id uuid,p_plan_key text,p_idempotency_key text)
 returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
-declare v_plan record; v_order public.premium_payment_orders;
+declare v_plan record; v_order public.premium_payment_orders; v_claimed boolean:=false;
 begin
   if p_user_id is null or p_idempotency_key !~ '^[A-Za-z0-9_-]{16,100}$' then raise exception 'invalid order request'; end if;
   select * into v_plan from (values
@@ -64,7 +64,11 @@ begin
   select * into v_order from public.premium_payment_orders where user_id=p_user_id and idempotency_key=p_idempotency_key for update;
   if v_order.plan_key<>p_plan_key then raise exception 'idempotency key reused for a different plan'; end if;
   if v_order.status in ('failed','cancelled','refunded','partially_refunded') then raise exception 'order is no longer payable'; end if;
-  return to_jsonb(v_order);
+  if v_order.status='pending' and v_order.provider_order_id is null then
+    update public.premium_payment_orders set status='creating',updated_at=now() where id=v_order.id returning * into v_order;
+    v_claimed:=true;
+  end if;
+  return jsonb_build_object('order',to_jsonb(v_order),'creationClaimed',v_claimed);
 end $$;
 
 create or replace function public.attach_premium_payment_provider_order(p_order_id uuid,p_user_id uuid,p_provider_order_id text,p_provider_payload_hash text)
@@ -72,7 +76,7 @@ returns boolean language plpgsql security definer set search_path=public,pg_temp
 begin
   if p_provider_order_id is null or p_provider_order_id !~ '^order_[A-Za-z0-9]+$' or p_provider_payload_hash !~ '^[a-f0-9]{64}$' then return false; end if;
   update public.premium_payment_orders set provider_order_id=p_provider_order_id,provider_payload_sha256=p_provider_payload_hash,status='created',updated_at=now()
-  where id=p_order_id and user_id=p_user_id and status='pending' and provider_order_id is null;
+  where id=p_order_id and user_id=p_user_id and status='creating' and provider_order_id is null;
   if found then return true; end if;
   return exists(select 1 from public.premium_payment_orders where id=p_order_id and user_id=p_user_id and provider_order_id=p_provider_order_id and status='created');
 end $$;
@@ -131,7 +135,7 @@ begin
       if v_order.provider_payment_id is distinct from p_provider_payment_id then raise exception 'conflicting payment for paid order'; end if;
       return jsonb_build_object('duplicate',true,'status','already_paid');
     end if;
-    if v_order.status not in ('created') then raise exception 'order is not payable'; end if;
+    if v_order.status not in ('created','cancelled','failed') then raise exception 'order is not payable'; end if;
     update public.premium_payment_orders set status='paid',provider_payment_id=p_provider_payment_id,paid_at=coalesce(p_received_at,now()),updated_at=now()
       where id=v_order.id;
     insert into public.premium_entitlements(user_id,source,source_reference,status,starts_at,ends_at)
@@ -141,7 +145,7 @@ begin
     on conflict(source_reference) do nothing;
     return jsonb_build_object('duplicate',false,'status','paid');
   elsif p_event_type='payment.failed' then
-    if v_order.status<>'paid' then update public.premium_payment_orders set status='failed',failure_code='provider_payment_failed',updated_at=now() where id=v_order.id; end if;
+    if v_order.status not in ('paid','cancelled') then update public.premium_payment_orders set status='created',failure_code='provider_payment_failed',updated_at=now() where id=v_order.id; end if;
     return jsonb_build_object('duplicate',false,'status','failed');
   elsif p_event_type='refund.processed' then
     if p_provider_payment_id is distinct from v_order.provider_payment_id or p_currency is distinct from 'INR' or p_amount_paise is null then raise exception 'refund does not match payment'; end if;
