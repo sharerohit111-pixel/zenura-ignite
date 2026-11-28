@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isUsableFyersTokenResponse, isUsableFyersRefreshToken, isValidFyersRedirectUri, nextFyersTokenExpiry } = require("../lib/fyers-oauth");
+const { isUsableFyersTokenResponse, isUsableFyersRefreshToken, isValidFyersRedirectUri, nextFyersRefreshTokenExpiry, nextFyersTokenExpiry, FYERS_REFRESH_TOKEN_TTL_MS } = require("../lib/fyers-oauth");
 
 test("FYERS token response must be successful and contain a bounded access token", () => {
   assert.equal(isUsableFyersTokenResponse({ s: "ok", code: 200, access_token: "token" }), true);
@@ -30,6 +30,7 @@ test("FYERS callback must be an exact clean HTTPS endpoint", () => {
   assert.equal(isValidFyersRedirectUri("https://gateway.example/fyers/oauth/callback"), true);
   assert.equal(isValidFyersRedirectUri("http://gateway.example/fyers/oauth/callback"), false);
   assert.equal(isValidFyersRedirectUri("https://gateway.example/fyers/oauth/callback?next=x"), false);
+  assert.equal(isValidFyersRedirectUri("https://gateway.example/nested/fyers/oauth/callback"), false);
   assert.equal(isValidFyersRedirectUri("https://gateway.example/other"), false);
 });
 
@@ -44,4 +45,11 @@ test("FYERS OAuth adapter clears the plaintext token response after encryption",
   assert.match(source, /refresh_token_ciphertext: encryptedRefreshToken/);
   assert.match(source, /encryptedRefreshToken = encryptUpstoxToken\(tokenPayload\.refresh_token, encryptionKey\)/);
   assert.match(source, /tokenPayload\.refresh_token = ""/);
+});
+
+test("FYERS refresh-token expiry is tracked separately from the daily access-token expiry", () => {
+  const issuedAt = Date.parse("2026-11-29T00:00:00.000Z");
+  assert.equal(nextFyersRefreshTokenExpiry(issuedAt).getTime(), issuedAt + FYERS_REFRESH_TOKEN_TTL_MS);
+  assert.equal(FYERS_REFRESH_TOKEN_TTL_MS, 15 * 24 * 60 * 60 * 1000);
+  assert.throws(() => nextFyersRefreshTokenExpiry(-1));
 });
