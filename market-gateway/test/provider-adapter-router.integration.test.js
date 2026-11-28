@@ -45,6 +45,7 @@ test("provider-neutral router rejects data until both written approval reference
   providers:new Map([["upstox",adapter]]),
   plan:{quote:["upstox"],candles:["upstox"],depth:["upstox"],instrumentMaster:["upstox"],stream:["upstox"]},
   entitlementResolver:async()=>({approved:true,paperTradingAllowed:true,redistributionAllowed:true,reference:"entitlement-upstox",rightsApprovalReference:"written-rights"}),
+  rateLimiter:{consume:async()=>({remaining:100})},
   clock:()=>NOW,
  });
  await assert.rejects(router.route("quote",{},args),{code:"market_data_unavailable",status:503});
