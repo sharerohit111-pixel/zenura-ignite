@@ -1,6 +1,6 @@
 "use strict";
 function paise(value, field) {
-  const parsed = typeof value === "string" && /^\\d+$/.test(value) ? Number(value) : value;
+  const parsed = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
     throw Object.assign(new Error("Paper wallet contains an invalid " + field + "."), { status: 503, code: "PAPER_WALLET_STATE_INVALID" });
   }
