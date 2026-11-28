@@ -91,5 +91,30 @@ BEGIN
  IF event_status <> 'rejected' THEN
   RAISE EXCEPTION 'Rejected state must remain terminal: %',event_status;
  END IF;
+
+ result := public.record_rejected_affiliate_conversion(
+  'fyers','fyers-provider-rejected',repeat('c',64),
+  'authenticated-provider-rejection-reference','2026-02-12T10:00:00Z'
+ );
+ IF result->>'status' <> 'rejected' OR result->>'rewardIssued' <> 'false' THEN
+  RAISE EXCEPTION 'Provider rejection must be persisted without a reward: %',result;
+ END IF;
+
+ result := public.record_verified_affiliate_conversion(
+  'fyers','fyers-provider-rejected',repeat('c',64),
+  'attempted-upgrade-of-rejected-event','2026-02-12T10:00:00Z',
+  '2026-02-13T10:00:00Z'
+ );
+ IF result->>'status' <> 'duplicate_or_terminal_event'
+    OR result->>'rewardIssued' <> 'false' THEN
+  RAISE EXCEPTION 'Provider-rejected event must remain terminal: %',result;
+ END IF;
+
+ SELECT conversion_status INTO event_status
+ FROM public.affiliate_conversion_events
+ WHERE broker_name='fyers' AND provider_event_id='fyers-provider-rejected';
+ IF event_status <> 'rejected' THEN
+  RAISE EXCEPTION 'Provider rejection was not retained as rejected: %',event_status;
+ END IF;
 END
 $affiliate_review_test$;
