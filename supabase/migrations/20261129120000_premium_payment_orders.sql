@@ -63,6 +63,7 @@ begin
   on conflict(user_id,idempotency_key) do nothing;
   select * into v_order from public.premium_payment_orders where user_id=p_user_id and idempotency_key=p_idempotency_key for update;
   if v_order.plan_key<>p_plan_key then raise exception 'idempotency key reused for a different plan'; end if;
+  if v_order.status='paid' then raise exception 'order already paid'; end if;
   if v_order.status in ('failed','cancelled','refunded','partially_refunded') then raise exception 'order is no longer payable'; end if;
   if v_order.status='pending' and v_order.provider_order_id is null then
     update public.premium_payment_orders set status='creating',updated_at=now() where id=v_order.id returning * into v_order;
