@@ -11,7 +11,7 @@ Status: Draft-only follow-up to Portfolio Workspace PR #334. This PR is based on
 - PR #340 changes a regex in a different/stale base snapshot. The inspected PR #334 head already uses an unescaped [0-9] digit class; this follow-up adds strict calendar-date validation and India-market (+05:30) date boundaries rather than copying the stale regex-only patch.
 
 ## Added in this follow-up
-- Strict calendar-date validation rejects impossible dates (for example, a non-leap-year February 29).
+- Strict calendar-date validation rejects impossible dates (for example, a non-leap-year February 29); the acceptance path now calls `validDateOnly` directly rather than relying on `Date.parse`, which can normalize impossible dates.
 - Date-range filtering uses the Indian market calendar day boundary (+05:30).
 - Regression fixtures cover combined Equity/Futures/Options realized P&L and source-specific charge semantics.
 - Additional unrealized P&L golden vectors cover long Equity, short Futures and long Options; future-dated marks suppress aggregate valuation rather than being accepted.
@@ -19,7 +19,7 @@ Status: Draft-only follow-up to Portfolio Workspace PR #334. This PR is based on
 - Receipt export tests assert source table/key provenance for execution and settlement receipts.
 
 ## Remaining acceptance gates — not claimed complete
-1. Server-side trade-history pagination with stable ordering/cursor semantics. The current snapshot is loaded as a complete response; client-only slicing must not be represented as scalable server pagination.
+1. Existing Equity `/paper/orders`, Futures `/paper/futures/orders`, and Options LIMIT `/paper/derivative/limit-orders` endpoints already use server-side keyset pagination with `(created_at, order_id)` cursors and `limit+1`. This does not yet paginate the unified cross-asset execution/settlement receipt history returned by the portfolio snapshot; a unified history endpoint needs a source-aware composite cursor across asset streams. Do not claim client slicing is scalable server pagination.
 2. Broader golden vectors for Equity/Futures/Options realized and unrealized P&L, including Futures short positions, Options expiry and charge treatment.
 3. Concurrent snapshot/write barrier testing and cross-stream receipt/order/position consistency under mutation.
 4. Independent wallet-to-ledger parity coverage for all asset classes, including negative available cash and margin deficit.
