@@ -39,6 +39,17 @@
 - **Demo/Live isolation:** Demo must remain deterministic synthetic-fixture-only. No provider fallback, live socket, cached provider feed, delayed feed or historical provider feed may populate Demo. Live routes must remain separately gated and must fail closed while global documentary approvals are absent.
 - Dhan and Zerodha remain excluded.
 
+## Production composition and quota RPC audit (2026-11-29)
+
+- **Database side exists:** migration `20261124100000_market_data_distributed_provider_quotas.sql` defines `consume_market_data_provider_quota(text,text,uuid,integer)`, with account-wide and per-user locked buckets, disabled-by-default policy rows, and EXECUTE restricted to `service_role`. No provider quota policy rows are seeded, so requests fail closed until a reviewed plan is configured.
+- **Retention side exists:** migration `20261124110000_market_data_provider_quota_retention.sql` defines bounded cleanup with a minimum 24-hour cutoff and service-role-only execution.
+- **SQL verification exists:** `supabase/tests/market_data_provider_quotas.sql`, `market_data_provider_quota_race.sh` and `market_data_provider_quota_retention.sql` cover per-user/account limits, missing policy denial, concurrent request serialization and safe retention. Latest-head SQL smoke run 46199481664 passed these migration/gateway checks.
+- **Server adapter exists but is not wired:** `lib/distributed-provider-rate-limit.js` calls the RPC via an injected `serviceDb`, validates the result shape and fails closed on RPC errors. Its unit tests exercise allowed, denied and unavailable outcomes.
+- **Runtime composition is absent:** neither `server.js` nor `supabase-server.js` imports `MarketDataProviderRouter` or `createDistributedProviderRateLimiter`. The Supabase server creates a privileged `serviceDb`, but does not pass it into the quota adapter. Existing market-data endpoints still use their legacy direct Upstox path behind the documentary rights gate; the provider-neutral router is not a production request path.
+- **No safe provider can be activated today:** current Upstox/FYERS/Angel One public terms prohibit the intended public paper-trading display use. No licensed vendor with written display/simulator/redistribution rights is configured. Do not instantiate or connect a real provider merely to close the composition gap.
+- **Additional integration concern:** quota adapter errors expose `retryAfterMs`, while existing gateway `sendError` helpers currently serialize `retryAfterSeconds`; any future router HTTP endpoint must explicitly convert this to a standards-compliant `Retry-After` header without leaking internal quota data.
+- **Disposition:** SQL RPC + database race tests are verified; application-level router composition and service-role RPC wiring remain **NOT IMPLEMENTED / NOT VERIFIED**. Keep Live disabled and do not mark this blocker closed.
+
 ## Verification status
 - Focused Workstream 5 run 46198485624: **PASS**; provider adapters, rights policy, routing and stream lifecycle tests passed after the initial compliance hardening.
 - Paired SQL smoke / complete market-gateway regression run 46198485609: **PASS**. Latest-head SQL smoke run 46199481664: **PASS**; disposable PostgreSQL migration smoke, complete market-gateway regression, RLS, distributed quota concurrency, order/ledger regression, container build and schema/RPC checks passed.
