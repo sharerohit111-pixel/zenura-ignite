@@ -5,6 +5,11 @@ on:
     paths:
       - "supabase/migrations/*affiliate*"
       - "supabase/tests/affiliate*"
+      - "market-gateway/lib/affiliate-referrals.js"
+      - "market-gateway/lib/affiliate-provider-adapters.js"
+      - "market-gateway/test/affiliate-referrals.test.js"
+      - "market-gateway/test/affiliate-provider-adapters.test.js"
+      - "market-gateway/supabase-server.js"
       - ".github/workflows/affiliate-conversion-review.yml"
   workflow_dispatch:
 
@@ -36,8 +41,8 @@ jobs:
       PGDATABASE: affiliate_test
     steps:
       - uses: actions/checkout@v4
-      - name: Verify broker-specific conversion adapters fail closed
-        run: node --test market-gateway/test/affiliate-provider-adapters.test.js
+      - name: Verify affiliate API, token, link and conversion state contracts
+        run: node --test market-gateway/test/affiliate-referrals.test.js market-gateway/test/affiliate-provider-adapters.test.js
       - name: Prepare minimal Supabase Auth roles
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
