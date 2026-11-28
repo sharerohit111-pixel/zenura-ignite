@@ -44,6 +44,9 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     fail("INVALID_PORTFOLIO_SNAPSHOT");
   }
   if (snapshot.ledgerReconciled !== false) fail("UNSUPPORTED_RECONCILIATION_ASSERTION");
+  if (filters.asset && !ASSETS.has(filters.asset)) fail("INVALID_PORTFOLIO_ASSET_FILTER");
+  for (const key of ["from", "to"]) if (filters[key] && !/^\\d{4}-\\d{2}-\\d{2}$/.test(filters[key])) fail("INVALID_PORTFOLIO_DATE_FILTER");
+  if (filters.from && filters.to && filters.from > filters.to) fail("INVALID_PORTFOLIO_DATE_RANGE");
   const account = snapshot.account;
   for (const key of ["cashPaise", "reservedCashPaise", "reservedMarginPaise"]) validateMoney(account[key]);
   const availableCashPaise = account.cashPaise - account.reservedCashPaise - account.reservedMarginPaise;
@@ -56,6 +59,12 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     if (!source || !source.coverage || !Array.isArray(source.positions) ||
         !Array.isArray(source.orders) || !Array.isArray(source.executions) ||
         !Array.isArray(source.settlements)) fail("MISSING_PORTFOLIO_ASSET_ADAPTER");
+    for (const stream of ["executions", "settlements"]) {
+      const coverage = source.coverage[stream];
+      if (!coverage || typeof coverage.complete !== "boolean" ||
+          !["LIFETIME", "PARTIAL", "UNKNOWN"].includes(coverage.scope) ||
+          typeof coverage.evidenceRef !== "string" || !coverage.evidenceRef.trim()) fail("INVALID_PORTFOLIO_COVERAGE");
+    }
     const executions = uniqueRows(source.executions, "executionId");
     const orders = uniqueRows(source.orders, "orderId");
     const positions = uniqueRows(source.positions, "positionId");
@@ -153,7 +162,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     observedRealizedPnlPaise: realizedPnlPaise, chargesPaise: lifetimeComplete ? chargesPaise : null,
     observedChargesPaise: chargesPaise,
     unrealizedPnlPaise: valuationComplete ? unrealizedTotal : null,
-    totalPnlPaise: valuationComplete && lifetimeComplete ? realizedPnlPaise + unrealizedTotal : null,
+    totalPnlPaise,
     valuationComplete, lifetimeComplete, dayWiseRealizedPnlPaise: Object.freeze(Object.fromEntries(dayPnl)),
     dateFilter: Object.freeze({ from: filters.from || null, to: filters.to || null, asset: filters.asset || null }),
     diagnostics: Object.freeze(Array.isArray(snapshot.diagnostics) ? [...snapshot.diagnostics] : [])
