@@ -87,12 +87,12 @@ select pg_temp.is(
   'idempotent order creation stores one order'
 );
 select pg_temp.is(
-  public.attach_premium_payment_provider_order((select id from premium_test_paid_order),'a8b6c2f0-1e2d-4f30-9a10-000000000329','order_test_0001',repeat('a',64)),
+  public.attach_premium_payment_provider_order((select id from premium_test_paid_order),'a8b6c2f0-1e2d-4f30-9a10-000000000329','order_test0001',repeat('a',64)),
   true,
   'provider order is bound once to the reserved local order'
 );
 select pg_temp.is(
-  public.record_premium_checkout_signature((select id from premium_test_paid_order),'a8b6c2f0-1e2d-4f30-9a10-000000000329','order_test_0001','pay_test_0001'),
+  public.record_premium_checkout_signature((select id from premium_test_paid_order),'a8b6c2f0-1e2d-4f30-9a10-000000000329','order_test0001','pay_test_0001'),
   true,
   'valid checkout signature evidence is recorded'
 );
@@ -102,7 +102,7 @@ select pg_temp.is(
   'checkout signature alone does not activate Premium'
 );
 select pg_temp.is(
-  public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test_0001','pay_test_0001',9900,'INR',repeat('b',64),now())->>'status',
+  public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test0001','pay_test_0001',9900,'INR',repeat('b',64),now())->>'status',
   'paid',
   'verified captured payment transitions order to paid'
 );
@@ -112,12 +112,12 @@ select pg_temp.is(
   'captured payment activates exactly one Premium entitlement'
 );
 select pg_temp.is(
-  public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test_0001','pay_test_0001',9900,'INR',repeat('b',64),now())->>'duplicate',
+  public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test0001','pay_test_0001',9900,'INR',repeat('b',64),now())->>'duplicate',
   'true',
   'replayed provider event is idempotently ignored'
 );
 select pg_temp.throws_ok(
-  $$select public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test_0001','pay_test_0001',9900,'INR',repeat('f',64),now())$$,
+  $$select public.process_premium_payment_event('evt_test_payment_0001','payment.captured','order_test0001','pay_test_0001',9900,'INR',repeat('f',64),now())$$,
   'P0001',
   'webhook event ID reused with different payload',
   'same provider event ID cannot be replayed with a different payload'
