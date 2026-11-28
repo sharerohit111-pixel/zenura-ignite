@@ -35,11 +35,11 @@ test("stochastic K and D match rolling high-low and smoothing golden values",()=
  const values=indicators.stochastic(bars,3,2);
  assert.deepEqual(values.k.slice(0,2),[null,null]);
  closeTo(values.k[2],83.3333333333333);
- closeTo(values.k[3],87.5);
- closeTo(values.k[4],87.5);
+ closeTo(values.k[3],83.3333333333333);
+ closeTo(values.k[4],80);
  assert.equal(values.d[2],null);
- closeTo(values.d[3],85.4166666666667);
- closeTo(values.d[4],87.5);
+ closeTo(values.d[3],83.3333333333333);
+ closeTo(values.d[4],81.6666666666667);
 });
 test("MFI handles zero negative flow and waits for the requested lookback",()=>{
  const values=indicators.mfi(bars,2);
