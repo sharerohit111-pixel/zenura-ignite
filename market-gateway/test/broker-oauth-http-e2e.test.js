@@ -110,6 +110,7 @@ test("FYERS HTTP OAuth flow persists encrypted credentials and rejects callback 
     assert.equal(saved.broker_name, "fyers");
     assert.notEqual(saved.access_token_ciphertext, "fyers-access-secret");
     assert.notEqual(saved.refresh_token_ciphertext, "fyers-refresh-secret");
+    assert.ok(Date.parse(saved.refresh_token_expires_at) > Date.now());
     assert.equal(h.tokenPayload.access_token, "");
     assert.equal(h.tokenPayload.refresh_token, "");
 
