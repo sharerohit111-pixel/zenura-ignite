@@ -213,3 +213,11 @@ test("hard-blocks providers whose published terms/support prohibit live-data pap
   await assert.rejects(router.route("quote", {}, request), { code: "market_data_unavailable" });
   assert.equal(calls, 0);
 });
+
+test("synthetic Demo fixtures cannot be admitted as a live provider or fallback", async () => {
+  let calls = 0;
+  const demo = provider("synthetic-demo", async () => { calls += 1; return quote("synthetic-demo"); });
+  const router = makeRouter([["synthetic-demo", demo]]);
+  await assert.rejects(router.route("quote", {}, request), { code: "market_data_unavailable" });
+  assert.equal(calls, 0);
+});
