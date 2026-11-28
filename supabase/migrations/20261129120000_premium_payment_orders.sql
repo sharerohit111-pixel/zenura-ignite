@@ -108,7 +108,7 @@ create or replace function public.process_premium_payment_event(
   p_event_id text,p_event_type text,p_provider_order_id text,p_provider_payment_id text,
   p_amount_paise integer,p_currency text,p_payload_hash text,p_received_at timestamptz
 ) returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
-declare v_order public.premium_payment_orders; v_refund_full boolean; v_inserted integer;
+declare v_order public.premium_payment_orders; v_refund_full boolean; v_inserted integer; v_existing_hash text;
 begin
   if p_event_id is null or p_event_id='' or p_event_id !~ '^[A-Za-z0-9_-]{1,200}$'
     or p_payload_hash !~ '^[a-f0-9]{64}$' then raise exception 'invalid webhook event'; end if;
@@ -116,7 +116,11 @@ begin
   values(p_event_id,p_event_type,p_payload_hash,'processed',coalesce(p_received_at,now()))
   on conflict(event_id) do nothing;
   get diagnostics v_inserted = row_count;
-  if v_inserted=0 then return jsonb_build_object('duplicate',true,'status','already_processed'); end if;
+  if v_inserted=0 then
+    select payload_sha256 into v_existing_hash from public.premium_payment_events where event_id=p_event_id;
+    if v_existing_hash is distinct from p_payload_hash then raise exception 'webhook event ID reused with different payload'; end if;
+    return jsonb_build_object('duplicate',true,'status','already_processed');
+  end if;
 
   select * into v_order from public.premium_payment_orders
   where (p_provider_order_id is not null and provider_order_id=p_provider_order_id)
@@ -145,6 +149,7 @@ begin
     on conflict(source_reference) do nothing;
     return jsonb_build_object('duplicate',false,'status','paid');
   elsif p_event_type='payment.failed' then
+    if p_provider_order_id is distinct from v_order.provider_order_id or p_currency is distinct from 'INR' then raise exception 'failed payment does not match reserved order'; end if;
     if v_order.status not in ('paid','cancelled') then update public.premium_payment_orders set status='created',failure_code='provider_payment_failed',updated_at=now() where id=v_order.id; end if;
     return jsonb_build_object('duplicate',false,'status','failed');
   elsif p_event_type='refund.processed' then
