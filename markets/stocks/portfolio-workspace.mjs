@@ -3,6 +3,11 @@ const SIDES = new Set(["BUY", "SELL"]);
 const safeInt = value => Number.isSafeInteger(value);
 const fail = code => { throw Object.assign(new TypeError(code), { code }); };
 const dateMs = value => typeof value === "string" ? Date.parse(value) : NaN;
+function isValidDateOnly(value) {
+  if (typeof value !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
+  const timestamp = Date.parse(value + "T00:00:00.000Z");
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
 const sumSafe = values => values.reduce((sum, value) => {
   const next = sum + value;
   if (!safeInt(next)) fail("PORTFOLIO_TOTAL_OUT_OF_RANGE");
@@ -43,8 +48,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   if (snapshot.ledgerReconciled !== false) fail("UNSUPPORTED_RECONCILIATION_ASSERTION");
   if (filters.asset && !ASSETS.has(filters.asset)) fail("INVALID_PORTFOLIO_ASSET_FILTER");
   for (const key of ["from", "to"]) {
-    if (filters[key] && (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(filters[key]) ||
-        !Number.isFinite(Date.parse(filters[key] + "T00:00:00Z")))) fail("INVALID_PORTFOLIO_DATE_FILTER");
+    if (filters[key] && !isValidDateOnly(filters[key])) fail("INVALID_PORTFOLIO_DATE_FILTER");
   }
   if (filters.from && filters.to && filters.from > filters.to) fail("INVALID_PORTFOLIO_DATE_RANGE");
 
