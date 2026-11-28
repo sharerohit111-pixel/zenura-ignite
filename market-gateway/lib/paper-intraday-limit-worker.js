@@ -1,5 +1,8 @@
 "use strict";
 
+const {upstoxHttpError}=require("./upstox-http-policy");
+const {getUpstoxUserCooldown,recordUpstoxUserFailure,clearUpstoxUserCooldown}=require("./upstox-user-cooldown");
+
 const crypto=require("node:crypto");
 const {normalizeWorkerCursor,groupOrdersByUser}=require("./paper-limit-worker");
 const {isEligibleIntradayLimitOrder}=require("./intraday-limit-policy");
@@ -7,19 +10,19 @@ const {loadVerifiedExchangeSession}=require("./exchange-session-calendar");
 
 function createPaperIntradayLimitWorker({
   serviceDb,ensureInstrumentCache,getUpstoxAccessToken,fetchProvider,
-  readProviderJson,normalizeProviderQuote,loadSession=loadVerifiedExchangeSession
+  readProviderJson,normalizeProviderQuote,loadSession=loadVerifiedExchangeSession,now=Date.now
 }){
   if(!serviceDb||typeof serviceDb.rpc!=="function"||typeof serviceDb.from!=="function"
      ||typeof ensureInstrumentCache!=="function"||typeof getUpstoxAccessToken!=="function"
      ||typeof fetchProvider!=="function"||typeof readProviderJson!=="function"
-     ||typeof normalizeProviderQuote!=="function"||typeof loadSession!=="function"){
+     ||typeof normalizeProviderQuote!=="function"||typeof loadSession!=="function"||typeof now!=="function"){
     throw new TypeError("Intraday LIMIT worker dependencies are incomplete.");
   }
 
   return async function runPaperIntradayLimitWorker({maxOrders=50}={}){
     if(!Number.isInteger(maxOrders)||maxOrders<1||maxOrders>100)
       throw new TypeError("Intraday LIMIT worker batch size is invalid.");
-    const leaseToken=crypto.randomUUID(),leaseNow=Date.now();
+    const leaseToken=crypto.randomUUID(),leaseNow=now();
     const lease=await serviceDb.rpc("acquire_paper_market_worker_lease",{
       p_state_key:"paper_intraday_limit_orders",p_lease_token:leaseToken,
       p_now_ms:leaseNow,p_ttl_ms:240000
@@ -56,7 +59,7 @@ function createPaperIntradayLimitWorker({
       if(!(batch.data||[]).length&&(cursor.createdAt||cursor.orderId)){
         cursor={createdAt:null,orderId:null};
         const reset=await serviceDb.from("paper_market_worker_state")
-          .update({cursor_created_at:null,cursor_order_id:null,updated_at:new Date().toISOString()})
+          .update({cursor_created_at:null,cursor_order_id:null,updated_at:new Date(now()).toISOString()})
           .eq("state_key","paper_intraday_limit_orders").eq("lease_token",leaseToken);
         if(reset.error)throw new Error("Intraday LIMIT worker cursor could not be reset.");
         batch=await loadBatch(cursor);
@@ -66,6 +69,8 @@ function createPaperIntradayLimitWorker({
       summary.scanned=orders.length;
       const groups=[...groupOrdersByUser(orders).entries()];
       const processUserOrders=async([userId,userOrders])=>{
+        if(getUpstoxUserCooldown(userId)){summary.failed+=userOrders.length;return;}
+        let providerHealthy=false;
         try{
           const validOrders=userOrders.filter(order=>{
             const instrument=instruments.find(item=>item.instrument_key===order.instrument_key);
@@ -82,18 +87,20 @@ function createPaperIntradayLimitWorker({
             {headers:{Authorization:"Bearer "+token,Accept:"application/json"}}
           );
           const payload=await readProviderJson(response);
-          if(!response.ok)throw new Error("Upstox Intraday LIMIT quote request failed.");
+          if(!response.ok)throw upstoxHttpError(response);
+          providerHealthy=true;
+          clearUpstoxUserCooldown(userId);
           const entries=Object.values(payload?.data||{});
           const sessionCache=new Map();
           for(const order of validOrders){
             if(!sessionCache.has(order.exchange))
-              sessionCache.set(order.exchange,await loadSession(serviceDb,order.exchange,Date.now()));
+              sessionCache.set(order.exchange,await loadSession(serviceDb,order.exchange,now()));
             const session=sessionCache.get(order.exchange);
             if(!session){summary.notEligible++;continue;}
             const entry=entries.find(item=>item?.instrument_token===order.instrument_key);
             let quote=null;
             try{quote=normalizeProviderQuote(entry,order.instrument_key,{maxAgeMs:15000});}catch(_){}
-            const nowMs=Date.now();
+            const nowMs=now();
             if(!isEligibleIntradayLimitOrder(order,quote,nowMs,session)){
               summary.notEligible++;continue;
             }
@@ -110,8 +117,9 @@ function createPaperIntradayLimitWorker({
             }else summary.notEligible++;
           }
         }catch(error){
+          if(!providerHealthy)recordUpstoxUserFailure(userId,error);
           summary.failed+=userOrders.length;
-          console.warn("Intraday LIMIT user batch skipped",{userId,errorName:error?.name||"Error",status:error?.status||500});
+          console.warn("Intraday LIMIT user batch skipped",{userId,errorName:error?.name||"Error",status:error?.status||500,code:error?.code||"unknown"});
         }
       };
       for(let offset=0;offset<groups.length;offset+=5)
@@ -120,19 +128,19 @@ function createPaperIntradayLimitWorker({
       if(orders.length){
         const last=orders[orders.length-1];
         const saved=await serviceDb.from("paper_market_worker_state")
-          .update({cursor_created_at:last.created_at,cursor_order_id:last.order_id,updated_at:new Date().toISOString()})
+          .update({cursor_created_at:last.created_at,cursor_order_id:last.order_id,updated_at:new Date(now()).toISOString()})
           .eq("state_key","paper_intraday_limit_orders").eq("lease_token",leaseToken);
         if(saved.error)throw new Error("Intraday LIMIT worker cursor could not be saved.");
       }else{
         const saved=await serviceDb.from("paper_market_worker_state")
-          .update({cursor_created_at:null,cursor_order_id:null,updated_at:new Date().toISOString()})
+          .update({cursor_created_at:null,cursor_order_id:null,updated_at:new Date(now()).toISOString()})
           .eq("state_key","paper_intraday_limit_orders").eq("lease_token",leaseToken);
         if(saved.error)throw new Error("Intraday LIMIT worker cursor could not be reset.");
       }
       return summary;
     }finally{
       const released=await serviceDb.rpc("release_paper_market_worker_lease",{
-        p_state_key:"paper_intraday_limit_orders",p_lease_token:leaseToken,p_now_ms:Date.now()
+        p_state_key:"paper_intraday_limit_orders",p_lease_token:leaseToken,p_now_ms:now()
       });
       if(released?.error)console.warn("Intraday LIMIT worker lease release failed",{code:released.error.code||"unknown"});
     }
