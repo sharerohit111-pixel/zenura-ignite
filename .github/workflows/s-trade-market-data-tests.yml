@@ -30,22 +30,55 @@ permissions:
 
 jobs:
   provider-contract-tests:
-    name: Provider adapters, rights policy and stream lifecycle
+    name: Provider adapters, rights policy, routing and stream lifecycle
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: market-gateway
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install gateway runtime dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --omit=dev
       - name: Check changed market-data modules
         run: |
-          node --check market-gateway/lib/provider-market-data-adapters.js
-          node --check market-gateway/lib/fyers-market-data-adapter.js
-          node --check market-gateway/lib/provider-paper-trading-policy.js
-          node --check market-gateway/lib/market-data-provider-router.js
-          node --check market-gateway/lib/central-market-feed.js
-          node --check market-gateway/lib/redis-market-feed-transport.js
-          node --check market-gateway/lib/resilient-market-stream.js
-      - name: Run deterministic Workstream 5 regression tests
+          node --check lib/provider-market-data-adapters.js
+          node --check lib/fyers-market-data-adapter.js
+          node --check lib/provider-paper-trading-policy.js
+          node --check lib/market-data-provider-router.js
+          node --check lib/central-market-feed.js
+          node --check lib/redis-market-feed-transport.js
+          node --check lib/resilient-market-stream.js
+      - name: Run deterministic Workstream 5 and failover regression tests
         run: |
-          node --test             market-gateway/test/provider-market-data-adapters.test.js             market-gateway/test/fyers-market-data-adapter.test.js             market-gateway/test/provider-paper-trading-policy.test.js             market-gateway/test/resilient-market-stream.test.js             market-gateway/test/central-market-feed.test.js             market-gateway/test/redis-market-feed-transport.test.js
+          node --test \
+            test/provider-market-data-adapters.test.js \
+            test/fyers-market-data-adapter.test.js \
+            test/fyers-connection-management.test.js \
+            test/provider-paper-trading-policy.test.js \
+            test/market-data-distribution-compliance.test.js \
+            test/market-data-provider-contract.test.js \
+            test/market-data-rights-gate.test.js \
+            test/market-data-router.test.js \
+            test/market-data-shapes.test.js \
+            test/market-data-instruments-route-compliance.test.js \
+            test/market-feed-event-order.test.js \
+            test/market-feed-validation.test.js \
+            test/provider-adapter-router.integration.test.js \
+            test/provider-health-registry.test.js \
+            test/provider-reconnect-isolation.integration.test.js \
+            test/resilient-market-stream.test.js \
+            test/central-market-feed.test.js \
+            test/redis-market-feed-transport.test.js \
+            test/redis-market-feed-subscriber.test.js \
+            test/stream-auth-reconnect.integration.test.js \
+            test/stream-backpressure.test.js \
+            test/stream-lease.test.js \
+            test/stream-lifecycle.test.js \
+            test/stream-reconnect-policy.test.js \
+            test/stream-registry.test.js \
+            test/upstox-feed-decoder.test.js \
+            test/upstox-stream-normalizer.test.js \
+            test/angelone-stream-decoder.test.js
