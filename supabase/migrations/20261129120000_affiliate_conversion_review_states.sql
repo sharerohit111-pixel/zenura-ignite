@@ -1,6 +1,7 @@
 -- DRAFT ONLY. Conversion review lifecycle layered over PR #331 / #329.
 -- Pending evidence never grants Premium. Only a trusted provider-specific verifier may
 -- promote the exact same pending event to verified; rejected events are terminal.
+
 create or replace function public.record_pending_affiliate_conversion(
   p_broker_name text,
   p_provider_event_id text,
@@ -11,7 +12,7 @@ create or replace function public.record_pending_affiliate_conversion(
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $$
+as $pending$
 declare
   v_click public.affiliate_clicks%rowtype;
   v_event public.affiliate_conversion_events%rowtype;
@@ -55,7 +56,7 @@ begin
     'rewardIssued',false,'conversionId',v_event.id
   );
 end;
-$$;
+$pending$;
 
 create or replace function public.record_verified_affiliate_conversion(
   p_broker_name text,
@@ -68,7 +69,7 @@ create or replace function public.record_verified_affiliate_conversion(
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $$
+as $verified$
 declare
   v_click public.affiliate_clicks%rowtype;
   v_event public.affiliate_conversion_events%rowtype;
@@ -159,9 +160,10 @@ begin
     'rewardEndsAt',case when v_reward_inserted then p_verified_at + interval '90 days' else null end
   );
 end;
-$$;
+$verified$;
 
 -- Provider-authenticated rejection is retained for reporting/audit and is terminal.
+-- A pending event may be closed as rejected only when the event identity is unchanged.
 create or replace function public.record_rejected_affiliate_conversion(
   p_broker_name text,
   p_provider_event_id text,
@@ -172,20 +174,14 @@ create or replace function public.record_rejected_affiliate_conversion(
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $rejected$
 declare
   v_click public.affiliate_clicks%rowtype;
   v_event public.affiliate_conversion_events%rowtype;
 begin
   if p_broker_name not in ('upstox','fyers','angel_one')
      or p_provider_event_id is null or length(p_provider_event_id) not between 1 and 200
-     or p_click_token_hash !~ '^[a-f0-9]{64}(text,text,text,text,timestamptz) from public,anon,authenticated;
-revoke all on function public.record_verified_affiliate_conversion(text,text,text,text,timestamptz,timestamptz) from public,anon,authenticated;
-grant execute on function public.record_pending_affiliate_conversion(text,text,text,text,timestamptz) to service_role;
-revoke all on function public.record_rejected_affiliate_conversion(text,text,text,text,timestamptz) from public,anon,authenticated;
-grant execute on function public.record_rejected_affiliate_conversion(text,text,text,text,timestamptz) to service_role;
-grant execute on function public.record_verified_affiliate_conversion(text,text,text,text,timestamptz,timestamptz) to service_role;
-
+     or p_click_token_hash !~ '^[a-f0-9]{64}$'
      or p_evidence_reference is null or length(trim(p_evidence_reference)) not between 1 and 240
      or p_provider_event_at is null then
     raise exception 'invalid affiliate rejection evidence' using errcode = '22023';
@@ -223,9 +219,11 @@ grant execute on function public.record_verified_affiliate_conversion(text,text,
 
   return jsonb_build_object('status','rejected','rewardIssued',false,'conversionId',v_event.id);
 end;
-$;
+$rejected$;
 
 revoke all on function public.record_pending_affiliate_conversion(text,text,text,text,timestamptz) from public,anon,authenticated;
+revoke all on function public.record_rejected_affiliate_conversion(text,text,text,text,timestamptz) from public,anon,authenticated;
 revoke all on function public.record_verified_affiliate_conversion(text,text,text,text,timestamptz,timestamptz) from public,anon,authenticated;
 grant execute on function public.record_pending_affiliate_conversion(text,text,text,text,timestamptz) to service_role;
+grant execute on function public.record_rejected_affiliate_conversion(text,text,text,text,timestamptz) to service_role;
 grant execute on function public.record_verified_affiliate_conversion(text,text,text,text,timestamptz,timestamptz) to service_role;
