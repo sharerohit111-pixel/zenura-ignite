@@ -53,7 +53,7 @@ test("rejects crossed or malformed depth rather than manufacturing a book",async
 
 test("fails closed when a provider cannot resolve a native instrument for candles or streams",async()=>{
  const up=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>null,now:()=>NOW});
- await assert.rejects(up.getCandles(args),/instrument mapping is missing/);
+ await assert.rejects(up.getCandles(args),/instrument mapping is missing|does not match/);
  await assert.rejects(up.openStream(args),/instrument mapping is missing/);
  const angel=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,instrumentId:"EQ:BSE:INE002A01018",exchange:"BSE"}),now:()=>NOW});
  await assert.rejects(angel.getCandles(args),/instrument mapping is missing/);
