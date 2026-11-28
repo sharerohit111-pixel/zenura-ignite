@@ -92,6 +92,14 @@ BEGIN
   RAISE EXCEPTION 'Rejected state must remain terminal: %',event_status;
  END IF;
 
+ result := public.record_pending_affiliate_conversion(
+  'fyers','fyers-provider-rejected',repeat('c',64),
+  'pending-provider-evidence-reference','2026-02-12T10:00:00Z'
+ );
+ IF result->>'status' <> 'pending_review' THEN
+  RAISE EXCEPTION 'Provider event should enter pending before rejection: %',result;
+ END IF;
+
  result := public.record_rejected_affiliate_conversion(
   'fyers','fyers-provider-rejected',repeat('c',64),
   'authenticated-provider-rejection-reference','2026-02-12T10:00:00Z'
