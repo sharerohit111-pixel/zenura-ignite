@@ -76,7 +76,17 @@
     "Protective order history could not be loaded.":"सुरक्षात्मक ऑर्डर इतिहास लोड नहीं हो सका।","Protective execution is disabled on this gateway. No new protective exits can be created.":"इस गेटवे पर सुरक्षात्मक निष्पादन बंद है। नया सुरक्षात्मक ऑर्डर नहीं बनाया जा सकता।",
     "Equity protective worker is enabled. Orders are simulated; share quantity is rechecked at execution and is not reserved.":"इक्विटी सुरक्षात्मक वर्कर सक्षम है। ऑर्डर सिमुलेटेड हैं; निष्पादन के समय शेयर मात्रा दोबारा जाँची जाती है और रिज़र्व नहीं होती।",
     "NSE/BSE cash equities only · SELL-to-close · Simulated execution.":"केवल NSE/BSE कैश इक्विटी · SELL-to-close · सिमुलेटेड निष्पादन।","CANCEL":"रद्द करें",
-    "Protective order cancelled.":"सुरक्षात्मक ऑर्डर रद्द कर दिया गया।","Protective cancellation failed.":"सुरक्षात्मक ऑर्डर रद्द नहीं हो सका।","Protective order rejected.":"सुरक्षात्मक ऑर्डर अस्वीकार हुआ।"
+    "Protective order cancelled.":"सुरक्षात्मक ऑर्डर रद्द कर दिया गया।","Protective cancellation failed.":"सुरक्षात्मक ऑर्डर रद्द नहीं हो सका।","Protective order rejected.":"सुरक्षात्मक ऑर्डर अस्वीकार हुआ।",
+    "LIVE MARKET DEPTH · UPSTOX FULL FEED":"लाइव मार्केट डेप्थ · UPSTOX FULL FEED",
+    "Waiting for a fresh selected-instrument depth snapshot.":"चुने गए इंस्ट्रूमेंट के ताज़ा डेप्थ डेटा की प्रतीक्षा है।",
+    "BUY · BID":"खरीद · बिड","SELL · ASK":"बिक्री · आस्क","PRICE":"भाव","QUANTITY":"मात्रा",
+    "No fresh bid levels.":"ताज़ा बिड उपलब्ध नहीं।","No fresh ask levels.":"ताज़ा आस्क उपलब्ध नहीं।","No verified levels.":"कोई सत्यापित स्तर उपलब्ध नहीं।",
+    "Depth unavailable: selected instrument changed.":"डेप्थ उपलब्ध नहीं: चुना गया इंस्ट्रूमेंट बदल गया है।",
+    "STALE · waiting for a fresh depth snapshot.":"पुराना डेटा · ताज़ा डेप्थ डेटा की प्रतीक्षा है।",
+    "Depth unavailable for this instrument or provider snapshot.":"इस इंस्ट्रूमेंट या प्रदाता स्नैपशॉट के लिए डेप्थ उपलब्ध नहीं है।",
+    "STALE · Upstox stream disconnected.":"पुराना डेटा · Upstox स्ट्रीम डिस्कनेक्ट है।",
+    "STALE · live feed error.":"पुराना डेटा · लाइव फीड में त्रुटि।",
+    "STALE · no fresh provider depth received for 15 seconds.":"पुराना डेटा · 15 सेकंड से प्रदाता से ताज़ा डेप्थ नहीं मिली।"
   });
   const textState=new WeakMap(),attrState=new WeakMap();
   const originalTitle=document.title;

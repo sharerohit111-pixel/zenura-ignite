@@ -84,12 +84,9 @@
     return [...byTime.values()].sort((a,b)=>a.timestamp-b.timestamp);
   }
   function periodBucket(timestamp,period){
-    if(period.type==="day"){
-      const date=dateFromTimestamp(timestamp,0);
-      return Date.parse(date+"T00:00:00+05:30");
-    }
-    const size=period.span*(period.type==="hour"?3600000:60000);
-    return Math.floor(timestamp/size)*size;
+    if(root.ZenuraChartTime?.periodBucket)return root.ZenuraChartTime.periodBucket(timestamp,period);
+    if(period.type==="day"){const date=dateFromTimestamp(timestamp,0);return Date.parse(date+"T00:00:00+05:30");}
+    const size=period.span*(period.type==="hour"?3600000:60000);return Math.floor(timestamp/size)*size;
   }
   function chartStyles(theme,chartType=activeChartType){
     const dark=theme!=="light";
@@ -191,11 +188,19 @@
     if(!context?.supabase||!context.instrument)return;
     const userId=await getSessionUser();if(!userId)return;
     const {data,error}=await context.supabase.from("paper_chart_preferences")
-      .select("chart_type,indicators").eq("user_id",userId)
+      .select("chart_type,indicators,theme,timeframe").eq("user_id",userId)
       .eq("instrument_key",context.instrument.instrument_key).maybeSingle();
     if(error){console.warn("Chart preferences could not be loaded:",error.message);return;}
     // A first-time symbol gets the default volume pane. Saved preferences replace the full set.
-    if(!data||!Array.isArray(data.indicators))return;
+    if(!data)return;
+    const savedTheme=String(data.theme||"").toLowerCase();
+    if(savedTheme==="light"||savedTheme==="dark")setTheme(savedTheme,{persist:false});
+    if(PERIODS[data.timeframe]){
+      context.timeframe=data.timeframe;
+      const savedPeriod=PERIODS[data.timeframe];
+      chart?.setPeriod({type:savedPeriod.type,span:savedPeriod.span});
+      context.onTimeframeChange?.(data.timeframe);
+    }
     const existing=chart?.getIndicators?.()||[];
     for(const item of existing){
       const name=typeof item==="string"?item:item?.name;
@@ -222,7 +227,7 @@
     const userId=await getSessionUser();if(!userId)return;
     const record={
       user_id:userId,instrument_key:context.instrument.instrument_key,
-      timeframe:context.timeframe,chart_type:activeChartType,theme:activeTheme,
+      timeframe:context.timeframe,chart_type:activeChartType,theme:activeTheme.toUpperCase(),
       indicators:[...activeIndicators]
     };
     const {error}=await context.supabase.from("paper_chart_preferences").upsert(record,{onConflict:"user_id,instrument_key"});
@@ -268,9 +273,10 @@
     else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
     callback(bars,{forward:type==="forward"&&bars.length>=500,backward:type==="backward"&&bars.length>=500});
   }
-  function setTheme(theme){
+  function setTheme(theme,{persist=true}={}){
     activeTheme=theme==="light"?"light":"dark";
     if(chart)chart.setStyles(chartStyles(activeTheme,activeChartType));
+    if(persist)savePreferences().catch(()=>{});
   }
   async function mount(options){
     const lib=await loadLibrary();
@@ -296,6 +302,7 @@
       container.__zenuraResizeObserver=observer;
     }
     context={...options,supabase:options.supabase||root.ZENURA_SUPABASE};
+    lastBar=null;pendingQuote=null;
     const oldOverlays=chart.getOverlays?.()||[];
     suppressRemove=true;
     for(const old of oldOverlays){try{chart.removeOverlay({id:old.id});}catch(_){}}
@@ -310,13 +317,17 @@
     return chart;
   }
   function updateQuote(quote){
-    if(!quote||!Number.isFinite(quote.ltp)||quote.ltp<=0||!Number.isFinite(quote.tradeTimeMs)||!barCallback||!context)return;
+    if(!quote||!Number.isFinite(quote.ltp)||quote.ltp<=0||!Number.isFinite(quote.tradeTimeMs)||!barCallback||!context||
+      !root.ZenuraChartTime?.isFreshQuote?.(quote)||
+      (quote.instrumentKey&&quote.instrumentKey!==context.instrument.instrument_key))return;
     pendingQuote=quote;
     if(framePending)return;
     framePending=true;
     requestAnimationFrame(()=>{
       framePending=false;
-      const q=pendingQuote;pendingQuote=null;if(!q||!barCallback||!context)return;
+      const q=pendingQuote;pendingQuote=null;
+      if(!q||!barCallback||!context||!root.ZenuraChartTime?.isFreshQuote?.(q)||
+        (q.instrumentKey&&q.instrumentKey!==context.instrument.instrument_key))return;
       const period=PERIODS[context.timeframe]||PERIODS["1m"];
       const timestamp=periodBucket(q.tradeTimeMs,period),price=q.ltp;
       if(lastBar&&timestamp<lastBar.timestamp)return;
@@ -377,6 +388,15 @@
     if(!["CANDLE","OHLC","AREA","LINE"].includes(type))return false;
     activeChartType=type;
     if(chart)chart.setStyles(chartStyles(activeTheme,activeChartType));
+    savePreferences().catch(()=>{});
+    return true;
+  }
+  function setTimeframe(timeframe){
+    if(!chart||!context||!PERIODS[timeframe])return false;
+    context.timeframe=timeframe;
+    const period=PERIODS[timeframe];
+    chart.setPeriod({type:period.type,span:period.span});
+    context.onTimeframeChange?.(timeframe);
     savePreferences().catch(()=>{});
     return true;
   }
@@ -460,7 +480,7 @@
   document.getElementById("chart-redo")?.addEventListener("click",redo);
   document.getElementById("chart-remove-last")?.addEventListener("click",removeLastDrawing);
   root.ZenuraProfessionalChart=Object.freeze({
-    mount,updateQuote,setTheme,setChartType,addIndicator,removeIndicator,addDrawing,removeLastDrawing,undo,redo,saveTemplate,loadTemplate,destroy,
+    mount,updateQuote,setTheme,setChartType,setTimeframe,addIndicator,removeIndicator,addDrawing,removeLastDrawing,undo,redo,saveTemplate,loadTemplate,destroy,
     normalizeBars,periods:Object.freeze({...PERIODS})
   });
 })(window);

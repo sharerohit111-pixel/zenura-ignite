@@ -624,9 +624,8 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     if(!connector?.getIdToken||!uid){chartStatus.textContent='Sign in to load historical candles';return;}
     const request=++chartRequest,instrument={...selected},timeframe=activeTimeframe;
-    chart.textContent='';
-    const loading=document.createElement('b');loading.textContent='Loading professional chart…';chart.append(loading);
-    chartStatus.textContent='Starting KLineChart 10.1.1';
+    chart.querySelector('.chart-engine-error')?.remove();
+    chartStatus.textContent='Loading historical candles · live quote freshness is reported separately';
     try{
       const engine=window.ZenuraProfessionalChart;
       if(!engine)throw new Error('Professional chart engine is not available. Reload the page and retry.');
@@ -640,24 +639,55 @@
         },
         onError:error=>{
           if(request===chartRequest&&connector.getUserId()===uid&&selected?.instrument_key===instrument.instrument_key){
-            chartStatus.textContent='Historical data unavailable';
+            chartStatus.textContent='Historical candles unavailable · live quote status is separate';
             const status=document.createElement('span');status.className='chart-engine-error';status.textContent=error?.message||'Could not load historical candles.';
-            if(!chart.querySelector('.chart-engine-error'))chart.append(status);
+            chart.querySelector('.chart-engine-error')?.remove();chart.append(status);
           }
         }
       });
       if(request!==chartRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrument.instrument_key)return;
-      chartStatus.textContent='Professional chart · Upstox V3 · '+timeframe;
+      chartStatus.textContent='Historical candles · Upstox V3 · '+activeTimeframe+' · live status shown separately';
     }catch(error){
       if(request!==chartRequest||connector.getUserId()!==uid)return;
-      chart.textContent='';
-      const b=document.createElement('b');b.textContent='Chart data unavailable';
-      const span=document.createElement('span');span.textContent=error.message||'Could not load historical candles.';
-      chart.append(b,span);chartStatus.textContent='Not connected';
+      chart.querySelector('.chart-engine-error')?.remove();
+      const span=document.createElement('span');span.className='chart-engine-error';span.textContent=error.message||'Could not load historical candles.';
+      chart.append(span);chartStatus.textContent='Historical candles unavailable';
     }
   }
-  timeframeButtons.forEach(button=>button.addEventListener('click',()=>{activeTimeframe=button.dataset.timeframe;timeframeButtons.forEach(x=>x.classList.toggle('active',x===button));loadCandles();}));
+  timeframeButtons.forEach(button=>button.addEventListener('click',()=>{
+    activeTimeframe=button.dataset.timeframe;
+    timeframeButtons.forEach(x=>x.classList.toggle('active',x===button));
+    const engine=window.ZenuraProfessionalChart;
+    if(!engine?.setTimeframe?.(activeTimeframe))loadCandles();
+  }));
   function setFeedStatus(heading,message){const h=document.querySelector('.chart-placeholder b'),s=document.querySelector('.chart-placeholder span');if(h)h.textContent=heading;if(s)s.textContent=message;}
+  const depthStatus=document.getElementById('chart-depth-status'),depthBids=document.getElementById('chart-depth-bids'),depthAsks=document.getElementById('chart-depth-asks');
+  function clearDepth(message){
+    if(depthStatus)depthStatus.textContent=message;
+    if(depthBids)depthBids.innerHTML='<p class="chart-depth-empty">No fresh bid levels.</p>';
+    if(depthAsks)depthAsks.innerHTML='<p class="chart-depth-empty">No fresh ask levels.</p>';
+  }
+  function renderDepth(feed,instrumentKey){
+    if(!selected||selected.instrument_key!==instrumentKey){clearDepth('Depth unavailable: selected instrument changed.');return;}
+    const result=window.ZenuraChartDepth?.normalizeDepth(feed);
+    if(!result||result.status!=='fresh'){
+      clearDepth(result?.status==='stale'?'STALE · waiting for a fresh depth snapshot.':'Depth unavailable for this instrument or provider snapshot.');
+      return;
+    }
+    const money=value=>'₹'+Number(value).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const renderSide=(host,rows,side)=>{
+      host.replaceChildren();const max=Math.max(1,...rows.map(row=>row.quantity));
+      for(const row of rows){
+        const line=document.createElement('div');line.className='chart-depth-row '+side;line.style.setProperty('--depth',(row.quantity/max*100).toFixed(1)+'%');
+        const p=document.createElement('span');p.className='depth-price';p.textContent=money(row.price);
+        const q=document.createElement('span');q.className='depth-quantity';q.textContent=row.quantity.toLocaleString('en-IN');
+        line.append(p,q);host.append(line);
+      }
+      if(!rows.length){const empty=document.createElement('p');empty.className='chart-depth-empty';empty.textContent='No verified levels.';host.append(empty);}
+    };
+    renderSide(depthBids,result.bids,'bid');renderSide(depthAsks,result.asks,'ask');
+    depthStatus.textContent=(window.ZenuraLanguage?.getLanguage?.()==='hi'?'ताज़ा · चुना गया इंस्ट्रूमेंट · ':'FRESH · selected instrument · ')+result.bids.length+(window.ZenuraLanguage?.getLanguage?.()==='hi'?' बिड / ':' bid / ')+result.asks.length+(window.ZenuraLanguage?.getLanguage?.()==='hi'?' आस्क स्तर · ':' ask levels · ')+new Date(result.tradeTimeMs).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'});
+  }
   function scheduleReconnect(item,uid){
     const connector=window.ZENURA_MARKET_CONNECTOR;
     if(!uid||connector?.getUserId?.()!==uid||selected?.instrument_key!==item.instrument_key||reconnectTimer)return;
@@ -670,7 +700,7 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     clearFeedTimers();
     if(streamAbort){streamAbort.abort();streamAbort=null;}
-    selected=item;window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:item}}));if(!isReconnect)resetOptionChain('Underlying changed. Load the option chain for the selected instrument.');if(futuresMarginStatus)futuresMarginStatus.textContent=item.instrument_type==='FUT'?'Selected '+(item.trading_symbol||'futures contract')+'. Request a fresh broker margin preview.':'Select a verified futures contract from the Futures watchlist.';updateFuturesMarginButton();chartRequest++;lastQuoteText='';if(!isReconnect)reconnectAttempt=0;title.textContent=item.trading_symbol||item.name;symbol.textContent=item.instrument_key;price.textContent='—';
+    selected=item;clearDepth(window.ZenuraLanguage?.getLanguage?.()==='hi'?'चुने गए '+(item.trading_symbol||item.instrument_key)+' के ताज़ा डेप्थ डेटा की प्रतीक्षा है।':'Waiting for a fresh depth snapshot for '+(item.trading_symbol||item.instrument_key)+'.');window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:item}}));if(!isReconnect)resetOptionChain('Underlying changed. Load the option chain for the selected instrument.');if(futuresMarginStatus)futuresMarginStatus.textContent=item.instrument_type==='FUT'?'Selected '+(item.trading_symbol||'futures contract')+'. Request a fresh broker margin preview.':'Select a verified futures contract from the Futures watchlist.';updateFuturesMarginButton();chartRequest++;lastQuoteText='';if(!isReconnect)reconnectAttempt=0;title.textContent=item.trading_symbol||item.name;symbol.textContent=item.instrument_key;price.textContent='—';
     setFeedStatus('Waiting for verified live quote','Connecting to Upstox V3 feed. Prices will appear only when received from the provider.');
     render(items);updatePaperButtons();renderSavedWatchlist();loadCandles();
     if(!gateway||!connector?.getIdToken||!uid){setFeedStatus('Market gateway not configured','Sign in and configure the deployed market gateway to start live quotes.');return;}
@@ -679,7 +709,7 @@
     try{
       const token=await connector.getIdToken();
       if(controller.signal.aborted||connector.getUserId()!==uid||selected?.instrument_key!==item.instrument_key)return;
-      const response=await fetch(gateway+'/stream',{method:'POST',signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'text/event-stream'},body:JSON.stringify({instrumentKeys:[item.instrument_key],mode:'ltpc'})});
+      const response=await fetch(gateway+'/stream',{method:'POST',signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'text/event-stream'},body:JSON.stringify({instrumentKeys:[item.instrument_key],mode:'full'})});
       if(controller.signal.aborted||connector.getUserId()!==uid||selected?.instrument_key!==item.instrument_key)return;
       if(!response.ok){
         if(!window.ZenuraReconnectPolicy.shouldRetryFeedStatus(response.status)){
@@ -701,17 +731,18 @@
             const data=JSON.parse(dataText);
             if(eventName==='status'&&data.connecting){setFeedStatus('Connecting to live feed','Waiting for the Upstox websocket handshake.');return;}
             if(eventName==='status'&&data.connected===true){setFeedStatus('Live feed connected','Upstox websocket is open. Waiting for the first market quote.');return;}
-            if(eventName==='status'&&data.connected===false){if(staleTimer){clearTimeout(staleTimer);staleTimer=null;}price.textContent=lastQuoteText?'STALE · '+lastQuoteText:'—';setFeedStatus('Live feed disconnected','The Upstox stream closed. Reconnecting automatically.');scheduleReconnect(item,uid);return;}
-            if(eventName==='error'){if(staleTimer){clearTimeout(staleTimer);staleTimer=null;}price.textContent=lastQuoteText?'STALE · '+lastQuoteText:'—';setFeedStatus('Live feed error',data.message||'The provider stream reported an error.');if(window.ZenuraReconnectPolicy.shouldReconnectAfterFeedError(eventName))scheduleReconnect(item,uid);return;}
+            if(eventName==='status'&&data.connected===false){if(staleTimer){clearTimeout(staleTimer);staleTimer=null;}price.textContent=lastQuoteText?'STALE · '+lastQuoteText:'—';clearDepth('STALE · Upstox stream disconnected.');setFeedStatus('Live feed disconnected','The Upstox stream closed. Reconnecting automatically.');scheduleReconnect(item,uid);return;}
+            if(eventName==='error'){if(staleTimer){clearTimeout(staleTimer);staleTimer=null;}price.textContent=lastQuoteText?'STALE · '+lastQuoteText:'—';clearDepth('STALE · live feed error.');setFeedStatus('Live feed error',data.message||'The provider stream reported an error.');if(window.ZenuraReconnectPolicy.shouldReconnectAfterFeedError(eventName))scheduleReconnect(item,uid);return;}
             const feed=data.feeds?.[item.instrument_key],quote=window.ZenuraLiveQuote?.extractFreshQuote(feed);
             if(quote){
               // A fresh quote proves the existing stream recovered; cancel any pending reconnect.
               if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}
               reconnectAttempt=0;
               lastQuoteText='₹'+(quote.pricePaise/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});price.textContent=lastQuoteText;
-              window.ZenuraProfessionalChart?.updateQuote(quote);
+              window.ZenuraProfessionalChart?.updateQuote({...quote,instrumentKey:item.instrument_key});
+              renderDepth(feed,item.instrument_key);
               if(staleTimer)clearTimeout(staleTimer);
-              staleTimer=setTimeout(()=>{if(connector.getUserId()===uid&&selected?.instrument_key===item.instrument_key){price.textContent='STALE · '+lastQuoteText;setFeedStatus('Live quote is stale','No fresh provider quote received for 15 seconds. Do not use this price for paper orders.');scheduleReconnect(item,uid);}},15000);
+              staleTimer=setTimeout(()=>{if(connector.getUserId()===uid&&selected?.instrument_key===item.instrument_key){price.textContent='STALE · '+lastQuoteText;clearDepth('STALE · no fresh provider depth received for 15 seconds.');setFeedStatus('Live quote is stale','No fresh provider quote received for 15 seconds. Do not use this price for paper orders.');scheduleReconnect(item,uid);}},15000);
               setFeedStatus('Live quote connected','Verified Upstox V3 ticks are updating the professional chart.');
             }
           }catch(_){}
