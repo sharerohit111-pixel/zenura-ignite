@@ -31,8 +31,8 @@ function uniqueRows(rows, idKey) {
 function inRange(date, from, to) {
   const stamp = dateMs(date);
   if (!Number.isFinite(stamp)) return false;
-  return (!from || stamp >= Date.parse(from + "T00:00:00.000Z")) &&
-    (!to || stamp < Date.parse(to + "T00:00:00.000Z") + 86400000);
+  return (!from || stamp >= Date.parse(from + "T00:00:00.000+05:30")) &&
+    (!to || stamp < Date.parse(to + "T00:00:00.000+05:30") + 86400000);
 }
 function validateCoverage(coverage) {
   if (!coverage || typeof coverage.complete !== "boolean" ||
