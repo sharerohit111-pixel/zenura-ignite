@@ -78,7 +78,8 @@ test("saved drawings survive remount and retain their Supabase identity",async()
   assert.ok(created);
   created.points=[{timestamp:1800000000000,value:100},{timestamp:1800000000300,value:105}];
   created.styles={line:{color:"#4b9fff"}};
-  await created.onDrawEnd({overlay:created});
+  created.onDrawEnd({overlay:created});
+  await new Promise(resolve=>setTimeout(resolve,0));
   assert.equal(h.tables.paper_chart_drawings.length,1);
   const saved=h.tables.paper_chart_drawings[0];
   assert.equal(saved.user_id,"user-1");
@@ -95,6 +96,7 @@ test("saved drawings survive remount and retain their Supabase identity",async()
   assert.equal(restored[0].id,saved.drawing_id);
   assert.equal(restored[0].name,"straightLine");
   assert.equal(restored[0].points.length,2);
-  await restored[0].onRemoved({overlay:restored[0]});
+  restored[0].onRemoved({overlay:restored[0]});
+  await new Promise(resolve=>setTimeout(resolve,0));
   assert.ok(h.writes.some(write=>write.operation==="delete"&&write.table==="paper_chart_drawings"));
 });
