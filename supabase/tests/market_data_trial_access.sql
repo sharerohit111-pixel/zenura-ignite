@@ -3,12 +3,12 @@
 BEGIN;
 
 INSERT INTO auth.users(id) VALUES
- ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
- ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc'),
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd');
 
 SET ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
-SELECT set_config('request.jwt.claims','{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","role":"authenticated"}',false);
+SELECT set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
+SELECT set_config('request.jwt.claims','{"sub":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","role":"authenticated"}',false);
 
 DO $trial_claim$
 DECLARE
@@ -35,8 +35,8 @@ BEGIN
 END
 $trial_claim$;
 
-SELECT set_config('request.jwt.claim.sub','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
-SELECT set_config('request.jwt.claims','{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","role":"authenticated","is_anonymous":true}',false);
+SELECT set_config('request.jwt.claim.sub','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+SELECT set_config('request.jwt.claims','{"sub":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","role":"authenticated","is_anonymous":true}',false);
 DO $anonymous_claim$
 DECLARE
   v_rejected boolean := false;
@@ -70,7 +70,7 @@ BEGIN
   BEGIN
     UPDATE public.market_data_trials
        SET ends_at = ends_at + interval '1 day'
-     WHERE user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+     WHERE user_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   EXCEPTION WHEN SQLSTATE '55000' THEN
     v_rejected := true;
   END;
