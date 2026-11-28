@@ -59,7 +59,7 @@ BEGIN
     SELECT * INTO r FROM public.claim_market_data_trial_server('adadadad-adad-4dad-8dad-adadadadadad',v_hash);
     IF r.claim_status <> 'already_claimed' THEN RAISE EXCEPTION 'Duplicate trial claim was not rejected'; END IF;
   END LOOP;
-  SELECT * INTO r FROM public.claim_market_data_trial_server('acacacac-acac-4cac-8cac-acacacacacac',v_hash);
+  SELECT * INTO r FROM public.claim_market_data_trial_server('adadadad-adad-4dad-8dad-adadadadadad',v_hash);
   IF r.claim_status <> 'rate_limited' THEN RAISE EXCEPTION 'Account claim limit was not enforced'; END IF;
 
   FOR i IN 1..10 LOOP
