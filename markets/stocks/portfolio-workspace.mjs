@@ -161,7 +161,9 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   const overallChargesObservedPaise = chargesFor(allExecutions, allSettlements, allFuturesPnlEvents);
 
   const lifetimeComplete = Object.values(assets).every(a =>
-    a.coverage.positions.complete === true && a.coverage.positions.scope === "LIFETIME" &&\n    a.coverage.orders.complete === true && a.coverage.orders.scope === "LIFETIME" &&\n    a.coverage.executions.complete === true && a.coverage.executions.scope === "LIFETIME" &&
+    a.coverage.positions.complete === true && a.coverage.positions.scope === "LIFETIME" &&
+    a.coverage.orders.complete === true && a.coverage.orders.scope === "LIFETIME" &&
+    a.coverage.executions.complete === true && a.coverage.executions.scope === "LIFETIME" &&
     a.coverage.settlements.complete === true && a.coverage.settlements.scope === "LIFETIME" &&
     a.coverage.accountingEvents.complete === true && a.coverage.accountingEvents.scope === "LIFETIME");
 
