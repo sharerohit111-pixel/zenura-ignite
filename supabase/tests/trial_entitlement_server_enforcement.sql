@@ -52,7 +52,7 @@ DECLARE r record; i integer; v_user uuid; v_hash text:=repeat('c',64);
    'b6b6b6b6-b6b6-46b6-86b6-b6b6b6b6b6b6'::uuid];
 BEGIN
   SELECT * INTO r FROM public.claim_market_data_trial_server('adadadad-adad-4dad-8dad-adadadadadad',v_hash);
-  IF r.claim_status <> 'claimed' OR r.ends_at <> r.started_at+interval '5 days' THEN
+  IF r.claim_status <> 'claimed' OR extract(epoch from (r.ends_at-r.started_at)) <> 432000 THEN
     RAISE EXCEPTION 'Server trial claim did not create an exact five-day database-clock window';
   END IF;
   FOR i IN 1..2 LOOP
