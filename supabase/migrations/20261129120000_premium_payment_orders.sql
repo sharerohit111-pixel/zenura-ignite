@@ -10,6 +10,7 @@ create table if not exists public.premium_payment_orders (
   provider text not null default 'razorpay' check (provider='razorpay'),
   provider_order_id text unique,
   provider_payment_id text unique,
+  refunded_amount_paise integer not null default 0 check (refunded_amount_paise >= 0 and refunded_amount_paise <= amount_paise),
   provider_payload_sha256 text check (provider_payload_sha256 is null or provider_payload_sha256 ~ '^[a-f0-9]{64}$'),
   idempotency_key text not null check (length(idempotency_key) between 16 and 100),
   status text not null default 'pending' check (status in ('pending','creating','created','paid','failed','cancelled','partially_refunded','refunded')),
@@ -160,9 +161,15 @@ begin
     if v_order.status not in ('paid','cancelled') then update public.premium_payment_orders set status='created',failure_code='provider_payment_failed',updated_at=now() where id=v_order.id; end if;
     return jsonb_build_object('duplicate',false,'status','failed');
   elsif p_event_type='refund.processed' then
-    if p_provider_payment_id is distinct from v_order.provider_payment_id or p_currency is distinct from 'INR' or p_amount_paise is null then raise exception 'refund does not match payment'; end if;
-    v_refund_full:=p_amount_paise>=v_order.amount_paise;
-    update public.premium_payment_orders set status=case when v_refund_full then 'refunded' else 'partially_refunded' end,updated_at=now() where id=v_order.id;
+    if p_provider_payment_id is distinct from v_order.provider_payment_id or p_currency is distinct from 'INR'
+      or p_amount_paise is null or p_amount_paise<=0
+      or v_order.status not in ('paid','partially_refunded') then raise exception 'refund does not match a paid order'; end if;
+    if v_order.refunded_amount_paise + p_amount_paise > v_order.amount_paise then raise exception 'cumulative refunds exceed captured payment'; end if;
+    v_refund_full:=v_order.refunded_amount_paise + p_amount_paise = v_order.amount_paise;
+    update public.premium_payment_orders set
+      refunded_amount_paise=refunded_amount_paise+p_amount_paise,
+      status=case when v_refund_full then 'refunded' else 'partially_refunded' end,
+      updated_at=now() where id=v_order.id;
     update public.premium_entitlements set status='revoked' where source='one_time_purchase' and source_reference='razorpay:'||p_provider_payment_id;
     return jsonb_build_object('duplicate',false,'status',case when v_refund_full then 'refunded' else 'partially_refunded' end);
   end if;
