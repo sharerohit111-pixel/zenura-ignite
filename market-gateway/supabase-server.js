@@ -10,6 +10,7 @@ const {createSupabaseRuntime,readBearerToken}=require("./lib/supabase-runtime");
 const {downloadInstrumentMaster}=require("./lib/instrument-master-download");
 const {validateUpstoxFeedUrl}=require("./lib/upstox-feed-url");
 const {WATCHLIST_NAMES,normalizeWatchlists,mergeWatchlistUpdate}=require("./lib/watchlists");
+const {createWatchlistScannerRouter}=require("./lib/watchlist-scanner");
 const {isUuid,makeOrderId,makeOrderFingerprint}=require("./lib/order-idempotency");
 const {normalizeProductMode}=require("./lib/product-mode");
 const {parseLimitPricePaise}=require("./lib/limit-price");
@@ -411,6 +412,26 @@ app.put("/watchlist",async(req,res)=>{
   }catch(error){sendError(res,error,"Watchlist could not be saved.");}
 });
 
+
+const watchlistScannerRouter=createWatchlistScannerRouter({
+  auth,ensureInstrumentCacheAvailable,getInstrumentCache:()=>instrumentCache,
+  getUpstoxAccessToken,fetchProvider,readProviderJson,normalizeProviderQuote,
+  demoRows:[
+    {symbol:"RELIANCE",exchange:"NSE",lastPrice:1482.5,changePercent:1.42,volume:1840000},
+    {symbol:"HDFCBANK",exchange:"NSE",lastPrice:1764.2,changePercent:0.86,volume:1320000},
+    {symbol:"ICICIBANK",exchange:"NSE",lastPrice:1288.4,changePercent:2.15,volume:2210000},
+    {symbol:"INFY",exchange:"NSE",lastPrice:1540.1,changePercent:-0.74,volume:980000},
+    {symbol:"TCS",exchange:"NSE",lastPrice:3421.6,changePercent:-1.12,volume:760000},
+    {symbol:"SBIN",exchange:"NSE",lastPrice:842.3,changePercent:3.08,volume:3120000},
+    {symbol:"ITC",exchange:"NSE",lastPrice:418.7,changePercent:0.32,volume:650000},
+    {symbol:"TATAMOTORS",exchange:"NSE",lastPrice:712.9,changePercent:-2.34,volume:2760000},
+    {symbol:"BHARTIARTL",exchange:"NSE",lastPrice:1642.8,changePercent:1.06,volume:840000},
+    {symbol:"BAJFINANCE",exchange:"NSE",lastPrice:8920.5,changePercent:-0.48,volume:410000},
+    {symbol:"HINDUNILVR",exchange:"NSE",lastPrice:2460.4,changePercent:0.58,volume:370000},
+    {symbol:"ADANIENT",exchange:"NSE",lastPrice:2248.6,changePercent:-3.12,volume:510000}
+  ]
+});
+app.use("/watchlist-scanner",watchlistScannerRouter);
 
 app.post("/paper/orders",async(req,res)=>{
   try{
