@@ -64,6 +64,7 @@ jobs:
             test/market-data-router.test.js \
             test/market-data-shapes.test.js \
             test/market-data-instruments-route-compliance.test.js \
+            test/legacy-market-data-rights-compliance.test.js \
             test/market-feed-event-order.test.js \
             test/market-feed-validation.test.js \
             test/provider-adapter-router.integration.test.js \
