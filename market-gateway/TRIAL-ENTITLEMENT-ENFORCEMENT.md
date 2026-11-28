@@ -13,6 +13,7 @@
   five-day window. Per-account three-attempt/24-hour throttling from PR #333 is
   retained; a keyed HMAC IP hash adds a ten-new-accounts/24-hour shared-IP cap.
   Raw IP addresses and device fingerprints are not stored.
-- Trial claims require `TRIAL_ABUSE_HASH_SECRET` (at least 32 random characters); if it is absent, the claim endpoint fails closed with HTTP 503.
+- Trial claims require `TRIAL_ABUSE_HASH_SECRET` (at least 32 random characters) and an explicitly configured `TRUST_PROXY_HOPS` value from 1 to 5. Missing or invalid configuration fails closed with HTTP 503.
+- `TRUST_PROXY_HOPS` must match the actual trusted reverse-proxy chain in the deployed environment; never trust arbitrary client-supplied `X-Forwarded-For` values.
 - Demo Trading and Market Replay remain available regardless of entitlement.
 - No hosted migration, Production flag change, deployment, or merge is performed.
