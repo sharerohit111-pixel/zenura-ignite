@@ -34,6 +34,7 @@ jobs:
       - name: Syntax-check chart modules
         run: |
           node --check markets/stocks/chart-time-utils.js
+          node --check markets/stocks/chart-depth.js
           node --check markets/stocks/chart-engine.js
           node --check markets/stocks/chart-indicators.js
           node --check markets/stocks/stocks.js
@@ -42,5 +43,7 @@ jobs:
       - name: Verify Demo/Live separation and chart wiring
         run: |
           grep -q 'chart-time-utils.js' markets/stocks/index.html
+          grep -q 'chart-depth.js' markets/stocks/index.html
+          grep -q "mode:'full'" markets/stocks/stocks.js
           grep -q 'chart-engine.js' markets/stocks/index.html
           ! grep -E 'paper-demo-adapter|mock/fixtures|demo-chart-data' market-gateway/server.js market-gateway/supabase-server.js
