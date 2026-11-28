@@ -26,7 +26,7 @@ test("legacy Firebase gateway applies documentary rights gate to token decryptio
 test("legacy Firebase gateway rechecks rights for warm instrument cache, new paper orders and live streams", () => {
   assert.match(section(legacy, 'app.get("/instruments"', "// Historical OHLC candles"), /assertMarketDataRightsApproved\(process\.env\)/);
   assert.match(section(legacy, 'app.post("/paper/orders"', 'app.post("/paper/orders/:orderId/cancel"'), /assertMarketDataRightsApproved\(process\.env\)/);
-  assert.match(section(legacy, 'app.post("/stream"', "app.get("), /assertMarketDataRightsApproved\(process\.env\)/);
+  assert.match(section(legacy, 'app.post("/stream"', "loadProto().then"), /assertMarketDataRightsApproved\(process\.env\)/);
 });
 
 test("Supabase gateway retains rights checks for warm instrument cache and every Upstox market-data token use", () => {
