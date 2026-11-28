@@ -37,6 +37,8 @@ jobs:
           node --check market-gateway/lib/central-market-feed.js
           node --check market-gateway/lib/redis-market-feed-transport.js
           node --check market-gateway/lib/resilient-market-stream.js
+      - name: Install gateway runtime dependencies for route contract tests
+        run: npm install --prefix market-gateway --ignore-scripts --no-audit --no-fund
       - name: Run provider, entitlement, router and feed regression tests
         run: |
           node --test             market-gateway/test/provider-market-data-adapters.test.js             market-gateway/test/fyers-market-data-adapter.test.js             market-gateway/test/fyers-connection-management.test.js             market-gateway/test/provider-paper-trading-policy.test.js             market-gateway/test/market-data-distribution-compliance.test.js             market-gateway/test/market-data-provider-contract.test.js             market-gateway/test/market-data-rights-gate.test.js             market-gateway/test/market-data-router.test.js             market-gateway/test/market-data-shapes.test.js             market-gateway/test/market-data-instruments-route-compliance.test.js             market-gateway/test/resilient-market-stream.test.js             market-gateway/test/central-market-feed.test.js             market-gateway/test/redis-market-feed-transport.test.js             market-gateway/test/redis-market-feed-subscriber.test.js
