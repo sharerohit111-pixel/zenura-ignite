@@ -4,6 +4,8 @@
 -- browser roles cannot bypass that gateway through the older private RPC or tables.
 BEGIN;
 INSERT INTO auth.users(id) VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+INSERT INTO public.market_data_trials(user_id,started_at,ends_at)
+VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc',clock_timestamp(),clock_timestamp()+interval '120 hours');
 DO $trial_security$
 DECLARE
   v_rejected boolean := false;
