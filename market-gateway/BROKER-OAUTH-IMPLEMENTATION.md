@@ -5,7 +5,7 @@ This stage now includes the server-side provider wiring for FYERS v3 and Angel O
 ## Provider flow distinctions
 - Upstox: existing authorization-code flow and Upstox-specific token exchange/storage remain isolated.
 - FYERS v3: authorization-code flow. OAuth state is broker-bound, short-lived and atomically consumed once. The callback exchanges the code server-to-server and stores only an AES-256-GCM token envelope. Daily reauthentication is required; this adapter does not assume refresh-token continuity.
-- Angel One SmartAPI: dedicated authenticated session flow using Client ID, PIN and current TOTP. PIN/TOTP are cleared from parsed request data and local credential references; the encrypted JWT/refresh/feed token bundle is stored server-side. No TOTP generation or storage is implemented.
+- Angel One SmartAPI: dedicated authenticated session flow using Client ID, PIN and current TOTP. PIN/TOTP are cleared from parsed request data and local credential references; the encrypted JWT/refresh/feed token bundle is stored server-side. The authenticated refresh route uses SmartAPI `generateTokens` at session expiry and validates/re-encrypts the returned token bundle. No TOTP generation or storage is implemented.
 
 ## Security boundaries
 - User identity for start/status/disconnect comes only from verified Supabase JWT; callback ownership comes only from the consumed server-side state record.
@@ -14,6 +14,7 @@ This stage now includes the server-side provider wiring for FYERS v3 and Angel O
 - Broker tokens are encrypted with AES-256-GCM and stored in the server-only `broker_connections` table. Browser roles receive no table privileges; RLS is enabled and forced.
 - FYERS status and disconnect operations filter by both authenticated user ID and broker name.
 - Angel One login attempts are throttled per user in PostgreSQL; provider errors are redacted from responses.
+- Angel One refresh and disconnect operations are scoped to the authenticated user and provider; decrypted token references are cleared after use.
 - No affiliate account-opening URLs are used as OAuth redirect URIs.
 - No live market-data stream or order placement is enabled by this integration.
 
