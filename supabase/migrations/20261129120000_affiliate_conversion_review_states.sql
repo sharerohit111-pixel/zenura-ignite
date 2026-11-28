@@ -75,6 +75,7 @@ declare
   v_inserted boolean := false;
   v_reward_inserted boolean := false;
   v_eligible boolean := false;
+  v_existing_status text;
 begin
   if p_broker_name not in ('upstox','fyers','angel_one')
      or p_provider_event_id is null or length(p_provider_event_id) not between 1 and 200
@@ -133,7 +134,13 @@ begin
   v_inserted := found;
 
   if not v_inserted then
-    return jsonb_build_object('status','duplicate_or_terminal_event','rewardIssued',false);
+    select conversion_status into v_existing_status
+      from public.affiliate_conversion_events
+     where broker_name=p_broker_name and provider_event_id=p_provider_event_id;
+    return jsonb_build_object(
+      'status',case when v_existing_status='verified' then 'duplicate_event' else 'duplicate_or_terminal_event' end,
+      'rewardIssued',false
+    );
   end if;
 
   insert into public.premium_entitlements(
