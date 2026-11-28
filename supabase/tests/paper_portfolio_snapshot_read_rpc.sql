@@ -93,6 +93,10 @@ begin
  if jsonb_array_length(v_snapshot#>'{assets,EQUITY,accountingEvents}')<>1 then
    raise exception 'Paired equity cash-ledger evidence must remain in accounting events';
  end if;
+ if v_snapshot#>>'{assets,EQUITY,coverage,executions,complete}'<>'true'
+    or v_snapshot#>>'{assets,EQUITY,coverage,accountingEvents,complete}'<>'true' then
+   raise exception 'Consistent fill and cash-ledger source rows must prove complete coverage';
+ end if;
  if jsonb_array_length(v_snapshot#>'{assets,FUTURES,accountingEvents}')<>1 then
    raise exception 'Futures MTM must remain a separate accounting event';
  end if;
