@@ -55,6 +55,8 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   const availableCashPaise = account.cashPaise - account.reservedCashPaise - account.reservedMarginPaise;
   const blockedCashPaise = account.reservedCashPaise + account.reservedMarginPaise;
   if (!safeInt(availableCashPaise) || !safeInt(blockedCashPaise)) fail("PORTFOLIO_BALANCE_OUT_OF_RANGE");
+  const calculatedMarginDeficitPaise = Math.max(0, blockedCashPaise - account.cashPaise);
+  if (!safeInt(calculatedMarginDeficitPaise) || account.marginDeficitPaise !== calculatedMarginDeficitPaise) fail("PORTFOLIO_MARGIN_DEFICIT_MISMATCH");
 
   const assets = {};
   const allExecutions = [], allOrders = [], allPositions = [], allSettlements = [], allAccountingEvents = [];
