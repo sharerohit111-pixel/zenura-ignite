@@ -146,10 +146,10 @@ test("rate-limit policy enforces per-provider, operation and user windows", () =
   });
   assert.equal(policy.consume("vendor-primary", "quote", { userId: "u1" }).remaining, 1);
   assert.equal(policy.consume("vendor-primary", "quote", { userId: "u1" }).remaining, 0);
-  assert.throws(() => policy.consume("upstox", "quote", { userId: "u1" }), { code: "provider_rate_limited", status: 429 });
-  assert.equal(policy.consume("upstox", "quote", { userId: "u2" }).remaining, 1);
+  assert.throws(() => policy.consume("vendor-primary", "quote", { userId: "u1" }), { code: "provider_rate_limited", status: 429 });
+  assert.equal(policy.consume("vendor-primary", "quote", { userId: "u2" }).remaining, 1);
   now += 1000;
-  assert.equal(policy.consume("upstox", "quote", { userId: "u1" }).remaining, 1);
+  assert.equal(policy.consume("vendor-primary", "quote", { userId: "u1" }).remaining, 1);
 });
 
 
