@@ -100,6 +100,17 @@ function createAffiliateRouter({express,auth,serviceDb,adapters={},now=()=>Date.
         serviceDb.from("affiliate_conversion_events").select("id",{count:"exact",head:true}).eq("user_id",user.id).eq("conversion_status","rejected")
       ]);
       if(clicks.error||events.error||rewards.error||verifiedEvents.error||pendingEvents.error||rejectedEvents.error)throw httpError("Affiliate report is temporarily unavailable.",503);
+      const brokerCountKeys=[],brokerCountPromises=[];
+      for(const broker of ["upstox","fyers","angel_one"]){
+        brokerCountKeys.push(broker+":clicks");
+        brokerCountPromises.push(serviceDb.from("affiliate_clicks").select("id",{count:"exact",head:true}).eq("user_id",user.id).eq("broker_name",broker));
+        for(const status of ["pending","verified","rejected"]){
+          brokerCountKeys.push(broker+":"+status);
+          brokerCountPromises.push(serviceDb.from("affiliate_conversion_events").select("id",{count:"exact",head:true}).eq("user_id",user.id).eq("broker_name",broker).eq("conversion_status",status));
+        }
+      }
+      const brokerCountResults=await Promise.all(brokerCountPromises);
+      if(brokerCountResults.some(result=>result.error))throw httpError("Affiliate broker totals are temporarily unavailable.",503);
       const clickRows=clicks.data||[],eventRows=events.data||[],rewardRows=rewards.data||[];
       const byBroker={
         upstox:{clicks:0,pendingConversions:0,verifiedConversions:0,rejectedConversions:0},
@@ -115,6 +126,12 @@ function createAffiliateRouter({express,auth,serviceDb,adapters={},now=()=>Date.
           if(byBroker[row.broker_name][key]!==undefined)byBroker[row.broker_name][key]++;
         }
       }
+      brokerCountKeys.forEach((key,index)=>{
+        const [broker,metric]=key.split(":");
+        const count=brokerCountResults[index].count??0;
+        if(metric==="clicks")byBroker[broker].clicks=count;
+        else byBroker[broker][metric+"Conversions"]=count;
+      });
       res.set("Cache-Control","private, no-store");
       return res.json({summary:{
         clicks:clicks.count??clickRows.length,
