@@ -67,7 +67,7 @@ begin
   end if;
 
   insert into public.market_data_trials(user_id, started_at, ends_at)
-  values (p_user_id, v_now, v_now + interval '5 days')
+  values (p_user_id, v_now, v_now + interval '120 hours')
   on conflict (user_id) do nothing
   returning * into v_trial;
 
@@ -123,7 +123,7 @@ begin
   where t.user_id = p_user_id
     and t.started_at <= v_now
     and t.ends_at > v_now
-    and t.ends_at = t.started_at + interval '5 days';
+    and extract(epoch from (t.ends_at - t.started_at)) = 432000;
 
   if v_end is not null then
     return query select true, 'free_trial'::text, 'active_five_day_trial'::text, v_end;
