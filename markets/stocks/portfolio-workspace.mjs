@@ -194,5 +194,5 @@ export function exportPortfolioCsv(workspace, section = "executions") {
     ? ["executionId", "asset", "orderId", "side", "quantity", "executionPricePaise", "grossPaise", "chargesPaise", "realizedPnlPaise", "executedAt", "sourceTable", "sourceKey"]
     : Object.keys(rows[0] || {});
   const quote = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
-  return [columns.map(quote).join(","), ...rows.map(row => columns.map(key => quote(row[key])).join(","))].join("\\r\\n");
+  return [columns.map(quote).join(","), ...rows.map(row => columns.map(key => quote(row[key])).join(","))].join("\r\n");
 }
