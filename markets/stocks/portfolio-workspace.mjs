@@ -126,61 +126,19 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   }
 
   const seenIds = new Set(), seenSources = new Set();
-  for (const row of [...allExecutions, ...allSettlements, ...allAccountingEvents]) {
-    const id = row.executionId || row.settlementId || row.eventId;
-    const source = row.sourceTable + "|" + row.sourceKey;
-    if (seenIds.has(id) || seenSources.has(source)) fail("CROSS_ASSET_DUPLICATE_TRADE");
-    seenIds.add(id); seenSources.add(source);
+  for (const row of [
+    ...selectedExecutions.map(x => ({ date: x.executedAt, pnl: x.realizedPnlPaise -
+      (x.asset === "EQUITY" || x.asset === "FUTURES" ? x.chargesPaise : 0) })),
+    ...selectedSettlements.map(x => ({ date: x.settledAt, pnl: x.realizedPnlPaise })),
+    ...futuresPnlEvents.map(x => ({ date: x.eventAt, pnl: x.realizedPnlDeltaPaise - x.chargesPaise }))
+  ]) {
+    const day = row.date.slice(0, 10);
+    const next = (dayPnl.get(day) || 0) + row.pnl;
+    if (!safeInt(next)) fail("PORTFOLIO_DAY_PNL_OUT_OF_RANGE");
+    dayPnl.set(day, next);
   }
 
-  const matches = row => (!filters.asset || row.asset === filters.asset);
-  const selectedExecutions = allExecutions.filter(row => matches(row) && inRange(row.executedAt, filters.from, filters.to));
-  const selectedSettlements = allSettlements.filter(row => matches(row) && inRange(row.settledAt, filters.from, filters.to));
-  const selectedAccountingEvents = allAccountingEvents.filter(row => matches(row) && inRange(row.eventAt, filters.from, filters.to));\n  const selectedOrders = allOrders.filter(row => matches(row) && inRange(row.createdAt, filters.from, filters.to));
-  const futuresPnlEvents = selectedAccountingEvents.filter(row => row.asset === "FUTURES");
-  const allFuturesPnlEvents = allAccountingEvents.filter(row => row.asset === "FUTURES");
-
-  const realizedFor = (executions, settlements, events) => sumSafe([
-    ...executions.map(x => x.realizedPnlPaise),
-    ...settlements.map(x => x.realizedPnlPaise),
-    ...events.map(x => x.realizedPnlDeltaPaise)
-  ]);
-  const chargesFor = (executions, settlements, events) => sumSafe([
-    ...executions.map(x => x.chargesPaise),
-    ...settlements.map(x => x.chargesPaise || 0),
-    ...events.map(x => x.chargesPaise)
-  ]);
-  const periodRealizedPnlPaise = realizedFor(selectedExecutions, selectedSettlements, futuresPnlEvents);
-  const overallRealizedObservedPaise = realizedFor(allExecutions, allSettlements, allFuturesPnlEvents);
-  const periodChargesPaise = chargesFor(selectedExecutions, selectedSettlements, futuresPnlEvents);
-  const overallChargesObservedPaise = chargesFor(allExecutions, allSettlements, allFuturesPnlEvents);
-
-  const lifetimeComplete = Object.values(assets).every(a =>
-    a.coverage.executions.complete === true && a.coverage.executions.scope === "LIFETIME" &&
-    a.coverage.settlements.complete === true && a.coverage.settlements.scope === "LIFETIME" &&
-    a.coverage.accountingEvents.complete === true && a.coverage.accountingEvents.scope === "LIFETIME");
-
-  const markMap = new Map();
-  if (!Array.isArray(snapshot.marks.items)) fail("INVALID_PORTFOLIO_MARKS");
-  for (const mark of snapshot.marks.items) {
-    if (!mark || typeof mark.instrumentKey !== "string" || markMap.has(mark.instrumentKey)) fail("DUPLICATE_PORTFOLIO_MARK");
-    markMap.set(mark.instrumentKey, mark);
-  }
-  const markSetAsOf = dateMs(snapshot.marks.asOf);
-  let unrealizedTotal = 0, valuationComplete = Number.isFinite(markSetAsOf);
-  const positions = allPositions.filter(matches).map(position => {
-    const mark = markMap.get(position.instrumentKey);
-    const valid = !!mark && mark.markSetId === snapshot.marks.markSetId &&
-      Number.isSafeInteger(mark.pricePaise) && mark.pricePaise > 0 &&
-      mark.stale === false && Number.isFinite(dateMs(mark.asOf)) &&
-      dateMs(mark.asOf) <= markSetAsOf && markSetAsOf <= dateMs(snapshot.asOf);
-    const signedQuantity = position.asset === "FUTURES" && position.side === "SHORT"
-      ? -position.quantity : position.quantity;
-    const unrealized = valid ? (mark.pricePaise - position.averagePricePaise) * signedQuantity : null;
-    if (unrealized !== null && !safeInt(unrealized)) fail("PORTFOLIO_UNREALIZED_OUT_OF_RANGE");
-    if (unrealized === null) valuationComplete = false;
-    else unrealizedTotal += unrealized;
-    return Object.freeze({ ...position, markPricePaise: valid ? mark.pricePaise : null,
+  return Object.freeze({ ...position, markPricePaise: valid ? mark.pricePaise : null,
       unrealizedPnlPaise: unrealized });
   });
   if (!safeInt(unrealizedTotal)) fail("PORTFOLIO_UNREALIZED_OUT_OF_RANGE");
@@ -220,7 +178,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     chargesPaise: periodChargesPaise, overallChargesPaise,
     observedOverallChargesPaise: overallChargesObservedPaise,
     unrealizedPnlPaise: valuationComplete ? unrealizedTotal : null,
-    totalPnlPaise: overallTotalPnlPaise,
+    totalPnlPaise: overallTotalPnlPaise,\n    pnlSemantics: "net realized P&L (Equity/Futures charges deducted once; Options realized values are already net) + unrealized P&L before estimated exit charges",
     valuationComplete, lifetimeComplete,
     dayWiseRealizedPnlPaise: Object.freeze(Object.fromEntries(dayPnl)),
     dateFilter: Object.freeze({ from: filters.from || null, to: filters.to || null, asset: filters.asset || null }),
