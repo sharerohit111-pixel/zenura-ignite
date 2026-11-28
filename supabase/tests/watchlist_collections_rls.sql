@@ -1,0 +1,66 @@
+-- Disposable PostgreSQL regression: authenticated users must never read or mutate another user's Watchlists.
+begin;
+insert into auth.users(id) values
+ ('a1000000-0000-4000-8000-000000000001'),
+ ('b2000000-0000-4000-8000-000000000002')
+on conflict (id) do nothing;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','a1000000-0000-4000-8000-000000000001',true);
+insert into public.paper_watchlist_collections(user_id,name,instrument_keys,is_default)
+values ('a1000000-0000-4000-8000-000000000001','Alice private list',array['NSE_EQ|ALICE'],true);
+select set_config('request.jwt.claim.sub','b2000000-0000-4000-8000-000000000002',true);
+do $$
+begin
+  if exists(select 1 from public.paper_watchlist_collections where name='Alice private list') then
+    raise exception 'User B can read User A Watchlist data';
+  end if;
+  if (select count(*) from public.paper_watchlist_collections)<>0 then
+    raise exception 'User B sees rows outside their own account';
+  end if;
+end
+$$;
+insert into public.paper_watchlist_collections(user_id,name,instrument_keys,is_default)
+values ('b2000000-0000-4000-8000-000000000002','Bob private list',array['NSE_EQ|BOB'],true);
+do $$
+begin
+  if exists(select 1 from public.paper_watchlist_collections where name='Alice private list') then
+    raise exception 'User B can see Alice list after creating their own list';
+  end if;
+  if not exists(select 1 from public.paper_watchlist_collections where name='Bob private list') then
+    raise exception 'User B cannot read their own Watchlist';
+  end if;
+end
+$$;
+do $$
+begin
+  begin
+    insert into public.paper_watchlist_collections(user_id,name)
+    values ('a1000000-0000-4000-8000-000000000001','Spoofed owner');
+    raise exception 'User B inserted a Watchlist row for User A';
+  exception when insufficient_privilege then
+    null;
+  end;
+end
+$$;
+do $$
+begin
+  begin
+    insert into public.paper_watchlist_alert_rules(user_id,collection_id,instrument_key,condition,threshold)
+    select 'b2000000-0000-4000-8000-000000000002',id,'NSE_EQ|ALICE','PRICE_ABOVE',100
+      from public.paper_watchlist_collections where name='Bob private list';
+    -- This own-collection alert is allowed; cross-owner FK is checked separately below.
+  exception when others then
+    raise;
+  end;
+  begin
+    insert into public.paper_watchlist_alert_rules(user_id,collection_id,instrument_key,condition,threshold)
+    values ('b2000000-0000-4000-8000-000000000002',
+      (select id from public.paper_watchlist_collections where name='Alice private list'),
+      'NSE_EQ|ALICE','PRICE_ABOVE',100);
+    raise exception 'Cross-owner alert-to-collection reference was accepted';
+  exception when foreign_key_violation then
+    null;
+  end;
+end
+$$;
+rollback;
