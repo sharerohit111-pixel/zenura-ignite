@@ -2,6 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
+const { createRedisSubscriberLifecycle } = require("../lib/redis-subscriber-lifecycle");
 const {
   CHANNEL_PATTERN,
   createRedisMarketFeedSubscriber,
