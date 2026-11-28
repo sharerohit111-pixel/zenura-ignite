@@ -77,6 +77,9 @@ test("affiliate report is rendered using text nodes from the authenticated repor
   assert.match(html, /data-affiliate-report-summary/);
   assert.match(modal, /window\.ZENURA_GET_AFFILIATE_REPORT\(\)/);
   assert.match(modal, /cell\.textContent = value/);
+  assert.match(modal, /pendingConversions/);
+  assert.match(modal, /rejectedConversions/);
+  assert.match(html, /<th>Pending<\/th><th>Verified<\/th><th>Rejected<\/th>/);
   assert.match(connector, /api\("\/affiliate\/report"\)/);
 });
 test("tracked referral redirect trims only trailing URL slashes", () => {
