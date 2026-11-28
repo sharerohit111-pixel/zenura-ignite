@@ -1,6 +1,7 @@
 "use strict";
 
 const express = require("express");
+const net = require("node:net");
 const { encryptUpstoxToken, decryptUpstoxToken } = require("./upstox-token-crypto");
 const { nextAngelOneSessionExpiry } = require("./angel-one-smartapi");
 
@@ -22,14 +23,15 @@ function createAngelOneRefreshRouter({ auth, serviceDb, fetchProvider, readProvi
     let payload = null;
     try {
       const { user } = await auth(req);
-      if (!apiKey || !encryptionKey || !clientLocalIp || !clientPublicIp || !macAddress) {
+      if (!apiKey || !encryptionKey || net.isIP(clientLocalIp) !== 4 || net.isIP(clientPublicIp) !== 4
+        || !/^(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(macAddress) || !["WEB", "MOBILE"].includes(sourceId)) {
         return res.status(503).json({ error: "Angel One refresh server configuration is incomplete." });
       }
       const { data: row, error: readError } = await serviceDb.from("broker_connections")
         .select("access_token_ciphertext,token_expires_at,provider_account_ref,connection_status")
         .eq("user_id", user.id).eq("broker_name", "angel_one").maybeSingle();
       if (readError) return res.status(503).json({ error: "Angel One connection could not be read." });
-      if (!row?.access_token_ciphertext || !row.provider_account_ref) {
+      if (row?.connection_status !== "connected" || !row.access_token_ciphertext || !row.provider_account_ref) {
         return res.status(409).json({ error: "No refreshable Angel One session exists. Reconnect your account." });
       }
       try { session = JSON.parse(decryptUpstoxToken(row.access_token_ciphertext, encryptionKey)); }
