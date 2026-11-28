@@ -162,12 +162,16 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   const periodChargesPaise = chargesFor(selectedExecutions, selectedSettlements, futuresPnlEvents);
   const overallChargesObservedPaise = chargesFor(allExecutions, allSettlements, allFuturesPnlEvents);
 
-  const lifetimeComplete = Object.values(assets).every(a =>
-    a.coverage.positions.complete === true && a.coverage.positions.scope === "LIFETIME" &&
-    a.coverage.orders.complete === true && a.coverage.orders.scope === "LIFETIME" &&
-    a.coverage.executions.complete === true && a.coverage.executions.scope === "LIFETIME" &&
-    a.coverage.settlements.complete === true && a.coverage.settlements.scope === "LIFETIME" &&
-    a.coverage.accountingEvents.complete === true && a.coverage.accountingEvents.scope === "LIFETIME");
+  const coverageComplete = assetData =>
+    assetData.coverage.positions.complete === true && assetData.coverage.positions.scope === "LIFETIME" &&
+    assetData.coverage.orders.complete === true && assetData.coverage.orders.scope === "LIFETIME" &&
+    assetData.coverage.executions.complete === true && assetData.coverage.executions.scope === "LIFETIME" &&
+    assetData.coverage.settlements.complete === true && assetData.coverage.settlements.scope === "LIFETIME" &&
+    assetData.coverage.accountingEvents.complete === true && assetData.coverage.accountingEvents.scope === "LIFETIME";
+  const lifetimeComplete = Object.values(assets).every(coverageComplete);
+  const periodCoverageComplete = Object.entries(assets)
+    .filter(([asset]) => !filters.asset || asset === filters.asset)
+    .every(([, assetData]) => coverageComplete(assetData));
 
   const markMap = new Map();
   if (!Array.isArray(snapshot.marks.items)) fail("INVALID_PORTFOLIO_MARKS");
@@ -232,7 +236,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
     unrealizedPnlPaise: valuationComplete ? unrealizedTotal : null,
     totalPnlPaise: overallTotalPnlPaise,
     pnlSemantics: "net realized P&L (Equity/Futures charges deducted once; Options realized values are already net) + unrealized P&L before estimated exit charges",
-    valuationComplete, lifetimeComplete,
+    valuationComplete, lifetimeComplete, periodCoverageComplete,
     dayWiseRealizedPnlPaise: Object.freeze(Object.fromEntries(dayPnl)),
     dateFilter: Object.freeze({ from: filters.from || null, to: filters.to || null, asset: filters.asset || null }),
     diagnostics: Object.freeze(Array.isArray(snapshot.diagnostics) ? [...snapshot.diagnostics] : [])
