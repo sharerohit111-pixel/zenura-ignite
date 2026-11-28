@@ -138,12 +138,12 @@ select (public.create_premium_payment_order(
   'a8b6c2f0-1e2d-4f30-9a10-000000000329','month_3','premium-test-key-0002'
 )->'order'->>'id')::uuid as id;
 select pg_temp.is(
-  public.attach_premium_payment_provider_order((select id from premium_test_failed_order),'a8b6c2f0-1e2d-4f30-9a10-000000000329','order_test_0002',repeat('d',64)),
+  public.attach_premium_payment_provider_order((select id from premium_test_failed_order),'a8b6c2f0-1e2d-4f30-9a10-000000000329','order_test0002',repeat('d',64)),
   true,
   'second provider order is attached for failure-path test'
 );
 select pg_temp.is(
-  public.process_premium_payment_event('evt_test_failed_0001','payment.failed','order_test_0002','pay_test_0002',19900,'INR',repeat('e',64),now())->>'status',
+  public.process_premium_payment_event('evt_test_failed_0001','payment.failed','order_test0002','pay_test_0002',19900,'INR',repeat('e',64),now())->>'status',
   'failed',
   'failed payment event is recorded without entitlement activation'
 );
