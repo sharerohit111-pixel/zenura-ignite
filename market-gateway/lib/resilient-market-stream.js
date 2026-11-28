@@ -8,9 +8,9 @@ function createResilientMarketStream({connect,onEvent,onStatus=()=>{},heartbeatT
  async function closeConnection(){const current=connection;connection=null;if(current&&typeof current.close==="function"){try{await current.close();}catch(_){}}}
  async function connectOnce(runId){
   if(runId!==generation||state==="stopped")return;emitStatus("connecting");
-  try{const opened=await connect({onEvent(event){if(runId===generation&&state==="connected")onEvent(event);},onHeartbeat(atMs=Date.now()){if(runId!==generation||state!=="connected")return;lastHeartbeatAtMs=atMs;armHeartbeat(runId);emitStatus("connected");},onError(error){if(runId===generation&&state==="connected")void disconnectAndRetry(runId,error&&error.code||"provider_stream_error");}});
+  try{const opened=await connect({onEvent(event){if(runId===generation&&state==="connected")onEvent(event);},onHeartbeat(atMs=Date.now()){if(runId!==generation||state!=="connected")return;lastHeartbeatAtMs=atMs;attempts=0;armHeartbeat(runId);emitStatus("connected");},onError(error){if(runId===generation&&state==="connected")void disconnectAndRetry(runId,error&&error.code||"provider_stream_error");}});
    if(!opened||typeof opened.close!=="function")throw Object.assign(new Error("Provider stream must return close()."),{code:"invalid_provider_stream"});
-   if(runId!==generation||state==="stopped"){await opened.close();return;}connection=opened;attempts=0;emitStatus("connected");armHeartbeat(runId);
+   if(runId!==generation||state==="stopped"){await opened.close();return;}connection=opened;emitStatus("connected");armHeartbeat(runId);
   }catch(error){if(runId===generation)await disconnectAndRetry(runId,error&&error.code||"provider_connect_failed");}
  }
  async function disconnectAndRetry(runId,code){
