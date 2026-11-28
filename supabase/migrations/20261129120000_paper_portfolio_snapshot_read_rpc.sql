@@ -275,7 +275,7 @@ begin
       'currency',v_account.currency,'startingCashPaise',v_account.starting_cash_paise,
       'cashPaise',v_account.cash_paise,'reservedCashPaise',v_account.reserved_cash_paise,
       'reservedMarginPaise',v_account.reserved_margin_paise,
-      'marginDeficitPaise',greatest(0::bigint,v_account.reserved_cash_paise+v_account.reserved_margin_paise-v_account.cash_paise),
+      'marginDeficitPaise',v_account.margin_deficit_paise,
       'version',v_account.version
     ),
     'assets',jsonb_build_object(
