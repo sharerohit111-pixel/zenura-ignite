@@ -29,13 +29,15 @@
 - `lib/fyers-market-data-adapter.js`: isolated injected FYERS adapter for quotes, depth, historical candles, instrument master and stream handles.
 - `lib/provider-market-data-adapters.js`: existing Upstox and Angel One adapters retained.
 - `lib/provider-paper-trading-policy.js`: Upstox public multi-user display is blocked by policy; FYERS and Angel One require explicit rights and regulatory approval; unknown providers fail closed. Dhan and Zerodha remain excluded.
-- `lib/resilient-market-stream.js`: injected provider-neutral heartbeat watchdog and bounded exponential reconnect supervisor. Heartbeats are separate from trade ticks; stale callbacks are rejected by generation; reconnect attempts are capped; stop cancels timers and closes transport.
+- `lib/resilient-market-stream.js`: injected provider-neutral heartbeat watchdog and bounded exponential reconnect supervisor. Heartbeats are separate from trade ticks; stale callbacks are rejected by generation; reconnect attempts are capped; stop cancels timers and closes transport. Retry budget now persists across short-lived socket opens and resets only after a verified heartbeat, preventing an endless reconnect loop when each connection opens but never becomes healthy.
 - Existing router and central feed retain dual documentary approvals, provider entitlements, source attribution, freshness validation, bounded queues and fail-closed publishing.
 - Demo remains deterministic synthetic fixtures only. No provider fallback may populate Demo or bypass rights checks.
 
 ## Verification status
 - Focused Workstream 5 GitHub Actions run 46196918013 on commit `7217a6c47967b0cca4b4901979cf47f3c413c650`: **74 tests passed, 0 failed**. This includes provider adapters, entitlement and distribution policy, router, instrument route contract, central feed, Redis transport and heartbeat/reconnect tests.
 - A broader market-gateway regression run exposed one stale test assertion that still classified FYERS as prohibited. The assertion was corrected to match the updated approval-required policy. The full gateway suite has **not** been rerun after that correction; do not label the full suite passed.
+- Follow-up regression CI run **46197507416** on head `f49ba7d53147a0f051afa312e48cbb3f1313002e` passed. Coverage was expanded to include provider failover/router, rights gate, distribution compliance, instrument route contract, provider health, stream lifecycle/reconnect, Upstox and Angel One decoders, and FYERS connection management.
+- The reconnect-budget regression test verifies that repeated connections without heartbeat exhaust the finite retry budget, while a verified heartbeat resets the budget for a subsequent recovery cycle.
 - Provider SDK binary decoding, exact provider heartbeat-frame semantics, auth-expiry reconnect, cross-process worker lease, end-to-end provider failover, browser Demo-vs-Live isolation and licensed NSE/BSE distribution remain release blockers.
 
 ## Release blockers
