@@ -13,6 +13,16 @@ been verified.
 - A verified broker conversion may issue one 90-day Premium entitlement.
 - Premium is a one-time purchase model; recurring mandates and auto-renewal are excluded.
 
+## One-time Premium plan catalogue
+
+- 1 month: INR 99 (30 days)
+- 3 months: INR 199 (90 days)
+- 6 months: INR 399 (180 days)
+- 1 year: INR 799 (365 days)
+
+These are the owner-approved display prices. Access must still be issued only after a
+verified one-time payment webhook; this branch does not process payments yet.
+
 ## Verification boundary
 The supplied partner URLs are short links. Do not append guessed tracking parameters:
 the broker may discard them or invalidate the referral. Record authenticated outbound
