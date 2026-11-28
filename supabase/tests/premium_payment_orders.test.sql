@@ -1,9 +1,17 @@
 begin;
-select plan(24);
+select plan(25);
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,created_at,updated_at)
 values('a8b6c2f0-1e2d-4f30-9a10-000000000329','authenticated','authenticated','premium-payments-test@zenura.invalid','',now(),now(),now())
 on conflict(id) do nothing;
+
+insert into public.premium_entitlements(user_id,source,source_reference,status,starts_at,ends_at)
+values('a8b6c2f0-1e2d-4f30-9a10-000000000329','admin_grant','premium-test-expired-entitlement','active',now()-interval '40 days',now()-interval '10 days');
+select is(
+  (public.get_premium_payment_history('a8b6c2f0-1e2d-4f30-9a10-000000000329')->'entitlements'->0->>'status'),
+  'expired',
+  'payment history derives expired access from ends_at instead of displaying stale active status'
+);
 
 create temporary table premium_test_paid_order as
 select (public.create_premium_payment_order(
