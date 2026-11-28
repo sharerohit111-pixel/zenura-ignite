@@ -7,6 +7,8 @@ on:
       - "markets/stocks/chart-indicators.js"
       - "markets/stocks/stocks.js"
       - "markets/stocks/index.html"
+      - "markets/stocks/stocks.js"
+      - "markets/language-toggle.js"
       - "markets/service-worker.js"
       - "market-gateway/test/chart-time-utils.test.js"
       - ".github/workflows/s-trade-chart-indicators.yml"
@@ -19,6 +21,8 @@ on:
       - "markets/stocks/chart-indicators.js"
       - "markets/stocks/stocks.js"
       - "markets/stocks/index.html"
+      - "markets/stocks/stocks.js"
+      - "markets/language-toggle.js"
       - "markets/service-worker.js"
       - "market-gateway/test/chart-time-utils.test.js"
       - ".github/workflows/s-trade-chart-indicators.yml"
@@ -40,6 +44,7 @@ jobs:
           node --check markets/stocks/chart-engine.js
           node --check markets/stocks/chart-indicators.js
           node --check markets/stocks/stocks.js
+          node --check markets/language-toggle.js
       - name: Run chart period and freshness regression tests
         run: node --test market-gateway/test/chart-time-utils.test.js
       - name: Verify Demo/Live separation and chart wiring
@@ -50,5 +55,6 @@ jobs:
           grep -q 'stocks/chart-depth.js' markets/service-worker.js
           grep -q 'zenura-markets-shell-v3' markets/service-worker.js
           grep -q "mode:'full'" markets/stocks/stocks.js
+          grep -q 'LIVE MARKET DEPTH' markets/language-toggle.js
           grep -q 'chart-engine.js' markets/stocks/index.html
           ! grep -E 'paper-demo-adapter|mock/fixtures|demo-chart-data' market-gateway/server.js market-gateway/supabase-server.js
