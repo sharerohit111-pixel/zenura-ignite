@@ -30,7 +30,7 @@ function snapshot() {
     snapshotId: "snap-1", snapshotVersion: 1, asOf: "2026-11-28T10:01:00+05:30",
     mode: "DUMMY", simulationOnly: true, ledgerReconciled: false,
     snapshotConsistency: "unverified",
-    account: { cashPaise: 1000000, reservedCashPaise: 100000, reservedMarginPaise: 50000 },
+    account: { cashPaise: 1000000, reservedCashPaise: 100000, reservedMarginPaise: 50000, marginDeficitPaise: 0 },
     assets, marks: { markSetId: "marks-1", asOf: "2026-11-28T10:01:00+05:30",
       items: [{ instrumentKey: "MOCK|NSE|ABC", markSetId: "marks-1",
         pricePaise: 11000, stale: false, asOf: "2026-11-28T10:00:00+05:30" }] },
