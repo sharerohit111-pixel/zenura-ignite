@@ -121,7 +121,7 @@ test("stale first provider is rejected and only fresh authorized fallback can se
   const fresh = provider("vendor-fallback", async () => quote("vendor-fallback"));
   const router = makeRouter([["vendor-primary", stale], ["vendor-fallback", fresh]]);
   const result = await router.route("quote", {}, request);
-  assert.equal(result.providerId, "angelone");
+  assert.equal(result.providerId, "vendor-fallback");
 });
 
 test("fails closed when all sources are stale or unhealthy", async () => {
@@ -145,7 +145,7 @@ test("rate-limit policy enforces per-provider, operation and user windows", () =
     clock: () => now,
   });
   assert.equal(policy.consume("vendor-primary", "quote", { userId: "u1" }).remaining, 1);
-  assert.equal(policy.consume("upstox", "quote", { userId: "u1" }).remaining, 0);
+  assert.equal(policy.consume("vendor-primary", "quote", { userId: "u1" }).remaining, 0);
   assert.throws(() => policy.consume("upstox", "quote", { userId: "u1" }), { code: "provider_rate_limited", status: 429 });
   assert.equal(policy.consume("upstox", "quote", { userId: "u2" }).remaining, 1);
   now += 1000;
