@@ -1,6 +1,7 @@
 "use strict";
 
 const { WebSocketServer, WebSocket } = require("ws");
+const { userBrokerFeedsEnabled } = require("./user-broker-feed-gate");
 
 const DEFAULT_PATH = "/market-feed/ws";
 const MAX_CONNECTIONS = 1000;
@@ -10,7 +11,7 @@ function createUserIsolatedMarketFeedWebSocketProxy({
   ticketStore,
   fanout,
   allowedOrigins,
-  isEnabled = () => false,
+  isEnabled = () => userBrokerFeedsEnabled(process.env),
   path = DEFAULT_PATH,
   maxConnections = MAX_CONNECTIONS,
   logger = () => {},
