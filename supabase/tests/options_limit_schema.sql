@@ -31,12 +31,16 @@ begin
     raise exception 'Options LIMIT browser grants are not read-only';
   end if;
 
-  if not has_table_privilege('service_role','public.paper_option_limit_orders','INSERT')
-     or not has_table_privilege('service_role','public.paper_option_limit_orders','UPDATE')
-     or not has_table_privilege('service_role','public.paper_option_limit_fills','INSERT')
+  if not has_table_privilege('service_role','public.paper_option_limit_orders','SELECT')
+     or not has_table_privilege('service_role','public.paper_option_limit_fills','SELECT')
+     or has_table_privilege('service_role','public.paper_option_limit_orders','INSERT')
+     or has_table_privilege('service_role','public.paper_option_limit_orders','UPDATE')
+     or has_table_privilege('service_role','public.paper_option_limit_orders','DELETE')
+     or has_table_privilege('service_role','public.paper_option_limit_fills','INSERT')
      or has_table_privilege('service_role','public.paper_option_limit_fills','UPDATE')
-     or has_table_privilege('service_role','public.paper_option_limit_fills','DELETE') then
-    raise exception 'Options LIMIT service-role grants violate the append-only fill ledger contract';
+     or has_table_privilege('service_role','public.paper_option_limit_fills','DELETE')
+     or has_table_privilege('service_role','public.paper_option_limit_fills','TRUNCATE') then
+    raise exception 'Options LIMIT tables must be read-only to service_role; lifecycle writes use atomic SECURITY DEFINER RPCs';
   end if;
 
   select pg_get_constraintdef(c.oid) into v_definition
