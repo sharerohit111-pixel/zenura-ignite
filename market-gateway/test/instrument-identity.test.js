@@ -140,3 +140,32 @@ test("maps provider-specific symbols to the same canonical identity", () => {
   assert.equal(mappings[0].instrumentId, mappings[1].instrumentId);
   assert.throws(() => buildProviderSymbolMap([upstox, upstox]), /Duplicate provider mapping key/);
 });
+
+test("provider symbol map rejects canonical identity tampering after artifact attestation", () => {
+  const base = buildInstrumentMaster({ ...META, records: [equity()] });
+  const attested = attestMaster(base);
+  const tampered = {
+   ...attested,
+   instruments: [Object.freeze({ ...attested.instruments[0], instrumentId: "EQ:NSE:INE999999999" })],
+  };
+  assert.throws(() => buildProviderSymbolMap([tampered]), { code: "invalid_instrument_master" });
+});
+
+test("provider symbol keys are exchange-scoped but collide within one provider and exchange", () => {
+  const nse = attestMaster(buildInstrumentMaster({
+   ...META, records: [equity({ providerInstrumentKey: "SHARED-NATIVE-KEY" })],
+  }));
+  const bse = attestMaster(buildInstrumentMaster({
+   ...META, exchange: "BSE",
+   records: [equity({ segment: "BSE_EQ", providerInstrumentKey: "SHARED-NATIVE-KEY" })],
+  }), { sourceUrl: "https://provider.example/bse-master.gz", ingestionId: "bse-ingestion-1", publicationReference: "bse-publication" });
+  const exchangeScoped = buildProviderSymbolMap([nse, bse]);
+  assert.equal(exchangeScoped.length, 2);
+  assert.deepEqual(exchangeScoped.map(x => x.exchange).sort(), ["BSE", "NSE"]);
+
+  const conflicting = attestMaster(buildInstrumentMaster({
+   ...META, sourceSha256: "b".repeat(64),
+   records: [equity({ providerInstrumentKey: "SHARED-NATIVE-KEY", isin: "INE987654321", symbol: "XYZ", providerSymbol: "XYZ-EQ" })],
+  }), { sourceUrl: "https://provider.example/second-master.gz", ingestionId: "second-ingestion-1", publicationReference: "second-publication" });
+  assert.throws(() => buildProviderSymbolMap([nse, conflicting]), /collision/i);
+});
