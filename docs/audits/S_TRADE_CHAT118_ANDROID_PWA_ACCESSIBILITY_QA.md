@@ -103,3 +103,13 @@ These findings are documentation-only. No application runtime source was changed
 - Exact-head workflow lookup for commit `420d70c622fda0717572af0cb1212ff783bf2d96` returned no associated PR workflow runs at the time checked.
 - Result: absence of a run is explained by workflow trigger scope/path filters; it is NOT a passing test result. No workflow was dispatched, no runtime source was changed, and no CI status is represented as PASS.
 - Safe next step: run the existing Demo/PWA validation workflow against an appropriate QA branch through an authorized Actions dispatch or add a narrowly scoped, non-deploying QA workflow after reviewing repository workflow policy. Keep all release/deploy workflows out of scope.
+
+
+## Isolated QA workflow added (2026-11-29)
+
+- Added `.github/workflows/s-trade-chat118-qa.yml` on this QA branch.
+- It is restricted to push events on this exact QA branch and changes to this audit document/workflow file; it grants only `contents: read`.
+- It runs relevant JavaScript syntax checks, parses the four canonical Demo fixtures, runs the existing Demo/PWA regression test set, installs isolated Playwright/axe dependencies, and executes the existing Chromium desktop/mobile, keyboard/reconnect and terminal-page browser smoke scripts.
+- The workflow contains no deploy, publish, Supabase, broker, credential, or Crypto steps.
+- The workflow file was added in commit `8b53fbcc33936ccf1daf947cc4ff9ab9aeac41c6`. The available workflow-run lookup helper only reports pull-request-triggered runs, so it cannot confirm this push-triggered run. Until a run and its job logs are visible in GitHub Actions, execution remains NOT VERIFIED and no tests are marked PASS.
+- Physical Android Chrome installation, hardware safe-area/touch validation and TalkBack still require an actual Android device and are not covered by hosted Chromium.
