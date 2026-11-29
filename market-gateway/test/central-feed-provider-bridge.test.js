@@ -8,21 +8,30 @@ function harness(overrides = {}) {
   const opened = [];
   const attachments = [];
   let healthCalls = 0;
+  const adapterOverrides = overrides.adapter || {};
   const adapter = {
+    ...adapterOverrides,
     providerId: "fyers",
-    async getHealth() { healthCalls += 1; return { healthy: true }; },
-    async openStream(args) {
-      const stream = { closed: 0, async close() { this.closed += 1; } };
-      opened.push({ args, stream });
-      return {
-        providerId: "fyers",
-        instrumentId: args.instrumentId,
-        exchange: args.exchange,
-        entitlementReference: args.entitlementReference,
-        stream,
-      };
+    async getHealth() {
+      healthCalls += 1;
+      return adapterOverrides.getHealth ? adapterOverrides.getHealth() : { healthy: true };
     },
-    ...overrides.adapter,
+    async openStream(args) {
+      const result = adapterOverrides.openStream
+        ? await adapterOverrides.openStream(args)
+        : (() => {
+            const stream = { closed: 0, async close() { this.closed += 1; } };
+            return {
+              providerId: "fyers",
+              instrumentId: args.instrumentId,
+              exchange: args.exchange,
+              entitlementReference: args.entitlementReference,
+              stream,
+            };
+          })();
+      if (result?.stream) opened.push({ args, stream: result.stream });
+      return result;
+    },
   };
   const bridge = createCentralFeedProviderBridge({
     adapter,
