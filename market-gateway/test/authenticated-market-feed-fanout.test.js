@@ -198,3 +198,29 @@ test("revocation during an awaited fanout send skips clients not yet dispatched"
   assert.equal(await dispatching, 1);
   assert.deepEqual(deliveredToRevoked, []);
 });
+
+
+test("revocation during asynchronous authorization prevents a late subscription from registering", async () => {
+  let releaseAuthorization;
+  let authorizationStarted;
+  const started = new Promise((resolve) => { authorizationStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseAuthorization = resolve; });
+  const fanout = makeFanout({
+    authorizeInstrument: async () => {
+      authorizationStarted();
+      await gate;
+      return { allowed: true, entitlementReference: "approved-entitlement" };
+    },
+  });
+  const subscribing = fanout.subscribe({
+    credential: { userId: "revoked-during-auth", tenantId: "tenant" },
+    instruments: ["NSE:AAA"],
+    send: async () => {},
+  });
+  await started;
+  assert.equal(fanout.revokePrincipal({ userId: "revoked-during-auth", tenantId: "tenant" }), 0);
+  releaseAuthorization();
+  await assert.rejects(subscribing, { code: "market_feed_subscription_revoked" });
+  assert.equal(fanout.getStatus().connectionCount, 0);
+  assert.equal(await fanout.dispatch({ instrumentId: "NSE:AAA" }), 0);
+});
