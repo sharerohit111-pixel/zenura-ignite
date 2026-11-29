@@ -1,7 +1,7 @@
 "use strict";
 
 const test=require("node:test");
-const {createHash}=require("node:crypto");
+const {createHash}=require("node:crypto");const {gzipSync}=require("node:zlib");
 const assert=require("node:assert/strict");
 const { createUpstoxMarketDataAdapter, createAngelOneMarketDataAdapter, istTimestamp }=require("../lib/provider-market-data-adapters");
 const { normalizeMarketDataSnapshot }=require("../lib/market-data-provider-contract");
@@ -18,7 +18,7 @@ function clientFor(provider,quote){
   getQuote:async()=>quote(),
   getCandles:async()=>provider==="upstox"?{status:"success",data:{candles:[[new Date(NOW-60000).toISOString(),123,125,122,124,100]]}}:{status:true,data:[[new Date(NOW-60000).toISOString(),123,125,122,124,100]]},
   getDepth:async()=>null,
-  downloadInstrumentMasterArtifact:async()=>{const artifactBytes=Buffer.from("captured-instrument-master");return {sourceUrl:"https://provider.example/instruments.gz",capturedAtMs:NOW-500,byteLength:artifactBytes.length,sha256:createHash("sha256").update(artifactBytes).digest("hex"),artifactBytes,payload:[{instrumentId:args.instrumentId,exchange:"NSE"}]};},
+  downloadInstrumentMasterArtifact:async()=>{const artifactBytes=gzipSync(Buffer.from(JSON.stringify([{instrumentId:args.instrumentId,exchange:"NSE"}])));return {sourceUrl:"https://provider.example/instruments.gz",capturedAtMs:NOW-500,byteLength:artifactBytes.length,sha256:createHash("sha256").update(artifactBytes).digest("hex"),artifactBytes,payload:[{instrumentId:args.instrumentId,exchange:"NSE"}]};},
   normalizeInstrument:row=>row,
   openStream:async()=>({close(){},subscribe(){}}),
  };
