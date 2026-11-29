@@ -11,6 +11,7 @@ const {downloadInstrumentMaster}=require("./lib/instrument-master-download");
 const {validateUpstoxFeedUrl}=require("./lib/upstox-feed-url");
 const {WATCHLIST_NAMES,normalizeWatchlists,mergeWatchlistUpdate}=require("./lib/watchlists");
 const {isUuid,makeOrderId,makeOrderFingerprint}=require("./lib/order-idempotency");
+const {encodeHistoryCursor,decodeHistoryCursor,historyCursorFilter}=require("./lib/history-cursor");
 const {normalizeProductMode}=require("./lib/product-mode");
 const {parseLimitPricePaise}=require("./lib/limit-price");
 const {normalizeProviderQuote}=require("./lib/provider-quote");
@@ -586,11 +587,16 @@ app.get("/paper/orders",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),raw=String(req.query.limit??"50");
     if(!/^\d+$/.test(raw)||Number(raw)<1)return res.status(400).json({error:"Order history limit must be a whole number from 1 to 100."});
-    const limit=Math.min(Number(raw),100);
-    const {data,error}=await userDb.from("paper_orders").select("*").eq("user_id",user.id).order("created_at",{ascending:false}).limit(limit);
+    const limit=Math.min(Number(raw),100),cursor=decodeHistoryCursor(req.query.cursor);
+    let query=userDb.from("paper_orders").select("*").eq("user_id",user.id);
+    const cursorFilter=historyCursorFilter(cursor);
+    if(cursorFilter)query=query.or(cursorFilter);
+    const {data,error}=await query.order("created_at",{ascending:false}).order("order_id",{ascending:false}).limit(limit+1);
     if(error)throw Object.assign(new Error("Paper order history could not be loaded."),{status:503});
-    const orders=(data||[]).map(o=>({id:o.order_id,tradingSymbol:o.trading_symbol,exchange:o.exchange,side:o.side,quantity:o.quantity,product:o.product,executionPricePaise:o.execution_price_paise,limitPricePaise:o.limit_price_paise,grossPaise:o.gross_paise,chargesPaise:o.charges_paise??0,chargesBreakdown:o.charges_breakdown??{},cashDeltaPaise:o.cash_delta_paise??null,realizedPnlPaise:o.realized_pnl_paise,orderType:o.order_type,status:o.status,simulationOnly:true,createdAt:o.created_at?Date.parse(o.created_at):null}));
-    res.set("Cache-Control","private, no-store").json({orders,hasMore:false,nextCursor:null,simulationOnly:true});
+    const rows=data||[],hasMore=rows.length>limit,page=rows.slice(0,limit);
+    const orders=page.map(o=>({id:o.order_id,tradingSymbol:o.trading_symbol,exchange:o.exchange,side:o.side,quantity:o.quantity,product:o.product,executionPricePaise:o.execution_price_paise,limitPricePaise:o.limit_price_paise,grossPaise:o.gross_paise,chargesPaise:o.charges_paise??0,chargesBreakdown:o.charges_breakdown??{},cashDeltaPaise:o.cash_delta_paise??null,realizedPnlPaise:o.realized_pnl_paise,orderType:o.order_type,status:o.status,simulationOnly:true,createdAt:o.created_at?Date.parse(o.created_at):null}));
+    const nextCursor=hasMore&&page.length?encodeHistoryCursor(page[page.length-1]):null;
+    res.set("Cache-Control","private, no-store").json({orders,hasMore,nextCursor,simulationOnly:true});
   }catch(error){sendError(res,error,"Paper order history could not be loaded.");}
 });
 app.get("/paper/portfolio",async(req,res)=>{
