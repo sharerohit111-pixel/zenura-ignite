@@ -1,8 +1,7 @@
 -- Draft regression contract for the direct serviceDb worker ACLs and lease fencing.
 -- Run only in disposable PostgreSQL after the complete canonical migration set.
--- This test is intentionally not wired into CI until the draft ACL migrations are reconciled.
--- It is expected to fail against current draft grants until Futures/Options privileges
--- are narrowed and paper_futures_orders receives the missing worker SELECT grant.
+-- The canonical migrations must grant worker reads only and keep receipt/accounting
+-- mutations behind SECURITY DEFINER RPCs so every write participates in version fencing.
 
 DO $worker_acl_contract$
 DECLARE
@@ -97,6 +96,7 @@ $worker_acl_contract$;
 
 -- Exercise the actual SECURITY DEFINER lease RPC under service_role. A stale token
 -- must neither release the current lease nor write the worker cursor.
+BEGIN;
 SET LOCAL ROLE service_role;
 
 DO $worker_lease_fencing$
@@ -156,6 +156,7 @@ END
 $worker_lease_fencing$;
 
 RESET ROLE;
+COMMIT;
 
 DO $worker_rpc_acl$
 DECLARE
