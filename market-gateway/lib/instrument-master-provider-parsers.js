@@ -1,0 +1,86 @@
+"use strict";
+
+function fail(provider,message){
+ throw Object.assign(new Error(message),{code:"instrument_master_provider_payload_invalid",provider,status:422});
+}
+function text(value){return typeof value==="string"?value.trim():"";}
+function positiveNumber(value){const number=Number(value);return Number.isFinite(number)&&number>0?number:null;}
+function nonNegativeNumber(value){const number=Number(value);return Number.isFinite(number)&&number>=0?number:null;}
+function commonRecord(providerId,providerInstrumentKey,providerSymbol,exchange,segment,instrumentType,raw){
+ if(!providerInstrumentKey||!providerSymbol||!["NSE","BSE","MCX"].includes(exchange)||!segment||!instrumentType){
+  fail(providerId,"Provider instrument row is missing a stable key, symbol, exchange, segment or instrument type.");
+ }
+ return Object.freeze({
+  providerId,providerInstrumentKey,providerSymbol,exchange,segment,instrumentType,
+  raw:Object.freeze({...raw})
+ });
+}
+
+/**
+ * Upstox BOD complete.json.gz is an array of typed instruments. Preserve the
+ * provider's stable instrument_key; exchange_token is not a substitute.
+ */
+function parseUpstoxInstrumentMaster(payload){
+ if(!Array.isArray(payload)||payload.length===0||payload.length>500000)
+  fail("upstox","Upstox master must be a non-empty JSON array within the row limit.");
+ return Object.freeze(payload.map(row=>{
+  if(!row||typeof row!=="object"||Array.isArray(row)) fail("upstox","Upstox master contains a malformed row.");
+  const record=commonRecord("upstox",text(row.instrument_key),text(row.trading_symbol),text(row.exchange),text(row.segment),text(row.instrument_type),row);
+  const lotSize=positiveNumber(row.lot_size);
+  const tickSize=positiveNumber(row.tick_size);
+  if(lotSize===null||tickSize===null) fail("upstox","Upstox instrument has invalid lot_size or tick_size.");
+  return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.name)||null,
+   lotSize,tickSize,expiryMs:nonNegativeNumber(row.expiry),strikePrice:nonNegativeNumber(row.strike_price),
+   underlyingSymbol:text(row.underlying_symbol)||null,underlyingKey:text(row.underlying_key)||null});
+ }));
+}
+
+/**
+ * Angel One OpenAPIScripMaster.json is a JSON array. Its exchange/segment codes
+ * are lower-case provider enums; price fields are scaled by 100 in the source.
+ */
+function parseAngelOneInstrumentMaster(payload){
+ if(!Array.isArray(payload)||payload.length===0||payload.length>500000)
+  fail("angel_one","Angel One scrip master must be a non-empty JSON array within the row limit.");
+ return Object.freeze(payload.map(row=>{
+  if(!row||typeof row!=="object"||Array.isArray(row)) fail("angel_one","Angel One master contains a malformed row.");
+  const segment=text(row.exch_seg).toUpperCase();
+  const exchange=segment.startsWith("NSE")?"NSE":segment.startsWith("BSE")?"BSE":segment.startsWith("MCX")?"MCX":null;
+  const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,segment,text(row.instrumenttype)||"UNKNOWN",row);
+  const lotSize=positiveNumber(row.lotsize);
+  const rawTick=positiveNumber(row.tick_size);
+  const strike=nonNegativeNumber(row.strike);
+  if(lotSize===null||rawTick===null||strike===null) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
+  return Object.freeze({...record,name:text(row.name)||null,expiry:text(row.expiry)||null,
+   lotSize,tickSize:rawTick/100,strikePrice:row.strike==="-1.000000"?null:strike/100});
+ }));
+}
+
+/**
+ * FYERS JSON masters are objects keyed by symbol ticker, not arrays. The key
+ * and symTicker must agree so a corrupted/mismatched map cannot be accepted.
+ */
+function parseFyersInstrumentMaster(payload){
+ if(!payload||typeof payload!=="object"||Array.isArray(payload))
+  fail("fyers","FYERS symbol master must be a keyed JSON object.");
+ const entries=Object.entries(payload);
+ if(entries.length===0||entries.length>500000)
+  fail("fyers","FYERS symbol master must contain rows within the allowed limit.");
+ return Object.freeze(entries.map(([key,row])=>{
+  if(!row||typeof row!=="object"||Array.isArray(row)) fail("fyers","FYERS master contains a malformed row.");
+  const ticker=text(row.symTicker);
+  if(!ticker||ticker!==key) fail("fyers","FYERS symbol-master key does not match symTicker.");
+  const exchange=text(row.exchangeName).toUpperCase();
+  const segment=String(row.segment??"").trim();
+  const instrumentType=text(row.optType)||"UNKNOWN";
+  const record=commonRecord("fyers",text(row.fyToken),ticker,exchange,segment,instrumentType,row);
+  const lotSize=positiveNumber(row.minLotSize);
+  const tickSize=positiveNumber(row.tickSize);
+  if(lotSize===null||tickSize===null) fail("fyers","FYERS instrument has invalid minLotSize or tickSize.");
+  return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.symDetails)||text(row.exSymName)||null,
+   lotSize,tickSize,expiryMs:nonNegativeNumber(row.expiryDate),strikePrice:nonNegativeNumber(row.strikePrice),
+   tradeStatus:row.tradeStatus===undefined?null:Number(row.tradeStatus)});
+ }));
+}
+
+module.exports={parseUpstoxInstrumentMaster,parseAngelOneInstrumentMaster,parseFyersInstrumentMaster};
