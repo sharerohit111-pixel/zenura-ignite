@@ -28,6 +28,7 @@ on:
       - feature/s-trade-live-market-data-provider-apis-2026-11-29
       - feature/s-trade-chat117-market-data-contract-verification-2026-11-29
       - feature/s-trade-chat117-instrument-master-attestation-2026-11-29
+      - feature/s-trade-instrument-master-artifact-envelope-2026-11-29
     paths:
       - "market-gateway/**"
       - ".github/workflows/s-trade-market-data-tests.yml"
