@@ -77,6 +77,8 @@ test("rejects stale or duplicate instrument master identities", () => {
       sourceDate: "2026-11-24",
       ingestionId: "ingest-shapes-1",
       sourceVersion: "v2026-11-24",
+      sourceUrl: "https://provider.example/instruments.json",
+      authorityId: "trusted-authority",
       publicationReference: "official-master-2026-11-24",
       sourceAttestation: {
         authorityId: "trusted-authority",
