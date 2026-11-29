@@ -190,7 +190,6 @@ test("Upstox end-to-end path fails closed before attestation when URL allowlist 
  const trusted={attest:async()=>{attestCalls++;throw new Error("must not be reached");}};
  await assert.rejects(downloadAndIngestUpstoxInstrumentMaster({
   sourceUrl:"https://assets.example.test/master.json.gz",
-  approvedSources:[],
   lookupAll:async()=>[{address:"8.8.8.8",family:4}],
   attestor:trusted,sourceVersion:"v1",sourceDate:"2026-11-29",
   ingestionId:"ingest-test",normalizeInstrument:metadata.normalizeInstrument
@@ -201,9 +200,9 @@ test("Upstox end-to-end path fails closed before attestation when URL allowlist 
 test("Upstox end-to-end path rejects private DNS before attestation",async()=>{
  let attestCalls=0;
  const trusted={attest:async()=>{attestCalls++;throw new Error("must not be reached");}};
- const sourceUrl="https://assets.example.test/master.json.gz";
+ const sourceUrl="https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz";
  await assert.rejects(downloadAndIngestUpstoxInstrumentMaster({
-  sourceUrl,approvedSources:[sourceUrl],
+  sourceUrl,
   lookupAll:async()=>[{address:"127.0.0.1",family:4}],
   attestor:trusted,sourceVersion:"v1",sourceDate:"2026-11-29",
   ingestionId:"ingest-test",normalizeInstrument:metadata.normalizeInstrument
