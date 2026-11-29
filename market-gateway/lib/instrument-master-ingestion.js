@@ -1,6 +1,6 @@
 "use strict";
 
-const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster, downloadApprovedInstrumentMasterArtifact } = require("./instrument-master-download");
+const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster } = require("./instrument-master-download");
 const { downloadApprovedUpstoxInstrumentMasterArtifact } = require("./instrument-master-download");
 const { parseUpstoxInstrumentMaster } = require("./instrument-master-provider-parsers");
 const { normalizeUpstoxInstrumentMaster } = require("./instrument-master-provider-normalizers");
