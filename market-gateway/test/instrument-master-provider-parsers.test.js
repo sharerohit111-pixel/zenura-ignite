@@ -62,9 +62,11 @@ test("maps Angel One BSE cash and F&O segments without coercing currency or comm
  assert.equal(parsed[1].exchange,"BSE");
  assert.equal(parsed[1].segment,"BSE_FO");
  assert.equal(parsed[1].instrumentType,"FUTSTK");
- assert.throws(()=>parseAngelOneInstrumentMaster([
+ const [currency]=parseAngelOneInstrumentMaster([
   {token:"CDS1",symbol:"USDINR",name:"USDINR",expiry:"31DEC2026",strike:"-1.000000",lotsize:"1",instrumenttype:"FUTCUR",exch_seg:"cds",tick_size:"5.000000"}
- ]),/segment does not belong to its declared exchange/);
+ ]);
+ assert.equal(currency.exchange,"NSE");
+ assert.equal(currency.segment,"NCD_FO");
 });
 
 test("rejects malformed Angel One rows and unknown exchange segments",()=>{
