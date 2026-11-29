@@ -56,7 +56,6 @@ async function resolvePublicAddress(hostname, lookupAll=dns.lookup, {dnsTimeoutM
       lookupAll(hostname,{all:true,verbatim:true}),
       new Promise((_,reject)=>{
         timer=setTimeout(()=>reject(Object.assign(new Error("Instrument master DNS resolution timed out."),{code:"instrument_master_dns_timeout",status:502})),dnsTimeoutMs);
-        timer.unref?.();
       })
     ]);
   } finally { if(timer) clearTimeout(timer); }
