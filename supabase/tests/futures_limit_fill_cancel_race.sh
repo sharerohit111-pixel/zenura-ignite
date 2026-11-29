@@ -43,7 +43,7 @@ ON CONFLICT(exchange,session_date) DO UPDATE SET
 
 -- This race test runs once in a fresh disposable CI database. Keep immutable
 -- execution receipts as test evidence; do not delete append-only fill rows.
-DO $fresh_fixture$
+DO \$fresh_fixture\$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.paper_futures_orders
       WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP'))
@@ -53,7 +53,7 @@ BEGIN
     RAISE EXCEPTION 'Futures LIMIT race fixture already exists; use a fresh disposable database';
   END IF;
 END
-$fresh_fixture$;
+\$fresh_fixture\$;
 UPDATE public.paper_accounts SET cash_paise=starting_cash_paise,
   reserved_cash_paise=0,reserved_margin_paise=0,realized_pnl_paise=0
  WHERE user_id='$USER_ID';
