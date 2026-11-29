@@ -269,7 +269,7 @@ Reviewed the named SQL/shell regression files present in the related accounting 
 
 ### Exact integrated-head CI evidence
 
-- PR #357 head commit: `19364288efc36e69606b4d7bc35af3a24eca3b6d`.
+- Tested code/test commit before the final documentation-only follow-up: `19364288efc36e69606b4d7bc35af3a24eca3b6d`. The later PR head update changes only this audit document.
 - Workflow run **`46219405095`**: [Paper Trading Supabase SQL smoke test](https://github.com/sharerohit111-pixel/zenura-ignite/actions/runs/46219405095).
 - **72/72 workflow steps succeeded**, including the ordered disposable PostgreSQL migration chain, new Futures risk-event conservation test, new Options expiry settlement test, existing Equity/Futures/Options accounting and concurrency tests, RLS/tenant isolation and complete market-gateway regression.
 - Market-gateway suite: **627 tests, 590 passed, 0 failed, 37 skipped**.
