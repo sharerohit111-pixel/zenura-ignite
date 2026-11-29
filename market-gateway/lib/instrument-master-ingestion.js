@@ -39,6 +39,9 @@ async function ingestCapturedInstrumentMasterArtifact({
       providerId,
       sourceSha256: verified.attestation.sourceSha256,
       sourceDate: verified.attestation.sourceDate,
+      sourceVersion: verified.attestation.sourceVersion,
+      ingestionId: verified.attestation.ingestionId,
+      publicationReference: verified.attestation.publicationReference,
       sourceAttestation: Object.freeze({
         authorityId: verified.attestation.authorityId,
         publicationReference: verified.attestation.publicationReference,
