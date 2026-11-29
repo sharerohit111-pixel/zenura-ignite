@@ -18,7 +18,7 @@ function clientFor(provider,quote){
   getQuote:async()=>quote(),
   getCandles:async()=>provider==="upstox"?{status:"success",data:{candles:[[new Date(NOW-60000).toISOString(),123,125,122,124,100]]}}:{status:true,data:[[new Date(NOW-60000).toISOString(),123,125,122,124,100]]},
   getDepth:async()=>null,
-  downloadInstrumentMasterArtifact:async()=>{const artifactBytes=gzipSync(Buffer.from(JSON.stringify([{instrumentId:args.instrumentId,exchange:"NSE"}])));return {sourceUrl:"https://provider.example/instruments.gz",capturedAtMs:NOW-500,byteLength:artifactBytes.length,sha256:createHash("sha256").update(artifactBytes).digest("hex"),artifactBytes,payload:[{instrumentId:args.instrumentId,exchange:"NSE"}]};},
+  downloadInstrumentMasterArtifact:async()=>{const artifactBytes=gzipSync(Buffer.from(JSON.stringify([{instrumentId:args.instrumentId,exchange:"NSE",providerInstrumentKey:provider==="upstox"?upNative.instrumentKey:angelNative.symbolToken,providerSymbol:"RELIANCE-EQ"}])));return {sourceUrl:"https://provider.example/instruments.gz",capturedAtMs:NOW-500,byteLength:artifactBytes.length,sha256:createHash("sha256").update(artifactBytes).digest("hex"),artifactBytes,payload:[{instrumentId:args.instrumentId,exchange:"NSE"}]};},
   normalizeInstrument:row=>row,
   openStream:async()=>({close(){},subscribe(){}}),
  };

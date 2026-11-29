@@ -73,6 +73,8 @@ test("rejects stale or duplicate instrument master identities", () => {
       providerId: "upstox",
       instrumentId: "NSE_EQ|AAA",
       exchange: "NSE",
+      providerInstrumentKey: "NSE_EQ|AAA",
+      providerSymbol: "AAA",
       sourceSha256: digest,
       sourceDate: "2026-11-24",
       ingestionId: "ingest-shapes-1",
