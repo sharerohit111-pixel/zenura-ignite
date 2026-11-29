@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Use a day-long quota window so the concurrent calls cannot accidentally straddle
+# a 60-second boundary and consume capacity from two distinct, valid buckets.
+# This test exercises row-lock serialization, not wall-clock window rollover.
 psql -v ON_ERROR_STOP=1 <<'SQL'
 DELETE FROM public.market_data_provider_quota_policies
  WHERE provider_id='quota-race' AND operation='quote';
 INSERT INTO public.market_data_provider_quota_policies(
   provider_id,operation,provider_account_key,provider_capacity,provider_window_ms,
   user_capacity,user_window_ms,enabled
-) VALUES ('quota-race','quote','quota-race-account',1,60000,100,60000,true);
+) VALUES ('quota-race','quote','quota-race-account',1,86400000,100,86400000,true);
 SQL
 
 tmp_dir="$(mktemp -d)"
