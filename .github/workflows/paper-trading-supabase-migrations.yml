@@ -1752,6 +1752,8 @@ jobs:
         run: bash supabase/tests/protective_fill_cancel_race.sh
       - name: Prove disposable instrument-master replay registry uniqueness and idempotency
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/instrument_master_replay_registry_proof.sql
+      - name: Exercise concurrent instrument-master replay registration across PostgreSQL sessions
+        run: bash supabase/tests/instrument_master_replay_registry_race.sh
       - name: Verify expected schema and RPC registration
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
