@@ -116,3 +116,41 @@ test("stream errors degrade the feed without marking quotes live", async () => {
   assert.equal(h.feed.getStatus().state, "degraded");
   assert.equal(h.feed.getStatus().errorCode, "socket_closed");
 });
+
+test("stop during provider health check prevents entitlement and stream startup", async () => {
+  let finishHealth;
+  let entitlementCalls = 0;
+  let openCalls = 0;
+  const h = makeHarness({
+    provider: {
+      getHealth: () => new Promise((resolve) => { finishHealth = resolve; }),
+      async openStream() { openCalls += 1; return { async close() {} }; },
+    },
+    resolveProviderEntitlement: async () => { entitlementCalls += 1; return entitlement; },
+  });
+  const starting = h.feed.start();
+  await Promise.resolve();
+  assert.equal(await h.feed.stop(), true);
+  finishHealth({ healthy: true });
+  assert.equal(await starting, false);
+  assert.equal(h.feed.getStatus().state, "stopped");
+  assert.equal(entitlementCalls, 0);
+  assert.equal(openCalls, 0);
+});
+
+test("late provider startup rejection cannot overwrite stopped state", async () => {
+  let rejectOpen;
+  const h = makeHarness({
+    provider: {
+      openStream: () => new Promise((resolve, reject) => { rejectOpen = reject; }),
+    },
+  });
+  const starting = h.feed.start();
+  for (let i = 0; i < 12 && !rejectOpen; i++) await Promise.resolve();
+  assert.equal(typeof rejectOpen, "function");
+  assert.equal(await h.feed.stop(), true);
+  rejectOpen(Object.assign(new Error("late socket failure"), { code: "late_socket_failure" }));
+  assert.equal(await starting, false);
+  assert.equal(h.feed.getStatus().state, "stopped");
+  assert.notEqual(h.feed.getStatus().errorCode, "late_socket_failure");
+});
