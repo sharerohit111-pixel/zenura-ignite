@@ -66,7 +66,7 @@ test("parses FYERS keyed JSON and retains token, status, expiry and option type"
  assert.equal(stock.tradeStatus,1);
  assert.equal(option.optionType,"CE");
  assert.equal(option.strikePrice,25000);
- assert.equal(option.expiryMs,1798243200);
+ assert.equal(option.expiryTimestamp,1798243200);
 });
 
 test("rejects FYERS symbol-key mismatch, missing token and malformed metadata",()=>{
@@ -74,4 +74,10 @@ test("rejects FYERS symbol-key mismatch, missing token and malformed metadata",(
  assert.throws(()=>parseFyersInstrumentMaster({"NSE:SBIN-EQ":{symTicker:"NSE:OTHER-EQ"}}),/key does not match/);
  assert.throws(()=>parseFyersInstrumentMaster({"NSE:SBIN-EQ":{symTicker:"NSE:SBIN-EQ",exchangeName:"NSE",segment:10,exInstType:1,optType:"XX",minLotSize:1,tickSize:0.05}}),/stable key/);
  assert.throws(()=>parseFyersInstrumentMaster({"NSE:SBIN-EQ":{fyToken:"1",symTicker:"NSE:SBIN-EQ",exchangeName:"NSE",segment:10,exInstType:1,optType:"XX",minLotSize:0,tickSize:0.05}}),/invalid minLotSize/);
+});
+
+test("rejects FYERS tradeStatus values outside the documented 0/1 enum",()=>{
+ assert.throws(()=>parseFyersInstrumentMaster({
+  "NSE:SBIN-EQ":{fyToken:"1",symTicker:"NSE:SBIN-EQ",exchangeName:"NSE",segment:10,exInstType:1,optType:"XX",minLotSize:1,tickSize:0.05,tradeStatus:2}
+ }),/tradeStatus must be 0, 1 or absent/);
 });
