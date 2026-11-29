@@ -6,7 +6,9 @@ const uid = "8c7b6a5d-4e3f-4210-9a8b-7c6d5e4f3210";
 
 test("classifies expensive, OAuth, write and read routes", () => {
   assert.equal(classifyApiRequest("GET", "/candles"), ROUTE_CLASS.EXPENSIVE);
-  assert.equal(classifyApiRequest("POST", "/upstox/oauth/start"), ROUTE_CLASS.OAUTH);
+  assert.equal(classifyApiRequest("POST", "/upstox/oauth/start?return=%2F"), ROUTE_CLASS.OAUTH);
+  assert.equal(classifyApiRequest("GET", "/fyers/oauth/callback?code=x"), ROUTE_CLASS.OAUTH);
+  assert.equal(classifyApiRequest("POST", "/angel-one/oauth/start"), ROUTE_CLASS.OAUTH);
   assert.equal(classifyApiRequest("POST", "/paper/orders"), ROUTE_CLASS.WRITE);
   assert.equal(classifyApiRequest("GET", "/paper/orders"), ROUTE_CLASS.READ);
 });
