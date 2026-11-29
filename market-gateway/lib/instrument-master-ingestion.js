@@ -1,6 +1,7 @@
 "use strict";
 
 const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster } = require("./instrument-master-download");
+const { downloadApprovedInstrumentMasterArtifact } = require("./instrument-master-download");
 
 function fail(message) {
   throw Object.assign(new Error(message), { code: "instrument_master_unverified", status: 409 });
@@ -88,4 +89,24 @@ async function ingestCapturedInstrumentMasterArtifact({
   });
 }
 
-module.exports = { ingestCapturedInstrumentMasterArtifact };
+
+/**
+ * End-to-end Upstox gzip-JSON path: exact URL allowlisting and DNS-pinned
+ * public HTTPS transport happen before artifact capture; the existing trusted
+ * attestor still gates all normalization. This does not activate a provider.
+ */
+async function downloadAndIngestUpstoxInstrumentMaster({
+  sourceUrl,approvedSources,lookupAll,attestor,sourceVersion,sourceDate,
+  ingestionId,normalizeInstrument,now=()=>Date.now(),
+  maxCompressedBytes,maxDecompressedBytes,timeoutMs
+}={}) {
+  const artifact=await downloadApprovedInstrumentMasterArtifact(sourceUrl,{
+    approvedSources,lookupAll,now,maxCompressedBytes,maxDecompressedBytes,timeoutMs
+  });
+  return ingestCapturedInstrumentMasterArtifact({
+    artifact,attestor,providerId:"upstox",sourceVersion,sourceDate,
+    ingestionId,normalizeInstrument,now
+  });
+}
+
+module.exports = { ingestCapturedInstrumentMasterArtifact, downloadAndIngestUpstoxInstrumentMaster };
