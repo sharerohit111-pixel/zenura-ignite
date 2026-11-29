@@ -41,11 +41,19 @@ ON CONFLICT(exchange,session_date) DO UPDATE SET
   session_kind='SPECIAL',source_reference='https://www.nseindia.com/market-data/holidays',
   verified_at=clock_timestamp(),source_sha256=repeat('e',64);
 
-DELETE FROM public.paper_futures_fills
- WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP');
-DELETE FROM public.paper_futures_orders
- WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP');
-DELETE FROM public.paper_futures_positions WHERE user_id='$USER_ID';
+-- This race test runs once in a fresh disposable CI database. Keep immutable
+-- execution receipts as test evidence; do not delete append-only fill rows.
+DO $fresh_fixture$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.paper_futures_orders
+      WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP'))
+     OR EXISTS (SELECT 1 FROM public.paper_futures_fills
+      WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP'))
+     OR EXISTS (SELECT 1 FROM public.paper_futures_positions WHERE user_id='$USER_ID') THEN
+    RAISE EXCEPTION 'Futures LIMIT race fixture already exists; use a fresh disposable database';
+  END IF;
+END
+$fresh_fixture$;
 UPDATE public.paper_accounts SET cash_paise=starting_cash_paise,
   reserved_cash_paise=0,reserved_margin_paise=0,realized_pnl_paise=0
  WHERE user_id='$USER_ID';
@@ -152,13 +160,6 @@ END
 
 DROP TRIGGER IF EXISTS test_delay_futures_limit_terminal_update ON public.paper_futures_orders;
 DROP FUNCTION IF EXISTS public.test_delay_futures_limit_terminal_update();
-DELETE FROM public.paper_futures_fills
- WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP');
-DELETE FROM public.paper_futures_orders
- WHERE order_id IN ('$ORDER_FILL','$ORDER_CANCEL','$ORDER_DUP');
-DELETE FROM public.paper_futures_positions WHERE user_id='$USER_ID';
-DELETE FROM public.paper_exchange_sessions
- WHERE source_reference='https://www.nseindia.com/market-data/holidays';
-DELETE FROM public.paper_accounts WHERE user_id='$USER_ID';
-DELETE FROM auth.users WHERE id='$USER_ID';
+-- Deliberately retain race fixtures and append-only fill receipts as evidence.
+-- The database is disposable and is dropped at the end of this CI job.
 SQL
