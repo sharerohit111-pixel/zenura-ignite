@@ -90,6 +90,17 @@ test("rejects symbol mapping from a structurally valid but unattested master", (
     })],
   };
   assert.throws(() => buildProviderSymbolMap([bad]), { code: "instrument_master_unverified" });
+  const wrongProvider = {
+    ...tampered,
+    instruments: [Object.freeze({ ...tampered.instruments[0], providerId: "angelone" })],
+  };
+  assert.throws(() => buildProviderSymbolMap([wrongProvider]), { code: "instrument_master_unverified" });
+  const missingNativeKey = {
+    ...tampered,
+    instruments: [Object.freeze({ ...tampered.instruments[0], providerInstrumentKey: "" })],
+  };
+  assert.throws(() => buildProviderSymbolMap([missingNativeKey]), { code: "instrument_master_unverified" });
+  assert.throws(() => buildProviderSymbolMap([{ ...tampered, sourceDate: "2026-02-31" }]));
 });
 test("maps provider-specific symbols to the same canonical identity", () => {
   const upstox = attestMaster(buildInstrumentMaster({ ...META, records: [equity()] }));
