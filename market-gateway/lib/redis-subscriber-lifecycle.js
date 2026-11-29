@@ -81,11 +81,8 @@ function createRedisSubscriberLifecycle({
     state = "reconnecting";
   }
   function onEnd() {
-    if (state === "stopped") return;
-    if (state === "reconnecting") {
-      state = "unavailable";
-      return;
-    }
+    // An ended connection invalidates every callback from its generation,
+    // including a subscription attempt that began during reconnecting.
     unavailable("end");
   }
   function onClientError(error) { report(error); }
