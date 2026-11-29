@@ -290,3 +290,32 @@ test("synthetic Demo fixtures cannot be admitted as a live provider or fallback"
   await assert.rejects(router.route("quote", {}, request), { code: "market_data_unavailable" });
   assert.equal(calls, 0);
 });
+
+test("routes a stream only when provider identity and a closable subscription handle match the request",async()=>{
+ const upstream=provider("vendor-primary",async()=>quote("vendor-primary"));
+ let calls=0;
+ upstream.openStream=async()=>{calls++;return {
+  providerId:"vendor-primary",instrumentId:request.instrumentId,exchange:request.exchange,
+  entitlementReference:"entitlement-vendor-primary",attribution:{displayName:"vendor-primary"},
+  stream:{close(){},subscribe(){}},
+ };};
+ const router=makeRouter([["vendor-primary",upstream]]);
+ const result=await router.route("stream",{},request);
+ assert.equal(calls,1);
+ assert.equal(result.instrumentId,request.instrumentId);
+ assert.equal(result.exchange,request.exchange);
+ assert.equal(typeof result.stream.close,"function");
+ assert.equal(typeof result.stream.subscribe,"function");
+});
+test("rejects stream subscriptions returned for a different canonical instrument",async()=>{
+ const upstream=provider("vendor-primary",async()=>quote("vendor-primary"));
+ let calls=0;
+ upstream.openStream=async()=>{calls++;return {
+  providerId:"vendor-primary",instrumentId:"EQ:BSE:INE002A01018",exchange:"BSE",
+  entitlementReference:"entitlement-vendor-primary",attribution:{displayName:"vendor-primary"},
+  stream:{close(){},subscribe(){}},
+ };};
+ const router=makeRouter([["vendor-primary",upstream]]);
+ await assert.rejects(router.route("stream",{},request),{code:"market_data_unavailable",status:503});
+ assert.equal(calls,1);
+});
