@@ -45,3 +45,29 @@ test("cash order history uses tenant-scoped keyset pagination with a lookahead r
   assert.match(route, /\.limit\(limit\+1\)/);
   assert.match(route, /hasMore,nextCursor/);
 });
+
+for (const [route, next, label] of [
+  ['app.get("/paper/protective-orders"', 'app.post("/paper/protective-orders/:orderId/cancel"', "protective"),
+  ['app.get("/paper/derivative/limit-orders"', 'app.delete("/paper/derivative/limit-orders/:orderId"', "Options LIMIT"),
+  ['app.get("/paper/derivative/orders"', 'app.get("/paper/derivatives/portfolio"', "Options market"),
+  ['app.get("/paper/futures/orders"', 'app.get("/paper/futures/portfolio"', "Futures"),
+]) {
+  test(label + " history uses tenant-scoped keyset pagination", () => {
+    const start = source.indexOf(route);
+    const end = source.indexOf(next, start);
+    assert.ok(start >= 0 && end > start, label + " history route must exist");
+    const body = source.slice(start, end);
+    assert.match(body, /decodeHistoryCursor\(req\.query\.cursor\)/);
+    assert.match(body, /\.eq\("user_id",user\.id\)/);
+    assert.match(body, /\.order\("created_at",\{ascending:false\}\)\.order\("order_id",\{ascending:false\}\)/);
+    assert.match(body, /\.limit\(limit\+1\)/);
+    assert.match(body, /hasMore/);
+    assert.match(body, /nextCursor/);
+  });
+}
+
+test("authenticated gateway requests consume a shared quota after Supabase JWT validation", () => {
+  assert.match(source, /const apiRateLimiter=createDistributedApiRateLimiter\(\{serviceDb\}\)/);
+  assert.match(source, /const user=await runtime\.authenticateRequest\(req\)/);
+  assert.match(source, /await apiRateLimiter\.consume\(user\.id,classifyApiRequest\(req\.method,req\.path\)\)/);
+});
