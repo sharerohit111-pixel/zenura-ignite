@@ -12,10 +12,17 @@ function nextFyersTokenExpiry(now = Date.now()) {
   return new Date(expiryUtc > now ? expiryUtc : expiryUtc + 86400000);
 }
 
+const FYERS_REFRESH_TOKEN_TTL_MS = 15 * 24 * 60 * 60 * 1000;
+
+function nextFyersRefreshTokenExpiry(now = Date.now()) {
+  if (!Number.isSafeInteger(now) || now < 0) throw new TypeError("Invalid refresh-token issue time.");
+  return new Date(now + FYERS_REFRESH_TOKEN_TTL_MS);
+}
+
 function isValidFyersRedirectUri(value) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.pathname.endsWith("/fyers/oauth/callback")
+    return url.protocol === "https:" && url.pathname === "/fyers/oauth/callback"
       && !url.username && !url.password && !url.search && !url.hash;
   } catch (_) { return false; }
 }
@@ -154,7 +161,7 @@ function createFyersOAuthRouter({ auth, serviceDb, fetchProvider, readProviderJs
         access_token_ciphertext: encryptedAccessToken,
         refresh_token_ciphertext: encryptedRefreshToken,
         token_expires_at: expiresAt.toISOString(),
-        refresh_token_expires_at: null,
+        refresh_token_expires_at: encryptedRefreshToken ? nextFyersRefreshTokenExpiry(issuedAt.getTime()).toISOString() : null,
         provider_account_ref: null,
         granted_scopes: [],
         last_authenticated_at: issuedAt.toISOString(),
@@ -178,4 +185,4 @@ function createFyersOAuthRouter({ auth, serviceDb, fetchProvider, readProviderJs
   return router;
 }
 
-module.exports = { createFyersOAuthRouter, isUsableFyersTokenResponse, isUsableFyersRefreshToken, isValidFyersRedirectUri, nextFyersTokenExpiry };
+module.exports = { createFyersOAuthRouter, FYERS_REFRESH_TOKEN_TTL_MS, isUsableFyersTokenResponse, isUsableFyersRefreshToken, isValidFyersRedirectUri, nextFyersRefreshTokenExpiry, nextFyersTokenExpiry };

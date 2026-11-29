@@ -117,6 +117,14 @@ jobs:
           node --test market-gateway/test/protective-order-worker.test.js
           node --check market-gateway/lib/paper-protective-worker.js
           node --test market-gateway/test/paper-protective-worker.test.js
+      - name: Install isolated gateway runtime dependencies for broker OAuth tests
+        run: npm install --prefix market-gateway --omit=dev --no-package-lock
+      - name: Exercise broker OAuth HTTP callback, replay, token expiry and refresh contracts
+        run: |
+          node --check market-gateway/lib/fyers-oauth.js
+          node --check market-gateway/lib/angel-one-token-refresh.js
+          node --check market-gateway/lib/upstox-oauth-router.js
+          node --test market-gateway/test/broker-oauth-http-e2e.test.js market-gateway/test/fyers-oauth.test.js market-gateway/test/angel-one-token-refresh.test.js market-gateway/test/broker-oauth-route-failure.test.js market-gateway/test/angel-one-token-refresh-http-e2e.test.js market-gateway/test/angel-one-session-http-e2e.test.js market-gateway/test/upstox-oauth-http-e2e.test.js
       - name: Build production gateway image and verify Firebase is absent
         run: |
           set -euo pipefail

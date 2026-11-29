@@ -55,6 +55,7 @@ const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/m
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
 const {createAngelOneRefreshRouter}=require("./lib/angel-one-token-refresh");
+const {createUpstoxOAuthRouter}=require("./lib/upstox-oauth-router");
 
 const PORT=Number(process.env.PORT||8080);
 const SUPABASE_URL=process.env.SUPABASE_URL;
@@ -217,61 +218,14 @@ app.get("/upstox/connection",async(req,res)=>{
     res.json({connected,feedReady:connected&&marketDataEnabled,marketDataEnabled,expiresAt:connected?connection.expiresAtMs:null,status:connected?"connected":"disconnected"});
   }catch(error){sendError(res,error,"Upstox connection status could not be loaded.");}
 });
-app.post("/upstox/oauth/start",async(req,res)=>{
-  try{
-    const {user}=await auth(req);
-    if(!user.emailConfirmedAt)return res.status(403).json({error:"Verify your Supabase email before connecting Upstox.",code:"email_not_confirmed"});
-    if(!UPSTOX_CLIENT_ID||!VALID_UPSTOX_REDIRECT_URI||!VALID_APP_REDIRECT_URI)return res.status(503).json({error:"Upstox OAuth server configuration is incomplete or invalid."});
-    const state=crypto.randomBytes(32).toString("hex"),stateHash=crypto.createHash("sha256").update(state).digest("hex");
-    const expiresAt=new Date(Date.now()+5*60*1000).toISOString();
-    const {error}=await serviceDb.rpc("begin_upstox_oauth",{
-      p_user_id:user.id,p_state_hash:stateHash,p_expires_at:expiresAt,p_now_ms:Date.now()
-    });
-    if(error)throw Object.assign(new Error("Secure Upstox authorization could not be started."),{status:503});
-    const params=new URLSearchParams({client_id:UPSTOX_CLIENT_ID,redirect_uri:VALID_UPSTOX_REDIRECT_URI,response_type:"code",state});
-    res.set("Cache-Control","no-store");
-    res.json({authorizationUrl:"https://api.upstox.com/v2/login/authorization/dialog?"+params.toString()});
-  }catch(error){sendError(res,error,"Upstox authorization could not be started.");}
-});
-app.get("/upstox/oauth/callback",async(req,res)=>{
-  const finish=(status)=>{
-    res.set({"Cache-Control":"no-store","Pragma":"no-cache","Referrer-Policy":"no-referrer"});
-    const target=new URL(VALID_APP_REDIRECT_URI||"https://zenuraignite.com/markets/stocks/");target.searchParams.set("upstox",status);res.redirect(303,target.toString());
-  };
-  try{
-    const {code,state}=req.query;
-    if(!isUsableUpstoxOAuthCallback(code,state))return finish("error");
-    if(!UPSTOX_CLIENT_ID||!UPSTOX_CLIENT_SECRET||!VALID_UPSTOX_REDIRECT_URI||!VALID_APP_REDIRECT_URI||!ENC_KEY)return finish("error");
-    const stateHash=crypto.createHash("sha256").update(state).digest("hex");
-    const {data:stateData,error:stateError}=await serviceDb.rpc("consume_upstox_oauth_state",{p_state_hash:stateHash,p_now_ms:Date.now()});
-    if(stateError||!stateData?.user_id)return finish("error");
-    const tokenResponse=await fetchProvider("https://api.upstox.com/v2/login/authorization/token",{
-      method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},
-      body:new URLSearchParams({code,client_id:UPSTOX_CLIENT_ID,client_secret:UPSTOX_CLIENT_SECRET,redirect_uri:VALID_UPSTOX_REDIRECT_URI,grant_type:"authorization_code"})
-    });
-    let tokenPayload=null;
-    try{
-      tokenPayload=await readProviderJson(tokenResponse);
-      if(!tokenResponse.ok||!isUsableUpstoxTokenResponse(tokenPayload))return finish("error");
-      const issuedAt=new Date(),expiresAt=new Date(nextUpstoxTokenExpiry(issuedAt.getTime()));
-      const scopes=Array.isArray(tokenPayload.scope)?tokenPayload.scope.filter(x=>typeof x==="string").slice(0,30):[];
-      const {data:saved,error:saveError}=await serviceDb.rpc("save_upstox_connection",{
-        p_user_id:stateData.user_id,p_generation:stateData.connection_generation,
-        p_token_ciphertext:encryptUpstoxToken(tokenPayload.access_token,ENC_KEY),
-        p_token_type:tokenPayload.token_type||"Bearer",p_token_expires_at:expiresAt.toISOString(),
-        p_token_issued_at:issuedAt.toISOString(),p_scopes:scopes,p_now_ms:issuedAt.getTime()
-      });
-      if(saveError||saved!==true)return finish("error");
-      finish("connected");
-    }finally{
-      // Provider responses may contain credentials even on error; never retain plaintext.
-      if(tokenPayload&&typeof tokenPayload==="object")tokenPayload.access_token="";
-    }
-  }catch(error){
-    console.error("Supabase Upstox callback failed:",error.message);
-    finish("error");
-  }
-});
+app.use("/upstox",createUpstoxOAuthRouter({
+  auth,serviceDb,clientId:UPSTOX_CLIENT_ID,clientSecret:UPSTOX_CLIENT_SECRET,
+  providerRedirectUri:VALID_UPSTOX_REDIRECT_URI,appRedirectUri:VALID_APP_REDIRECT_URI,
+  encryptionKey:ENC_KEY,fetchProvider,readProviderJson,
+  isUsableCallback:isUsableUpstoxOAuthCallback,
+  isUsableTokenResponse:isUsableUpstoxTokenResponse,
+  nextTokenExpiry:nextUpstoxTokenExpiry,encryptToken:encryptUpstoxToken,sendError
+}));
 app.delete("/upstox/connection",async(req,res)=>{
   try{
     const {user}=await auth(req);
