@@ -85,6 +85,10 @@ test("rejects provider-native keys whose canonical identity or exchange differs 
 test("rejects provider-native mappings without validated master provenance",async()=>{
  const missingSha=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>({...upNative,sourceSha256:""}),now:()=>NOW});
  await assert.rejects(missingSha.getQuote(args),{code:"instrument_mismatch"});
+ const missingEvidence=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>({...upNative,sourceAttestation:undefined}),now:()=>NOW});
+ await assert.rejects(missingEvidence.getQuote(args),{code:"instrument_mismatch"});
+ const mismatchedEvidence=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,sourceAttestation:{...angelNative.sourceAttestation,ingestionId:"different-ingestion"}}),now:()=>NOW});
+ await assert.rejects(mismatchedEvidence.getQuote(args),{code:"instrument_mismatch"});
  const wrongProvider=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,providerId:"upstox"}),now:()=>NOW});
  await assert.rejects(wrongProvider.getQuote(args),{code:"instrument_mismatch"});
 });
