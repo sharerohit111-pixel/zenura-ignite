@@ -1,0 +1,19 @@
+/* Isolated broker cards for the ZENURA IGNITE landing page. */
+.broker-home{margin-top:28px;padding:22px;border:1px solid #244761;border-radius:20px;background:linear-gradient(145deg,rgba(11,31,49,.88),rgba(8,22,38,.94))}
+.broker-home-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.broker-home-kicker{color:#65ddcf;font-size:9px;font-weight:900;letter-spacing:.18em}
+.broker-home h2{margin:7px 0 0;color:#edf7ff;font-size:clamp(19px,3vw,25px)}
+.broker-home-intro{max-width:430px;margin:0;color:#9db4c8;font-size:11px;line-height:1.65}
+.broker-home-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.broker-home-card{min-width:0;padding:16px;border:1px solid #294a63;border-radius:14px;background:linear-gradient(150deg,#112a40,#0b1b2d)}
+.broker-home-card-top{display:flex;align-items:center;gap:10px}
+.broker-home-mark{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:12px;background:#eaf4fc;color:#142b40;font-size:15px;font-weight:950}
+.broker-home-card h3{margin:0;color:#f2f8ff;font-size:16px}
+.broker-home-label{display:block;margin-top:3px;color:#82a3bd;font-size:9px;letter-spacing:.1em}
+.broker-home-card p{min-height:38px;margin:13px 0;color:#a8bdcf;font-size:11px;line-height:1.6}
+.broker-home-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.broker-home-link{display:flex;align-items:center;justify-content:center;min-height:38px;padding:8px 9px;border:1px solid #3a647f;border-radius:8px;color:#dff7f2;text-align:center;text-decoration:none;font-size:10px;font-weight:800}
+.broker-home-link.primary{border-color:#168f83;background:linear-gradient(100deg,#087d77,#0b9b87);color:#fff}
+.broker-home-link:hover{border-color:#5ce4d1}
+.broker-home-disclosure{margin:13px 0 0;color:#829bb0;font-size:9px;line-height:1.6}
+@media(max-width:720px){.broker-home{padding:17px}.broker-home-grid{grid-template-columns:1fr}.broker-home-card p{min-height:0}.broker-home-actions{grid-template-columns:1fr 1fr}}
