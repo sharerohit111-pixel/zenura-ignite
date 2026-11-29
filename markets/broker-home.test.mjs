@@ -6,6 +6,7 @@ const html = readFileSync("markets/index.html", "utf8");
 const script = readFileSync("markets/broker-home.js", "utf8");
 const css = readFileSync("markets/broker-home.css", "utf8");
 const referrals = readFileSync("markets/stocks/broker-referrals.js", "utf8");
+const languageToggle = readFileSync("markets/language-toggle.js", "utf8");
 
 test("home screen includes isolated three-broker section and loads referrals before renderer", () => {
   assert.match(html, /data-home-brokers/);
@@ -25,4 +26,10 @@ test("home cards remain responsive and use textContent for provider-controlled l
   assert.match(css, /@media\(max-width:720px\)/);
   assert.match(script, /description\.textContent = broker\.description/);
   assert.doesNotMatch(script, /innerHTML/);
+});
+
+test("broker home copy has Hindi translations for the persistent language toggle", () => {
+  for (const phrase of ["Connect your broker account", "Connect Account", "Open Account ↗", "SUPPORTED BROKER CONNECTIONS"]) {
+    assert.ok(languageToggle.includes(phrase));
+  }
 });
