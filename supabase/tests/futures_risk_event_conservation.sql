@@ -133,7 +133,7 @@ BEGIN
   v_now:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
   v_result:=public.close_paper_futures_position(
     v_user,v_key,'SIMULATED_SQUARE_OFF',current_date-1,10600,1000,
-    'risk-square-off',repeat('5',64),'AUTHORIZED_VENDOR_QUOTE',
+    'risk-square-off',repeat('7',64),'AUTHORIZED_VENDOR_QUOTE',
     'https://quote.example.test/square-off',repeat('6',64),v_now,v_now
   );
   IF (v_result->>'realized_pnl_paise')::bigint<>5000
