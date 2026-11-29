@@ -105,15 +105,16 @@ const paperOptionLimitWorkerStatus={enabled:false,intervalMs:null,lastRunAt:null
 const activeUserStreams=new Map();
 function fetchProvider(url,options={},timeoutMs=15000){return fetchProviderWithTimeout(fetch,url,options,timeoutMs);}
 function errorStatus(error){
-  if(Number.isInteger(error?.status))return error.status;
+  if(Number.isInteger(error?.status)&&error.status>=400&&error.status<=599)return error.status;
   if(error?.name==="TimeoutError"||error?.name==="AbortError")return 504;
   return 500;
 }
 function sendError(res,error,fallback){
   if(res.headersSent)return;
-  if(Number.isInteger(error?.retryAfterSeconds))res.set("Retry-After",String(error.retryAfterSeconds));
-  const body={error:error.status?error.message:fallback};
-  if(typeof error?.code==="string")body.code=error.code;
+  if(Number.isInteger(error?.retryAfterSeconds)&&error.retryAfterSeconds>0)res.set("Retry-After",String(Math.min(error.retryAfterSeconds,86400)));
+  // Never serialize arbitrary database/provider/runtime exception messages to clients.
+  const body={error:fallback};
+  if(typeof error?.code==="string"&&/^[a-z][a-z0-9_]{0,63}$/i.test(error.code))body.code=error.code;
   res.status(errorStatus(error)).json(body);
 }
 function decryptToken(box){return decryptUpstoxToken(box,ENC_KEY);}
