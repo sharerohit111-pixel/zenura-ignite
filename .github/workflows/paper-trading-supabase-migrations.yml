@@ -189,6 +189,8 @@ jobs:
             echo "Applying $migration"
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Verify Futures fill writer service-role privilege fence
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/futures_fill_writer_privilege_fence.sql
       - name: Verify authenticated read-only cross-asset portfolio snapshot RPC
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/paper_portfolio_snapshot_read_rpc.sql
       - name: Verify least-privilege Supabase market gateway service-role grants
