@@ -11,7 +11,7 @@ test("allows representative globally routable IPv4 and IPv6 addresses",()=>{
 });
 
 test("rejects private, loopback, link-local, shared and special-use IPv4 ranges",()=>{
- for(const ip of ["0.0.0.0","10.1.2.3","100.64.0.1","127.0.0.1","169.254.1.1","172.16.0.1","192.168.1.1","198.18.0.1","224.0.0.1","255.255.255.255"]) assert.equal(isPublicAddress(ip),false,ip);
+ for(const ip of ["0.0.0.0","10.1.2.3","100.64.0.1","127.0.0.1","169.254.1.1","172.16.0.1","192.168.1.1","192.31.196.1","192.52.193.1","192.175.48.1","198.18.0.1","224.0.0.1","255.255.255.255"]) assert.equal(isPublicAddress(ip),false,ip);
 });
 
 test("rejects non-global and special-use IPv6 ranges",()=>{
