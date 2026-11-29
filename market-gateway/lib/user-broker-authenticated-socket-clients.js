@@ -162,8 +162,8 @@ function createAngelOneAuthenticatedSocketClient({
           if (!isBinary) return [];
           const bytes = Buffer.from(data);
           // SmartAPI LTP mode packet: exchange type, token, sequence, exchange time, LTP.
-          if (bytes.length < 51 || bytes.readUInt8(0) !== nativeInstrument.exchangeType) return [];
-          const token = bytes.subarray(1, 26).toString("utf8").replace(/\0+$/, "");
+          if (bytes.length < 51 || bytes.readUInt8(1) !== nativeInstrument.exchangeType) return [];
+          const token = bytes.subarray(2, 27).toString("utf8").replace(/\0+$/, "");
           if (token !== nativeInstrument.symbolToken) return [];
           const exchangeTimestampMs = Number(bytes.readBigUInt64LE(35));
           const lastPricePaise = Number(bytes.readBigUInt64LE(43));
@@ -173,7 +173,7 @@ function createAngelOneAuthenticatedSocketClient({
           return [{
             providerId: "angelone", instrumentId, exchange, lastPricePaise,
             receivedAtMs: now(), exchangeTimestampMs, lastTradeTimestampMs: exchangeTimestampMs,
-            sourceSequence: ["angelone", token, bytes.readBigUInt64LE(26).toString(), exchangeTimestampMs, lastPricePaise].join(":"),
+            sourceSequence: ["angelone", token, bytes.readBigUInt64LE(27).toString(), exchangeTimestampMs, lastPricePaise].join(":"),
             entitlementReference, attribution: { displayName: "Angel One" },
           }];
         },
