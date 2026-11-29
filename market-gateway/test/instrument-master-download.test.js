@@ -120,6 +120,7 @@ test("rejects a decompression bomb beyond the output budget",async()=>{
 });
 test("rejects failed, malformed gzip, and malformed JSON responses",async()=>{
  await assert.rejects(downloadInstrumentMaster(responseFor(Buffer.from(""),{ok:false})),/download failed/);
+ await assert.rejects(downloadInstrumentMasterArtifact(responseFor(Buffer.from(""),{ok:false,status:403,url:"https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz"})),error=>error.code==="instrument_master_upstream_http_error"&&error.upstreamStatus===403&&/assets.upstox.com/.test(error.message));
  await assert.rejects(downloadInstrumentMaster(responseFor(Buffer.from("not gzip"))),/JSON payload is invalid/);
  await assert.rejects(downloadInstrumentMaster(responseFor(gzipSync(Buffer.from("{bad")))),/JSON payload is invalid/);
 });
