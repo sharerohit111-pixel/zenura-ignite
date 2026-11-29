@@ -58,6 +58,8 @@ The live database currently reports no direct `service_role` SELECT on these gat
 
 The inspected gateway source reads these tables through its server-only service client. The repository contains a later least-privilege grant migration and a matching SQL assertion, but the hosted migration history currently contains only 15 applied migrations. The current hosted privileges therefore do not match the candidate gateway's expected runtime ACLs.
 
+A second ACL defect is present on the audit base branch: `20261129130000_futures_fills_append_only.sql` grants `service_role` direct INSERT on `paper_futures_fills`. This bypasses the intended SECURITY DEFINER atomic receipt writer/version fence. Existing Draft PR #353 removes that direct INSERT and keeps the service role read-only. PR #361 is based on the pre-fix Workstream 9 branch, so its new catalog regression intentionally rejects this grant until the #353 fix is incorporated into the test base.
+
 Do not apply migrations as part of this audit. Reconcile the ordered migration set and approve a separate staged rollout before enabling the gateway.
 
 ### Security Advisor
