@@ -170,6 +170,9 @@ function createOptionalMarketFeedRuntime({
   async function publish(channel, event) {
     await ready();
     if (closed) throw Object.assign(new Error("Market-feed transport is closed."), { code: "market_feed_transport_closed" });
+    if (mode === "redis" && (!publisher?.isReady || !subscriber?.isReady)) {
+      switchToMemory("redis_not_ready");
+    }
     if (mode === "redis" && publisher?.isReady) {
       try {
         return await publisher.publish(channel, JSON.stringify(event));
@@ -188,6 +191,9 @@ function createOptionalMarketFeedRuntime({
     let group = subscriptions.get(channel);
     if (!group) subscriptions.set(channel, group = new Set());
     group.add(handler);
+    if (mode === "redis" && (!publisher?.isReady || !subscriber?.isReady)) {
+      switchToMemory("redis_not_ready");
+    }
     if (mode === "redis") {
       try {
         await subscribeRedisChannel(channel);
