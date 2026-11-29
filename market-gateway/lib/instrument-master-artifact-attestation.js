@@ -1,0 +1,79 @@
+"use strict";
+
+const { createHash } = require("node:crypto");
+
+function fail(message, code = "instrument_master_unverified") {
+  throw Object.assign(new Error(message), { code, status: 409 });
+}
+
+function validDate(value) {
+  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * Creates a fail-closed attestor for an original provider/exchange instrument
+ * master artifact. The injected verifier is the trust boundary: it must verify
+ * the artifact against an independently configured, trusted publication
+ * channel. This module deliberately implements no provider-specific signature
+ * or authenticity claim.
+ */
+function createInstrumentMasterArtifactAttestor({ verifySourceArtifact, now = () => Date.now() } = {}) {
+  if (typeof verifySourceArtifact !== "function" || typeof now !== "function") {
+    throw new TypeError("A trusted source-artifact verifier and clock are required.");
+  }
+
+  return Object.freeze({
+    async attest({ providerId, artifactBytes, sourceUrl, sourceVersion, sourceDate, ingestionId } = {}) {
+      if (typeof providerId !== "string" || !/^[a-z][a-z0-9_-]{1,39}$/.test(providerId) ||
+          !(artifactBytes instanceof Uint8Array) || artifactBytes.byteLength === 0 ||
+          artifactBytes.byteLength > 50 * 1024 * 1024 ||
+          typeof sourceUrl !== "string" || !/^https:\\/\\//i.test(sourceUrl) ||
+          typeof sourceVersion !== "string" || !sourceVersion.trim() || sourceVersion.length > 256 ||
+          !validDate(sourceDate) ||
+          typeof ingestionId !== "string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(ingestionId)) {
+        fail("Original instrument-master artifact metadata is incomplete or invalid.");
+      }
+
+      const bytes = Buffer.from(artifactBytes);
+      const digest = createHash("sha256").update(bytes).digest("hex");
+      let verification;
+      try {
+        verification = await verifySourceArtifact({
+          providerId,
+          artifactBytes: Buffer.from(bytes),
+          sourceUrl,
+          sourceVersion,
+          sourceDate,
+          sha256: digest,
+        });
+      } catch {
+        fail("Trusted source-artifact verification failed.");
+      }
+      if (!verification || verification.verified !== true ||
+          typeof verification.authorityId !== "string" || !verification.authorityId.trim() ||
+          typeof verification.publicationReference !== "string" || !verification.publicationReference.trim()) {
+        fail("Source artifact was not verified by a configured trusted authority.");
+      }
+
+      const attestedAtMs = now();
+      if (!Number.isSafeInteger(attestedAtMs) || attestedAtMs <= 0) {
+        fail("Attestation clock is invalid.");
+      }
+      return Object.freeze({
+        providerId,
+        sourceUrl,
+        sourceVersion,
+        sourceDate,
+        sourceSha256: digest,
+        ingestionId,
+        authorityId: verification.authorityId,
+        publicationReference: verification.publicationReference,
+        attestedAtMs,
+      });
+    },
+  });
+}
+
+module.exports = { createInstrumentMasterArtifactAttestor };
