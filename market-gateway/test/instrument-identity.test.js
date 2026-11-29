@@ -106,7 +106,7 @@ test("rejects symbol mapping from a structurally valid but unattested master", (
     instruments: [Object.freeze({ ...tampered.instruments[0], providerInstrumentKey: "" })],
   };
   assert.throws(() => buildProviderSymbolMap([missingNativeKey]), { code: "instrument_master_unverified" });
-  for (const field of ["sourceUrl", "sourceVersion", "ingestionId", "authorityId", "publicationReference"]) {
+  for (const field of ["sourceSha256", "sourceDate", "sourceUrl", "sourceVersion", "ingestionId", "authorityId", "publicationReference"]) {
     const mismatchedRow = {
       ...tampered,
       instruments: [Object.freeze({ ...tampered.instruments[0], [field]: "tampered-value" })],
