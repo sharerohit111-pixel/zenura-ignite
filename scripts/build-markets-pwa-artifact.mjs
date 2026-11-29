@@ -14,7 +14,7 @@ if (!fs.existsSync(workerSource)) {
 const worker = fs.readFileSync(workerSource, "utf8");
 const shellMatch = worker.match(/const SHELL=\[([\s\S]*?)\]\.map/);
 if (!shellMatch) throw new Error("Could not read the canonical PWA SHELL allowlist");
-const shellPaths = [...shellMatch[1].matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+const shellPaths = [...shellMatch[1].matchAll(/"([^"]*)"/g)].map((match) => match[1].replaceAll("../crypto/icon.svg", "./zenura-icon.svg"));
 if (!shellPaths.length) throw new Error("PWA shell allowlist is empty");
 
 fs.rmSync(path.join(root, "dist", "markets-pwa"), { recursive: true, force: true });
