@@ -1,0 +1,41 @@
+"use strict";
+
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {isPublicAddress,resolvePublicAddress,createPinnedHttpsFetch}=require("../lib/instrument-master-pinned-https");
+
+test("allows representative globally routable IPv4 and IPv6 addresses",()=>{
+ for(const ip of ["8.8.8.8","1.1.1.1","2606:4700:4700::1111","2001:4860:4860::8888"]) assert.equal(isPublicAddress(ip),true,ip);
+});
+
+test("rejects private, loopback, link-local, shared and special-use IPv4 ranges",()=>{
+ for(const ip of ["0.0.0.0","10.1.2.3","100.64.0.1","127.0.0.1","169.254.1.1","172.16.0.1","192.168.1.1","198.18.0.1","224.0.0.1","255.255.255.255"]) assert.equal(isPublicAddress(ip),false,ip);
+});
+
+test("rejects non-global and special-use IPv6 ranges",()=>{
+ for(const ip of ["::","::1","fe80::1","fc00::1","ff02::1","2001:db8::1","2001:2::1","2001:10::1","2002::1","3fff::1"]) assert.equal(isPublicAddress(ip),false,ip);
+});
+
+test("normalizes dotted and hexadecimal IPv4-mapped IPv6 before classification",()=>{
+ for(const ip of ["::ffff:127.0.0.1","::ffff:7f00:1","::ffff:0a00:1"]) assert.equal(isPublicAddress(ip),false,ip);
+ assert.equal(isPublicAddress("::ffff:0808:0808"),true);
+});
+
+test("rejects a DNS answer set containing even one private or special-use address",async()=>{
+ await assert.rejects(resolvePublicAddress("attacker.example",async()=>[
+  {address:"8.8.8.8",family:4},{address:"127.0.0.1",family:4}
+ ]),error=>error.code==="instrument_master_ssrf_blocked");
+});
+
+test("pins the selected address only after every DNS answer passes public-address validation",async()=>{
+ const pinned=await resolvePublicAddress("assets.example.test",async()=>[
+  {address:"8.8.8.8",family:4},{address:"2606:4700:4700::1111",family:6}
+ ]);
+ assert.deepEqual(pinned,{address:"8.8.8.8",family:4});
+});
+
+test("exposes only the guarded transport factory for policy integration",()=>{
+ const fetchPinned=createPinnedHttpsFetch({lookupAll:async()=>[{address:"8.8.8.8",family:4}]});
+ assert.equal(typeof fetchPinned,"function");
+ assert.equal(fetchPinned.networkGuardEnforced,true);
+});
