@@ -41,6 +41,7 @@ const {consumeMarginPreviewSlot}=require("./lib/margin-preview-rate-limit");
 const {authenticateFirebaseRequest}=require("./lib/firebase-auth");
 const {normalizePaperAccountState,ensurePaperAccount}=require("./lib/paper-account-state");
 const {paperStartingCashPaise}=require("./lib/paper-account-config");
+const {assertMarketDataRightsApproved}=require("./lib/market-data-rights-gate");
 const {parseLimitPricePaise}=require("./lib/limit-price");
 initializeApp();
 const db=getFirestore();
@@ -77,6 +78,7 @@ let instrumentCache=[];
 let instrumentCacheUpdatedAt=0;
 const activeUserStreams=new Map();
 const refreshInstrumentCache=createSingleFlight(async()=>{
+  assertMarketDataRightsApproved(process.env);
   const response=await fetchProvider(INSTRUMENTS_URL,{headers:{Accept:"application/gzip"}});
   if(!response.ok) throw new Error("Upstox instrument master download failed: "+response.status);
   const parsed=await downloadInstrumentMaster(response);
@@ -90,6 +92,9 @@ async function loadProto(){
   FeedResponse=root.lookupType("com.upstox.marketdatafeederv3udapi.rpc.proto.FeedResponse");
 }
 function decryptToken(box){
+  // Legacy Firebase gateway must obey the same documentary data-rights gate
+  // as the Supabase gateway before decrypting credentials for any market feed.
+  assertMarketDataRightsApproved(process.env);
   return decryptUpstoxToken(box,ENC_KEY);
 }
 async function authenticate(req){
@@ -102,6 +107,8 @@ app.get("/health",(_req,res)=>res.json({
 }));
 app.get("/instruments",async(req,res)=>{
   try{
+    // Recheck even when the instrument master is warm in memory.
+    assertMarketDataRightsApproved(process.env);
     if(!instrumentCache.length||Date.now()-instrumentCacheUpdatedAt>6*60*60*1000) await refreshInstrumentCache();
     const kind=String(req.query.kind||"all").toLowerCase();
     const exchange=String(req.query.exchange||"").toUpperCase();
@@ -277,6 +284,8 @@ app.post("/paper/orders",async(req,res)=>{
       res.set("Cache-Control","private, no-store");
       return res.status(200).json(publicPaperOrder(prior,{orderId:orderRef.id,cashPaise:current.cashPaise,realizedPnlTotalPaise:current.realizedPnlPaise,idempotentReplay:true}));
     }
+    // New MARKET and LIMIT simulations both depend on exchange-derived data.
+    assertMarketDataRightsApproved(process.env);
     if(!instrumentCache.length||Date.now()-instrumentCacheUpdatedAt>6*60*60*1000)await refreshInstrumentCache();
     const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&x.instrument_type==="EQ"&&["NSE_EQ","BSE_EQ"].includes(x.segment));
     if(!instrument)return res.status(400).json({error:"Phase 1 paper orders support verified NSE/BSE cash equities only."});
@@ -673,6 +682,7 @@ app.post("/stream",async(req,res)=>{
   res.on("close",stop);
   try{
     const decoded=await authenticate(req);
+    assertMarketDataRightsApproved(process.env);
     if(lifecycle.closed||res.destroyed||res.writableEnded)return;
     streamUid=decoded.uid;
     streamReservation=reserveUserStream(activeUserStreams,streamUid);

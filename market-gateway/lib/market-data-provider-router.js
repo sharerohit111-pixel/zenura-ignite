@@ -114,11 +114,11 @@ function validateStreamResult(result) {
 }
 
 class MarketDataProviderRouter {
-  constructor({ providers, plan, entitlementResolver, healthRegistry = null, rateLimiter = null, clock = () => Date.now(), maxQuoteAgeMs = 15000 }) {
+  constructor({ providers, plan, entitlementResolver, healthRegistry = null, rateLimiter, clock = () => Date.now(), maxQuoteAgeMs = 15000 }) {
     if (!(providers instanceof Map) || typeof entitlementResolver !== "function" ||
         (healthRegistry !== null && (typeof healthRegistry.isAvailable !== "function" ||
           typeof healthRegistry.recordSuccess !== "function" || typeof healthRegistry.recordFailure !== "function")) ||
-        (rateLimiter !== null && typeof rateLimiter.consume !== "function") ||
+        (typeof rateLimiter?.consume !== "function") ||
         typeof clock !== "function" || !Number.isSafeInteger(maxQuoteAgeMs) || maxQuoteAgeMs <= 0) {
       throw new TypeError("Market-data router dependencies are invalid.");
     }
@@ -165,14 +165,12 @@ class MarketDataProviderRouter {
       }
       if (!hasPaperTradingMarketDataRights(providerId, entitlement)) continue;
 
-      // Shared PostgreSQL quota is consumed before any upstream call. A missing
-      // policy or unavailable quota service never falls back to an in-memory limit.
-      if (this.rateLimiter) {
-        try {
-          await this.rateLimiter.consume(providerId, capability, { userId });
-        } catch {
-          continue;
-        }
+      // Mandatory shared PostgreSQL quota is consumed before any upstream call.
+      // Missing policy or unavailable quota service never falls back to memory.
+      try {
+        await this.rateLimiter.consume(providerId, capability, { userId });
+      } catch {
+        continue;
       }
 
       if (this.healthRegistry && !this.healthRegistry.isAvailable(providerId)) continue;

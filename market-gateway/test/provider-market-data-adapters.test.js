@@ -4,9 +4,9 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const { createUpstoxMarketDataAdapter, createAngelOneMarketDataAdapter, istTimestamp }=require("../lib/provider-market-data-adapters");
 const NOW=Date.parse("2026-11-24T04:30:00Z");
-const args={userId:"user-1",instrumentId:"NSE_EQ|INE002A01018",exchange:"NSE",entitlementReference:"rights-ref"};
-const upNative={instrumentKey:"NSE_EQ|INE002A01018"};
-const angelNative={exchange:"NSE",exchangeSegment:"NSE",symbolToken:"3045"};
+const args={userId:"user-1",instrumentId:"EQ:NSE:INE002A01018",exchange:"NSE",entitlementReference:"rights-ref"};
+const upNative={providerId:"upstox",instrumentKey:"NSE_EQ|INE002A01018",providerInstrumentKey:"NSE_EQ|INE002A01018",providerSymbol:"RELIANCE-EQ",instrumentId:args.instrumentId,exchange:args.exchange,sourceDate:"2026-11-24",sourceSha256:"a".repeat(64)};
+const angelNative={providerId:"angelone",instrumentId:args.instrumentId,exchange:"NSE",exchangeSegment:"NSE",symbolToken:"3045",providerInstrumentKey:"3045",providerSymbol:"RELIANCE-EQ",sourceDate:"2026-11-24",sourceSha256:"b".repeat(64)};
 function upQuote(){return {status:"success",data:{"NSE_EQ:RELIANCE":{instrument_token:upNative.instrumentKey,last_price:123.45,timestamp:new Date(NOW-200).toISOString(),last_trade_time:String(NOW-300),depth:{buy:[{price:123.4,quantity:10}],sell:[{price:123.5,quantity:12}]}}}};}
 function angelQuote(){return {status:true,data:{fetched:[{exchange:"NSE",symbolToken:"3045",ltp:123.45,exchFeedTime:"24-Nov-2026 10:00:00",exchTradeTime:"24-Nov-2026 09:59:59",depth:{buy:[{price:123.4,quantity:10}],sell:[{price:123.5,quantity:12}]}}]}};}
 function clientFor(provider,quote){
@@ -53,9 +53,23 @@ test("rejects crossed or malformed depth rather than manufacturing a book",async
 
 test("fails closed when a provider cannot resolve a native instrument for candles or streams",async()=>{
  const up=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>null,now:()=>NOW});
- await assert.rejects(up.getCandles(args),/instrument mapping is missing/);
- await assert.rejects(up.openStream(args),/instrument mapping is missing/);
- const angel=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({symbolToken:"3045",exchangeSegment:"NSE"}),now:()=>NOW});
- await assert.rejects(angel.getCandles(args),/instrument mapping is missing/);
- await assert.rejects(angel.openStream(args),/instrument mapping is missing/);
+ await assert.rejects(up.getCandles(args),/instrument mapping is missing|does not match/);
+ await assert.rejects(up.openStream(args),/instrument mapping is missing|does not match/);
+ const angel=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,instrumentId:"EQ:BSE:INE002A01018",exchange:"BSE"}),now:()=>NOW});
+ await assert.rejects(angel.getCandles(args),/instrument mapping is missing|does not match/);
+ await assert.rejects(angel.openStream(args),/instrument mapping is missing|does not match/);
+});
+
+test("rejects provider-native keys whose canonical identity or exchange differs from request",async()=>{
+ const wrongUp=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>({...upNative,instrumentId:"EQ:BSE:INE002A01018"}),now:()=>NOW});
+ await assert.rejects(wrongUp.getQuote(args),{code:"instrument_mismatch"});
+ const wrongAngel=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,exchange:"BSE"}),now:()=>NOW});
+ await assert.rejects(wrongAngel.getQuote(args),{code:"instrument_mismatch"});
+});
+
+test("rejects provider-native mappings without validated master provenance",async()=>{
+ const missingSha=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>({...upNative,sourceSha256:""}),now:()=>NOW});
+ await assert.rejects(missingSha.getQuote(args),{code:"instrument_mismatch"});
+ const wrongProvider=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,providerId:"upstox"}),now:()=>NOW});
+ await assert.rejects(wrongProvider.getQuote(args),{code:"instrument_mismatch"});
 });

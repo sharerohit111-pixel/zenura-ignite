@@ -10,7 +10,7 @@ process.env.MARKET_DATA_RIGHTS_APPROVED="true";
 process.env.MARKET_DATA_RIGHTS_REFERENCE="test-only-provider-rights";
 process.env.MARKET_DATA_REGULATORY_APPROVED="true";
 process.env.MARKET_DATA_REGULATORY_REFERENCE="test-only-product-clearance";
-const args={userId:"user-1",instrumentId:"NSE_EQ|INE002A01018",exchange:"NSE",entitlementReference:"entitlement-upstox"};
+const args={userId:"user-1",instrumentId:"EQ:NSE:INE002A01018",exchange:"NSE",entitlementReference:"entitlement-upstox"};
 function client(){
  const native={instrumentKey:args.instrumentId};
  const entry={instrument_token:native.instrumentKey,last_price:123.45,timestamp:new Date(NOW-200).toISOString(),last_trade_time:String(NOW-300),depth:{buy:[{price:123.4,quantity:10}],sell:[{price:123.5,quantity:12}]}};
@@ -24,20 +24,20 @@ function client(){
   openStream:async()=>({close(){},subscribe(){}}),
  };
 }
-test("provider-neutral router accepts normalized Upstox quote, candles, depth, master and stream",async()=>{
- const adapter=createUpstoxMarketDataAdapter({client:client(),resolveInstrument:async()=>({instrumentKey:args.instrumentId}),now:()=>NOW});
+test("public router hard-blocks Upstox even when caller supplies complete-looking rights claims",async()=>{
+ let providerCalls=0;
+ const base=client();
+ const adapter=createUpstoxMarketDataAdapter({client:{...base,getQuote:async(...args)=>{providerCalls++;return base.getQuote(...args);}},resolveInstrument:async()=>({providerId:"upstox",instrumentKey:"NSE_EQ|INE002A01018",providerInstrumentKey:"NSE_EQ|INE002A01018",providerSymbol:"RELIANCE-EQ",instrumentId:args.instrumentId,exchange:args.exchange,sourceDate:"2026-11-24",sourceSha256:"a".repeat(64)}),now:()=>NOW});
  const router=new MarketDataProviderRouter({
   providers:new Map([["upstox",adapter]]),
   plan:{quote:["upstox"],candles:["upstox"],depth:["upstox"],instrumentMaster:["upstox"],stream:["upstox"]},
   entitlementResolver:async()=>({approved:true,paperTradingAllowed:true,redistributionAllowed:true,reference:"entitlement-upstox",rightsApprovalReference:"written-rights",regulatoryApprovalReference:"counsel-clearance"}),
   healthRegistry:new ProviderHealthRegistry({clock:()=>NOW}),
+  rateLimiter:{consume:async()=>({remaining:100})},
   clock:()=>NOW,
  });
- assert.equal((await router.route("quote",{},args)).lastPricePaise,12345);
- assert.equal((await router.route("candles",{interval:"1m"},args)).candles[0].closePaise,12400);
- assert.equal((await router.route("depth",{},args)).bids[0].pricePaise,12340);
- assert.equal((await router.route("instrumentMaster",{},args)).instruments.length,1);
- assert.equal(typeof (await router.route("stream",{},args)).stream.close,"function");
+ await assert.rejects(router.route("quote",{},args),{code:"market_data_unavailable",status:503});
+ assert.equal(providerCalls,0);
 });
 test("provider-neutral router rejects data until both written approval references exist",async()=>{
  const adapter=createUpstoxMarketDataAdapter({client:client(),resolveInstrument:async()=>({instrumentKey:args.instrumentId}),now:()=>NOW});
@@ -45,6 +45,7 @@ test("provider-neutral router rejects data until both written approval reference
   providers:new Map([["upstox",adapter]]),
   plan:{quote:["upstox"],candles:["upstox"],depth:["upstox"],instrumentMaster:["upstox"],stream:["upstox"]},
   entitlementResolver:async()=>({approved:true,paperTradingAllowed:true,redistributionAllowed:true,reference:"entitlement-upstox",rightsApprovalReference:"written-rights"}),
+  rateLimiter:{consume:async()=>({remaining:100})},
   clock:()=>NOW,
  });
  await assert.rejects(router.route("quote",{},args),{code:"market_data_unavailable",status:503});
