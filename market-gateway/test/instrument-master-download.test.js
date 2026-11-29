@@ -1,14 +1,16 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const {createHash}=require("node:crypto");
 const {gzipSync}=require("node:zlib");
-const {downloadInstrumentMaster}=require("../lib/instrument-master-download");
+const {downloadInstrumentMaster,downloadInstrumentMasterArtifact}=require("../lib/instrument-master-download");
 
-function responseFor(bytes,{ok=true,chunkSize=4}={}){
+function responseFor(bytes,{ok=true,chunkSize=4,url="https://data.example.test/master.gz",status=200,headers={}}={}){
  const chunks=[];
  for(let i=0;i<bytes.length;i+=chunkSize)chunks.push(bytes.subarray(i,i+chunkSize));
  let index=0;
- return {ok,body:{getReader(){return {
+ const values={"content-type":"application/gzip","content-encoding":"gzip","content-length":String(bytes.length),"etag":"\"fixture-v1\"","last-modified":"Sun, 29 Nov 2026 00:00:00 GMT",...headers};
+ return {ok,url,status,headers:{get(name){return values[name.toLowerCase()]??null;}},body:{getReader(){return {
   async read(){return index<chunks.length?{done:false,value:chunks[index++]}:{done:true};},
   async cancel(){index=chunks.length;},
   releaseLock(){}
@@ -17,6 +19,37 @@ function responseFor(bytes,{ok=true,chunkSize=4}={}){
 test("downloads and parses a valid compressed instrument master",async()=>{
  const bytes=gzipSync(Buffer.from(JSON.stringify([{instrument_key:"NSE_EQ|INE000000000",segment:"NSE_EQ"}])));
  assert.deepEqual(await downloadInstrumentMaster(responseFor(bytes)),[{instrument_key:"NSE_EQ|INE000000000",segment:"NSE_EQ"}]);
+});
+test("captures exact raw bytes, digest, final URL and response metadata before parsing",async()=>{
+ const bytes=gzipSync(Buffer.from(JSON.stringify([{instrument_key:"NSE_EQ|INE000000000"}])));
+ const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes),{now:()=>1795910400000});
+ assert.equal(artifact.sourceUrl,"https://data.example.test/master.gz");
+ assert.equal(artifact.httpStatus,200);
+ assert.equal(artifact.contentType,"application/gzip");
+ assert.equal(artifact.contentEncoding,"gzip");
+ assert.equal(artifact.contentLength,bytes.length);
+ assert.equal(artifact.etag,'"fixture-v1"');
+ assert.equal(artifact.capturedAtMs,1795910400000);
+ assert.equal(artifact.byteLength,bytes.length);
+ assert.equal(artifact.sha256,createHash("sha256").update(bytes).digest("hex"));
+ assert.deepEqual(artifact.artifactBytes,bytes);
+ assert.deepEqual(artifact.payload,[{instrument_key:"NSE_EQ|INE000000000"}]);
+ assert.equal(Object.isFrozen(artifact),true);
+});
+test("does not label a locally hashed artifact as publisher-authenticated",async()=>{
+ const bytes=gzipSync(Buffer.from("[]"));
+ const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes));
+ assert.equal("verified" in artifact,false);
+ assert.equal("authorityId" in artifact,false);
+});
+test("rejects a non-HTTPS or missing final response URL for artifact capture",async()=>{
+ const bytes=gzipSync(Buffer.from("[]"));
+ await assert.rejects(downloadInstrumentMasterArtifact(responseFor(bytes,{url:"http://data.example.test/master.gz"})),/final HTTPS source URL/);
+ await assert.rejects(downloadInstrumentMasterArtifact(responseFor(bytes,{url:""})),/final HTTPS source URL/);
+});
+test("rejects invalid capture clock",async()=>{
+ const bytes=gzipSync(Buffer.from("[]"));
+ await assert.rejects(downloadInstrumentMasterArtifact(responseFor(bytes),{now:()=>0}),/capture clock is invalid/);
 });
 test("rejects a compressed response that exceeds its byte budget while streaming",async()=>{
  const bytes=gzipSync(Buffer.from(JSON.stringify({payload:"123456789"})));
