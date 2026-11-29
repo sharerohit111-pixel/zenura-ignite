@@ -126,8 +126,8 @@ function makeBase(providerId, client, resolveInstrument, now, attestor) {
   };
 }
 
-function createUpstoxMarketDataAdapter({ client, resolveInstrument, now=()=>Date.now(), maxAgeMs=15000 }) {
-  const base=makeBase("upstox",client,resolveInstrument,now);
+function createUpstoxMarketDataAdapter({ client, resolveInstrument, attestor, now=()=>Date.now(), maxAgeMs=15000 }) {
+  const base=makeBase("upstox",client,resolveInstrument,now,attestor);
   async function read(args) {
     const native=requireNativeInstrument(await resolveInstrument(args),"upstox",args);
     return { native, payload:await client.getQuote({ instrumentKey:native.instrumentKey }) };
@@ -171,8 +171,8 @@ function createUpstoxMarketDataAdapter({ client, resolveInstrument, now=()=>Date
   });
 }
 
-function createAngelOneMarketDataAdapter({ client, resolveInstrument, now=()=>Date.now(), maxAgeMs=15000 }) {
-  const base=makeBase("angelone",client,resolveInstrument,now);
+function createAngelOneMarketDataAdapter({ client, resolveInstrument, attestor, now=()=>Date.now(), maxAgeMs=15000 }) {
+  const base=makeBase("angelone",client,resolveInstrument,now,attestor);
   async function read(args, mode="FULL") {
     const native=requireNativeInstrument(await resolveInstrument(args),"angelone",args);
     if (typeof native.symbolToken !== "string" || !native.symbolToken ||
