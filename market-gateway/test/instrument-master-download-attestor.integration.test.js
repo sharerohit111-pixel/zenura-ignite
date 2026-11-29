@@ -106,3 +106,50 @@ test("does not treat local SHA-256 as proof without verifier approval",async()=>
  await assert.rejects(attestor.attest(input),error=>error.code==="instrument_master_unverified");
  assert.equal(verifierInput.sha256,sha256);
 });
+
+const {gzipSync}=require("node:zlib");
+const {
+ downloadInstrumentMasterArtifact,
+ attestDownloadedInstrumentMasterArtifact
+}=require("../lib/instrument-master-download");
+
+test("captured download envelope flows through the real trusted attestor without changing bytes",async()=>{
+ const compressed=gzipSync(Buffer.from(JSON.stringify([{instrument_key:"NSE_EQ|INE000000000"}])));
+ let verifiedInput;
+ const response={
+  ok:true,status:200,url:input.sourceUrl,
+  headers:{get(name){return ({
+   "content-type":"application/gzip",
+   "content-encoding":"gzip",
+   "content-length":String(compressed.length),
+   etag:'"master-v1"',
+   "last-modified":"Sun, 29 Nov 2026 00:00:00 GMT"
+  })[name.toLowerCase()]??null;}},
+  body:{getReader(){
+   let sent=false;
+   return {
+    async read(){if(sent)return {done:true};sent=true;return {done:false,value:compressed};},
+    async cancel(){sent=true;},
+    releaseLock(){}
+   };
+  }}
+ };
+ const artifact=await downloadInstrumentMasterArtifact(response,{now:()=>1795910400000});
+ const attestor=createInstrumentMasterArtifactAttestor({
+  verifySourceArtifact:async value=>{
+   verifiedInput=value;
+   return {verified:true,authorityId:"reviewed-authority",publicationReference:"publisher-manifest-2026-11-29"};
+  },
+  now:()=>1795910401000
+ });
+ const result=await attestDownloadedInstrumentMasterArtifact({
+  artifact,attestor,providerId:input.providerId,
+  sourceVersion:input.sourceVersion,sourceDate:input.sourceDate,
+  ingestionId:input.ingestionId
+ });
+ assert.deepEqual(verifiedInput.artifactBytes,compressed);
+ assert.equal(verifiedInput.sha256,artifact.sha256);
+ assert.equal(result.attestation.sourceSha256,artifact.sha256);
+ assert.equal(result.attestation.sourceUrl,input.sourceUrl);
+ assert.deepEqual(result.artifact.payload,[{instrument_key:"NSE_EQ|INE000000000"}]);
+});
