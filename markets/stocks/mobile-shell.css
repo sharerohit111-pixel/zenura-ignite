@@ -1,0 +1,115 @@
+/* Mobile app shell restored to the approved light Paper Trading layout. */
+@media (max-width: 760px) {
+  html, body.stocks-page { background:#f3f7f7 !important; color:#172b35 !important; }
+  body.stocks-page { min-height:100%; padding-bottom:calc(86px + env(safe-area-inset-bottom)); }
+  .stocks-page main.wrap { width:auto; max-width:none; margin:0; padding:12px 14px 24px; }
+  .stocks-page .top {
+    display:flex; align-items:center; flex-wrap:wrap; gap:12px;
+    margin:0 0 18px; padding:14px 12px; border:1px solid #e2e9e8;
+    border-radius:24px; background:#fff; box-shadow:0 10px 28px #1a38400c;
+  }
+  .stocks-page .top .brand { display:flex; align-items:center; gap:11px; min-width:0; flex:1 1 190px; color:#172b35; }
+  .stocks-page .top .brand .logo { display:grid; place-items:center; width:58px; height:58px; border-radius:17px; background:#087e68; color:#fff; font-size:25px; }
+  .stocks-page .top .brand b { color:#172b35; font-size:15px; letter-spacing:-.3px; }
+  .stocks-page .top .brand i { color:#087e68; }
+  .stocks-page .top .brand small { display:block; color:#53666e; font-size:9px; letter-spacing:1.3px; margin-top:3px; }
+  .stocks-page .product-mode-nav { order:3; flex:1 1 100%; }
+  .stocks-page .product-mode-nav a { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 18px; border:1.5px solid #0b806b; border-radius:13px; background:#e4f3ef; color:#08745f; font-size:11px; font-weight:900; text-decoration:none; }
+  .stocks-page .top .back { display:none; }
+  .stocks-page .stocks-share-control { order:2; margin-left:auto; }
+  .stocks-page .stocks-share-button { min-height:42px; padding:9px 13px; border:1px solid #b8d8d0; border-radius:12px; background:#e7f5f1; color:#08745f; box-shadow:none; }
+  .stocks-page .terminal-nav { display:none; }
+  .stocks-page .stock-hero { display:block; padding:20px 2px 18px; }
+  .stocks-page .stock-hero h1 { color:#172b35 !important; font-size:clamp(30px,8vw,42px); line-height:1.12; letter-spacing:-1.3px; }
+  .stocks-page .stock-hero h1 em { color:#087e68; }
+  .stocks-page .stock-hero .eyebrow { color:#243b44; }
+  .stocks-page .stock-hero p { color:#60727a; font-size:14px; line-height:1.5; }
+  .stocks-page .connection { margin-top:18px; max-width:none; padding:16px; border:1px solid #e0d9c8; border-radius:18px; background:#fffaf0; color:#253740; }
+  .stocks-page .connection b { color:#554326; }
+  .stocks-page .connection small { color:#75684f; }
+  .stocks-page .connect-button { min-height:44px; border-radius:12px; background:#087e68; color:#fff; border-color:#087e68; font-size:10px; }
+  .stocks-page .notice { grid-template-columns:1fr; gap:8px; border-color:#dbe6e5; background:#fff; color:#596e75; border-radius:16px; }
+  .stocks-page .notice b { color:#087e68; }
+  .stocks-page .notice a { color:#087e68; }
+  .stocks-page .panel, .stocks-page .dashboard-overview, .stocks-page .settings-page {
+    color:#172b35; background:#fff; border:1px solid #e0e8e7; border-radius:20px;
+    box-shadow:0 8px 24px #1a384008;
+  }
+  .stocks-page .panel h2, .stocks-page .panel h3, .stocks-page .panel b,
+  .stocks-page .panel-head h2, .stocks-page .chart-head h2 { color:#172b35; }
+  .stocks-page .panel-head small, .stocks-page .chart-head small,
+  .stocks-page .panel small, .stocks-page .portfolio-status { color:#65777d; }
+  .stocks-page .pill { background:#e5f4ef; color:#08745f; border-color:#c5e2d9; }
+  .stocks-page .pill.muted { background:#f1f5f5; color:#60727a; border-color:#dce6e5; }
+  .stocks-page .dashboard-status-grid article,
+  .stocks-page .portfolio-metrics>div,
+  .stocks-page .paper-balance-grid>div { background:#f7faf9; border-color:#e1e9e8; }
+  .stocks-page .dashboard-status-grid b,
+  .stocks-page .portfolio-metrics b,
+  .stocks-page .paper-balance-grid b { color:#172b35; }
+  .stocks-page .dashboard-shortcuts a,
+  .stocks-page .settings-row button { background:#e5f4ef; border-color:#b9d9d0; color:#08745f; }
+  .stocks-page .paper-ticket-field, .stocks-page .option-controls label { color:#536970; }
+  .stocks-page .paper-ticket-field input, .stocks-page .paper-quantity input,
+  .stocks-page .search, .stocks-page .search input,
+  .stocks-page .option-controls select, .stocks-page .chart-toolbar select,
+  .stocks-page .chart-toolbar button, .stocks-page .chart-template-controls input,
+  .stocks-page .chart-template-controls select, .stocks-page .chart-template-controls button {
+    background:#f7faf9; color:#172b35; border-color:#d6e2e0;
+  }
+  .stocks-page .paper-ticket-field input[readonly] { background:#eef4f3; color:#536970; }
+  .stocks-page .paper-ticket-estimate { background:#f7faf9; border-color:#e0e8e7; color:#596e75; }
+  .stocks-page .paper-ticket-estimate b { color:#172b35; }
+  .stocks-page .paper-order-type { background:#f3f7f6; border-color:#dce7e5; }
+  .stocks-page .paper-order-type button { color:#60747b; }
+  .stocks-page .paper-order-type button.active { background:#dff2ec; border-color:#b5dace; color:#08745f; }
+  .stocks-page .watch-tabs button, .stocks-page .chart-tools button,
+  .stocks-page .paper-order-tabs button { background:#f6f9f8; color:#536970; border-color:#dce6e5; }
+  .stocks-page .watch-tabs button.active, .stocks-page .chart-tools button.active,
+  .stocks-page .paper-order-tabs button.active { background:#e1f3ed; color:#08745f; border-color:#a8d6c9; }
+  .stocks-page .instrument-row { color:#243b44; border-color:#e7eeec; }
+  .stocks-page .instrument-row small { color:#708187; }
+  .stocks-page .instrument-row.active, .stocks-page .instrument-row:hover { background:#e8f5f1; }
+  .stocks-page .chart-placeholder { background:repeating-linear-gradient(0deg,#f8fbfa,#f8fbfa 39px,#edf3f2 40px); border-color:#dbe6e4; color:#172b35; }
+  .stocks-page .chart-placeholder b { color:#172b35; }
+  .stocks-page .chart-placeholder span, .stocks-page .empty { color:#708187; }
+  .stocks-page .chart-mark { background:#e0f3ed; color:#087e68; }
+  .stocks-page .chart-tools span { color:#71838a; }
+  .stocks-page .paper-table th, .stocks-page .option-table th { color:#60747b; }
+  .stocks-page .paper-table td, .stocks-page .option-table td { color:#253b44; }
+  .stocks-page .paper-table th, .stocks-page .paper-table td,
+  .stocks-page .option-table th, .stocks-page .option-table td { border-color:#e4ecea; }
+  .stocks-page .history-heading { border-color:#e4ecea; }
+  .stocks-page .paper-account { background:#f7faf9; border-color:#e0e8e7; }
+  .stocks-page .paper-account b { color:#172b35; }
+  .stocks-page .stocks-page footer, .stocks-page footer { color:#60747b; }
+  .mobile-bottom-nav {
+    position:fixed; left:0; right:0; bottom:0; z-index:100;
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
+    min-height:72px; padding:7px 5px calc(7px + env(safe-area-inset-bottom));
+    border-top:1px solid #e1e9e7; background:rgba(255,255,255,.97);
+    box-shadow:0 -8px 24px #183b3b12; backdrop-filter:blur(14px);
+  }
+  .mobile-bottom-nav a {
+    display:flex; min-width:0; flex-direction:column; align-items:center; justify-content:center;
+    gap:4px; padding:5px 2px; border-radius:12px; color:#087e68;
+    text-decoration:none; text-align:center; font-size:9px; line-height:1.15; font-weight:800;
+  }
+  .mobile-bottom-nav a svg { width:23px; height:23px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .mobile-bottom-nav a[aria-current="page"] { background:#e4f5ef; color:#08745f; }
+  .mobile-bottom-nav a:focus-visible { outline:2px solid #087e68; outline-offset:2px; }
+  .paper-language-toggle {
+    right:14px; bottom:calc(88px + env(safe-area-inset-bottom)); z-index:90;
+    background:rgba(255,255,255,.97); color:#08745f; border-color:#c8e1da;
+    box-shadow:0 5px 18px #173b3b18;
+  }
+  .chart-theme-toggle {
+    left:14px; bottom:calc(88px + env(safe-area-inset-bottom)); z-index:90;
+    background:rgba(255,255,255,.97); color:#17364a; border-color:#d0dfdc;
+    box-shadow:0 5px 18px #173b3b18;
+  }
+  .stocks-page footer { padding-bottom:20px; }
+}
+@media (min-width:761px) {
+  .mobile-bottom-nav { display:none; }
+}
