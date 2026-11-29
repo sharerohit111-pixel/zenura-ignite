@@ -7,9 +7,11 @@ function text(value){return typeof value==="string"?value.trim():"";}
 function positiveNumber(value){const number=Number(value);return Number.isFinite(number)&&number>0?number:null;}
 function nonNegativeNumber(value){const number=Number(value);return Number.isFinite(number)&&number>=0?number:null;}
 function commonRecord(providerId,providerInstrumentKey,providerSymbol,exchange,segment,providerSegment,instrumentType,raw){
+ const segmentBelongsToExchange={NSE:/^(?:NSE_|NCD_)/,BSE:/^(?:BSE_|BCD_)/,MCX:/^MCX_/};
  if(!providerInstrumentKey||!providerSymbol||!["NSE","BSE","MCX"].includes(exchange)||!segment||!instrumentType){
   fail(providerId,"Provider instrument row is missing a stable key, symbol, exchange, segment or instrument type.");
  }
+ if(!segmentBelongsToExchange[exchange].test(segment)) fail(providerId,"Provider instrument segment does not belong to its declared exchange.");
  return Object.freeze({
   providerId,providerInstrumentKey,providerSymbol,exchange,segment,providerSegment,instrumentType,
   raw:Object.freeze({...raw})
