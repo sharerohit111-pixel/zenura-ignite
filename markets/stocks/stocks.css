@@ -112,3 +112,17 @@
 .protective-orders-panel{margin-top:14px;padding:14px}
 .protective-orders-panel button{min-height:30px;padding:6px 10px;border:1px solid #754653;border-radius:7px;background:#321e2a;color:#ffb4c0;font-size:9px;font-weight:850}
 @media(max-width:520px){.paper-protective-controls{grid-template-columns:1fr}.paper-protective-controls p{grid-column:auto}}
+
+
+/* Mobile terminal shell and brand header polish. */
+.stocks-page{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#eaf4ff}
+.stocks-page a{color:inherit}
+.stocks-page .top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 0 22px}
+.stocks-page .brand{display:flex;align-items:center;gap:11px;min-width:0;color:#eaf4ff;text-decoration:none}
+.stocks-page .brand .logo{display:grid;place-items:center;width:42px;height:42px;flex:none;border:1px solid #286d78;border-radius:12px;background:linear-gradient(145deg,#123c4a,#10283a);color:#5ce4d1;font-size:21px;font-weight:900}
+.stocks-page .brand b{display:block;color:#f2f8ff;font-size:14px;letter-spacing:.08em;white-space:nowrap}
+.stocks-page .brand i{color:#5ce4d1;font-style:normal}
+.stocks-page .brand small{display:block;margin-top:4px;color:#85a8c8;font-size:9px;letter-spacing:.16em}
+.stocks-page .product-mode-nav a{color:#a9c1d4;text-decoration:none}
+.stocks-page .product-mode-nav a.active{color:#7cebd0}
+@media(max-width:520px){.stocks-page .top{gap:10px}.stocks-page .brand{flex:1 1 100%}.stocks-page .product-mode-nav{order:2;width:auto}.stocks-page .back{order:3;margin-left:auto}}
