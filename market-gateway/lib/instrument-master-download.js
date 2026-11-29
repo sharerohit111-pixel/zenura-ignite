@@ -101,9 +101,46 @@ async function downloadInstrumentMasterArtifact(response,{
  });
 }
 
+/**
+ * Sends the exact captured artifact to the separately configured trusted
+ * attestor. A local digest alone never creates an authenticated attestation.
+ */
+async function attestDownloadedInstrumentMasterArtifact({
+ artifact,attestor,providerId,sourceVersion,sourceDate,ingestionId
+}={}){
+ if(!artifact||typeof artifact!=="object"||
+    typeof artifact.sourceUrl!=="string"||
+    typeof artifact.sha256!=="string"||!/^[a-f0-9]{64}$/.test(artifact.sha256)||
+    !Number.isSafeInteger(artifact.byteLength)||artifact.byteLength<=0||
+    typeof attestor?.attest!=="function"){
+  throw new TypeError("A captured instrument-master artifact and trusted attestor are required.");
+ }
+ const bytes=artifact.artifactBytes;
+ if(!Buffer.isBuffer(bytes)||bytes.byteLength!==artifact.byteLength||
+    createHash("sha256").update(bytes).digest("hex")!==artifact.sha256){
+  throw new Error("Captured instrument-master artifact bytes do not match their recorded digest.");
+ }
+ const attestation=await attestor.attest({
+  providerId,artifactBytes:bytes,sourceUrl:artifact.sourceUrl,
+  sourceVersion,sourceDate,ingestionId
+ });
+ if(!attestation||attestation.providerId!==providerId||
+    attestation.sourceUrl!==artifact.sourceUrl||
+    attestation.sourceSha256!==artifact.sha256||
+    attestation.sourceVersion!==sourceVersion||
+    attestation.sourceDate!==sourceDate||
+    attestation.ingestionId!==ingestionId||
+    typeof attestation.authorityId!=="string"||!attestation.authorityId.trim()||
+    typeof attestation.publicationReference!=="string"||!attestation.publicationReference.trim()){
+  throw new Error("Trusted attestation does not bind to the captured instrument-master artifact.");
+ }
+ return Object.freeze({artifact,attestation});
+}
+
 module.exports={
  downloadInstrumentMaster,
  downloadInstrumentMasterArtifact,
+ attestDownloadedInstrumentMasterArtifact,
  MAX_COMPRESSED_BYTES,
  MAX_DECOMPRESSED_BYTES
 };
