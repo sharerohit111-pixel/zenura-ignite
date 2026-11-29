@@ -83,6 +83,12 @@ test("instrument-master router accepts only per-row provenance bound to one atte
     ...result, sourceSha256: "b".repeat(64),
   }, NOW), { code: "invalid_market_data" });
   assert.throws(() => validateInstrumentMasterResult({
+    ...result, sourceUrl: "http://provider.example/instruments.gz",
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, sourceUrl: undefined,
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
     ...result, instruments: [{ ...result.instruments[0], sourceAttestation: undefined }],
   }, NOW), { code: "invalid_market_data" });
   assert.throws(() => validateInstrumentMasterResult({
