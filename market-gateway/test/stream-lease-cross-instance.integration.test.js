@@ -137,18 +137,15 @@ test("a revoked old connection generation cannot renew after a replacement lease
   assert.equal(newLease.data, true);
 });
 
-test("shared lease renewal errors fail closed on the remote replica", async () => {
+test("a lease-renewal RPC error result fails closed as a lost lease on the remote replica", async () => {
   let closed = 0;
-  let reported = 0;
   const heartbeat = makeRemoteReplicaHeartbeat({
     serviceDb: { async rpc() { return { data: null, error: new Error("database unavailable") }; } },
     userId: "user",
     leaseId: "lease",
     clock: () => 1000,
     onLost: () => { closed += 1; },
-    onError: () => { reported += 1; closed += 1; },
   });
   await heartbeat.tick();
   assert.equal(closed, 1);
-  assert.equal(reported, 1);
 });
