@@ -145,3 +145,21 @@ test("secure downloader rejects DNS rebinding between policy preflight and socke
  }),error=>error.code==="instrument_master_ssrf_blocked");
  assert.equal(lookups,2);
 });
+
+test("does not parse untrusted artifact bytes until the trusted attestor has accepted the exact digest",async()=>{
+ const bytes=Buffer.from("not a gzip artifact");
+ const digest=createHash("sha256").update(bytes).digest("hex");
+ const artifact={sourceUrl:"https://assets.example.test/master.json.gz",sha256:digest,byteLength:bytes.length,capturedAtMs:1795910400000,artifactBytes:bytes};
+ let attestorCalls=0;
+ const trusted={async attest(input){
+  attestorCalls++;
+  return {providerId:input.providerId,sourceUrl:input.sourceUrl,sourceSha256:digest,
+   sourceVersion:input.sourceVersion,sourceDate:input.sourceDate,ingestionId:input.ingestionId,
+   authorityId:"test-authority",publicationReference:"test-publication"};
+ }};
+ await assert.rejects(attestDownloadedInstrumentMasterArtifact({
+  artifact,attestor:trusted,providerId:"upstox",sourceVersion:"v1",
+  sourceDate:"2026-11-29",ingestionId:"ingest-test"
+ }),/gzip payload is invalid/);
+ assert.equal(attestorCalls,1);
+});
