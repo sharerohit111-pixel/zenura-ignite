@@ -5,6 +5,7 @@ on:
     branches:
       - feature/s-trade-affiliate-premium-entitlements-2026-11-29
       - feature/s-trade-chat117-market-data-contract-verification-2026-11-29
+      - feature/s-trade-instrument-master-attestor-integration-tests-2026-11-29
     paths:
       - "market-gateway/lib/*market*data*"
       - "market-gateway/lib/instrument-master-download.js"
