@@ -39,3 +39,8 @@ test("exposes only the guarded transport factory for policy integration",()=>{
  assert.equal(typeof fetchPinned,"function");
  assert.equal(fetchPinned.networkGuardEnforced,true);
 });
+
+test("bounds DNS resolution and fails closed when resolver stalls",async()=>{
+ await assert.rejects(resolvePublicAddress("slow.example",()=>new Promise(()=>{}),{dnsTimeoutMs:5}),
+  error=>error.code==="instrument_master_dns_timeout");
+});
