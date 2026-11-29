@@ -198,9 +198,17 @@
     const providerButton = target.closest("[data-provider]");
     if (providerButton) {
       if (providerButton.dataset.provider === "upstox") {
-        const existing = document.getElementById("upstox-connect");
-        if (existing) existing.click();
-        else feedback.textContent = "Upstox authorization control is not available on this page.";
+        providerButton.disabled = true;
+        feedback.textContent = "Preparing secure Upstox authorization…";
+        Promise.resolve().then(() => {
+          if (typeof window.ZENURA_START_UPSTOX_OAUTH !== "function") {
+            throw new Error("Upstox connector did not initialize. Reload this page and retry.");
+          }
+          return window.ZENURA_START_UPSTOX_OAUTH();
+        }).catch((error) => {
+          feedback.textContent = error?.message || "Upstox authorization could not be started.";
+          providerButton.disabled = false;
+        });
       } else if (providerButton.dataset.provider === "fyers") {
         providerButton.disabled = true;
         feedback.textContent = "Preparing secure FYERS authorization…";
