@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {parseUpstoxInstrumentMaster,parseAngelOneInstrumentMaster,parseFyersInstrumentMaster}=require("../lib/instrument-master-provider-parsers");
 const {
- normalizeUpstoxInstrument,normalizeAngelOneInstrument,normalizeFyersInstrument,
+ normalizeUpstoxInstrument,normalizeUpstoxInstrumentMaster,normalizeAngelOneInstrument,normalizeFyersInstrument,
  buildProviderUnderlyingIndex
 }=require("../lib/instrument-master-provider-normalizers");
 
@@ -77,4 +77,27 @@ test("underlying index rejects conflicting provider-key collisions",()=>{
  const canonical=[{instrumentType:"EQUITY",instrumentId:"EQ:NSE:INE000000001",providerInstrumentKey:"shared",providerSymbol:"A-EQ"}];
  const second={...canonical[0],instrumentId:"EQ:NSE:INE000000002",providerInstrumentKey:"shared",providerSymbol:"B-EQ"};
  assert.throws(()=>buildProviderUnderlyingIndex([...canonical,second]),/collision/);
+});
+
+test("normalizes a complete Upstox BOD master in two passes even when derivatives precede equities",()=>{
+ const [future,option,equity]=parseUpstoxInstrumentMaster([
+  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|10001",lot_size:250,tick_size:0.05,trading_symbol:"RELIANCE FUT 31 DEC 26",expiry:expiryMs,underlying_key:"NSE_EQ|"+isin,underlying_symbol:"RELIANCE"},
+  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|10002",lot_size:250,tick_size:0.05,trading_symbol:"RELIANCE 1500 CE 31 DEC 26",expiry:expiryMs,strike_price:1500,underlying_key:"NSE_EQ|"+isin,underlying_symbol:"RELIANCE"},
+  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:0.05,trading_symbol:"RELIANCE"}
+ ]);
+ const normalized=normalizeUpstoxInstrumentMaster([future,option,equity]);
+ assert.equal(normalized.length,3);
+ assert.equal(normalized[0].instrumentId,"EQ:NSE:"+isin);
+ assert.equal(normalized[0].tickSizePaise,5);
+ assert.equal(normalized[1].instrumentType,"FUTURE");
+ assert.equal(normalized[2].instrumentType,"OPTION");
+ assert.equal(normalized[2].strikePricePaise,150000);
+});
+
+test("Upstox complete-master normalizer fails closed when a derivative underlying is absent",()=>{
+ const [equity,option]=parseUpstoxInstrumentMaster([
+  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:0.05,trading_symbol:"RELIANCE"},
+  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|10002",lot_size:250,tick_size:0.05,trading_symbol:"RELIANCE 1500 CE 31 DEC 26",expiry:expiryMs,strike_price:1500,underlying_key:"missing"}
+ ]);
+ assert.throws(()=>normalizeUpstoxInstrumentMaster([equity,option]),/no verified canonical instrument mapping/);
 });
