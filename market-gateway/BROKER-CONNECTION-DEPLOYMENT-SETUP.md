@@ -4,7 +4,7 @@ This guide prepares FYERS v3 OAuth and Angel One SmartAPI session configuration 
 
 ## Safety boundary
 
-- Keep PR #328 Draft and unmerged.
+- Keep PR #373 Draft and unmerged.
 - Do not add provider credentials to Git, GitHub Pages, frontend environment files, build arguments, or browser storage.
 - Do not deploy from a PR branch. The current gateway deployment workflow is restricted to `main` and requires manual dispatch.
 - Keep broker session/order functionality separate from market-data rights approval. A successful account connection does not grant market-data redistribution rights or authorize real orders.
