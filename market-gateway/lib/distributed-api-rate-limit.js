@@ -9,7 +9,7 @@ const ROUTE_CLASS = Object.freeze({
 
 function classifyApiRequest(method, path) {
   const verb = String(method || "").toUpperCase();
-  const route = String(path || "");
+  const route = String(path || "").split("?")[0];
   if (/^\/(?:upstox|fyers|angel-one)\/oauth\//.test(route)) return ROUTE_CLASS.OAUTH;
   if (/^\/(?:candles|option-chain|watchlist\/quotes|paper\/(?:portfolio|derivatives\/portfolio|futures\/portfolio))$/.test(route)) return ROUTE_CLASS.EXPENSIVE;
   if (["POST", "PUT", "PATCH", "DELETE"].includes(verb)) return ROUTE_CLASS.WRITE;
