@@ -90,3 +90,10 @@ test("never accepts a true reconciliation flag from a caller-provided snapshot",
   const data = snapshot(); data.ledgerReconciled = true;
   assert.throws(() => buildPortfolioWorkspace(data), { code: "UNSUPPORTED_RECONCILIATION_ASSERTION" });
 });
+
+test("rejects impossible calendar dates in portfolio filters", () => {
+  for (const from of ["2026-00-10", "2026-13-01", "2026-02-29", "2026-04-31", "2026-11-3"]) {
+    assert.throws(() => buildPortfolioWorkspace(snapshot(), { from }), { code: "INVALID_PORTFOLIO_DATE_FILTER" });
+  }
+  assert.doesNotThrow(() => buildPortfolioWorkspace(snapshot(), { from: "2024-02-29" }));
+});
