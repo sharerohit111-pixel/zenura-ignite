@@ -33,7 +33,7 @@ test("captures exact raw bytes, digest, final URL and response metadata before p
  assert.equal(artifact.byteLength,bytes.length);
  assert.equal(artifact.sha256,createHash("sha256").update(bytes).digest("hex"));
  assert.deepEqual(artifact.artifactBytes,bytes);
- assert.deepEqual(artifact.payload,[{instrument_key:"NSE_EQ|INE000000000"}]);
+ assert.equal("payload" in artifact,false);
  assert.equal(Object.isFrozen(artifact),true);
 });
 test("returns defensive copies of captured bytes",async()=>{
@@ -160,6 +160,26 @@ test("does not parse untrusted artifact bytes until the trusted attestor has acc
  await assert.rejects(attestDownloadedInstrumentMasterArtifact({
   artifact,attestor:trusted,providerId:"upstox",sourceVersion:"v1",
   sourceDate:"2026-11-29",ingestionId:"ingest-test"
+ }),/gzip payload is invalid/);
+ assert.equal(attestorCalls,1);
+});
+
+test("captures malformed provider bytes without parsing them before trusted attestation",async()=>{
+ const bytes=Buffer.from("provider-controlled-not-gzip");
+ const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes));
+ assert.deepEqual(artifact.artifactBytes,bytes);
+ let attestorCalls=0;
+ const attestor={async attest(input){
+  attestorCalls++;
+  return {providerId:input.providerId,sourceUrl:input.sourceUrl,
+   sourceSha256:createHash("sha256").update(input.artifactBytes).digest("hex"),
+   sourceVersion:input.sourceVersion,sourceDate:input.sourceDate,
+   ingestionId:input.ingestionId,authorityId:"trusted-anchor",
+   publicationReference:"official-publication-v1"};
+ }};
+ await assert.rejects(attestDownloadedInstrumentMasterArtifact({
+  artifact,attestor,providerId:"upstox",sourceVersion:"v1",
+  sourceDate:"2026-11-29",ingestionId:"ingest-000001"
  }),/gzip payload is invalid/);
  assert.equal(attestorCalls,1);
 });
