@@ -92,7 +92,7 @@ function hasAttestedNativeProvenance(native) {
     typeof evidence.sourceVersion === "string" && evidence.sourceVersion.trim() &&
     typeof evidence.ingestionId === "string" && evidence.ingestionId.trim() &&
     typeof evidence.sourceSha256 === "string" && /^[a-f0-9]{64}$/i.test(evidence.sourceSha256) &&
-    typeof evidence.sourceDate === "string" && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(evidence.sourceDate) &&
+    validSourceDate(evidence.sourceDate) &&
     Number.isSafeInteger(evidence.attestedAtMs) && evidence.attestedAtMs > 0 &&
     sourceUrl && sourceUrl.protocol === "https:");
 }
