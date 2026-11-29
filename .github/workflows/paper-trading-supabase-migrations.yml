@@ -1971,7 +1971,7 @@ jobs:
           # Capture a disposable, pre-upgrade baseline snapshot for restore testing.
           PGDATABASE="$recovery_db" pg_dump --format=custom --no-owner --no-acl --file="$snapshot"
           cp "$migration" "$failed_migration"
-          printf '\nINSERT INTO public.migration_rehearsal_history(version) VALUES (''20261122124500'');\nSELECT 1/0;\n' >> "$failed_migration"
+          printf "\nINSERT INTO public.migration_rehearsal_history(version) VALUES ('20261122124500');\nSELECT 1/0;\n" >> "$failed_migration"
 
           # The real migration executes, then the injected error must roll back
           # its DROP statements and the simulated migration-history insert.
@@ -1993,7 +1993,7 @@ jobs:
 
           # Retry the unmodified real migration; record its version only on success.
           cp "$migration" "$retry_migration"
-          printf '\nINSERT INTO public.migration_rehearsal_history(version) VALUES (''20261122124500'');\n' >> "$retry_migration"
+          printf "\nINSERT INTO public.migration_rehearsal_history(version) VALUES ('20261122124500');\n" >> "$retry_migration"
           PGDATABASE="$recovery_db" psql --single-transaction -v ON_ERROR_STOP=1 -f "$retry_migration"
           if ! PGDATABASE="$recovery_db" psql -Atqc "
             SELECT to_regclass('public.paper_investing_accounts') IS NULL
