@@ -61,9 +61,10 @@ test("attests exact captured bytes before producing provenance-bound instrument 
 });
 
 test("normalizes only rows reparsed from the verified captured bytes, not a mutated cached payload", async () => {
-  const artifact = await capture();
-  artifact.payload[0].instrumentId = "EQ:BSE:TAMPERED";
-  artifact.payload[0].exchange = "BSE";
+  const artifact = {
+    ...await capture(),
+    payload: [{ token: "TAMPERED", symbol: "TAMPERED", instrumentId: "EQ:BSE:TAMPERED", exchange: "BSE" }],
+  };
   const result = await ingestCapturedInstrumentMasterArtifact({ ...metadata, artifact, attestor: attestor() });
   assert.equal(result.instruments.length, 2);
   assert.equal(result.instruments[0].instrumentId, "EQ:NSE:INE002A01018");
