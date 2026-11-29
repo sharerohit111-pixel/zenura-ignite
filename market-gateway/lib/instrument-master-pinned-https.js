@@ -73,8 +73,9 @@ async function resolvePublicAddress(hostname, lookupAll=dns.lookup, {dnsTimeoutM
  * answer, then pins the socket lookup callback to the validated address. TLS
  * still verifies the original hostname; redirects are never followed.
  */
-function createPinnedHttpsFetch({lookupAll=dns.lookup,dnsTimeoutMs=5000}={}) {
+function createPinnedHttpsFetch({lookupAll=dns.lookup,dnsTimeoutMs=5000,requestImpl=https.request}={}) {
   if(typeof lookupAll!=="function") throw new TypeError("DNS lookup implementation is required.");
+  if(typeof requestImpl!=="function") throw new TypeError("HTTPS request implementation is required.");
   const fetchPinned=async function fetchPinned(input,options={}) {
     const url=new URL(typeof input==="string"?input:input.url);
     if(url.protocol!=="https:"||url.username||url.password||url.port&&url.port!=="443") {
@@ -87,7 +88,7 @@ function createPinnedHttpsFetch({lookupAll=dns.lookup,dnsTimeoutMs=5000}={}) {
     return new Promise((resolve,reject)=>{
       let settled=false;
       const finishError=error=>{if(!settled){settled=true;reject(error);}};
-      const request=https.request({
+      const request=requestImpl({
         protocol:"https:",hostname:url.hostname,port:443,path:url.pathname+url.search,
         method:"GET",headers:options.headers,servername:isIP(url.hostname)?undefined:url.hostname,agent:false,
         signal:options.signal,
