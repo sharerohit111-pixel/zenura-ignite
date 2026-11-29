@@ -2,6 +2,7 @@
 
 const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster } = require("./instrument-master-download");
 const { downloadApprovedInstrumentMasterArtifact } = require("./instrument-master-download");
+const { UPSTOX_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
 
 function fail(message) {
   throw Object.assign(new Error(message), { code: "instrument_master_unverified", status: 409 });
@@ -96,12 +97,12 @@ async function ingestCapturedInstrumentMasterArtifact({
  * attestor still gates all normalization. This does not activate a provider.
  */
 async function downloadAndIngestUpstoxInstrumentMaster({
-  sourceUrl,approvedSources,lookupAll,attestor,sourceVersion,sourceDate,
+  sourceUrl,lookupAll,attestor,sourceVersion,sourceDate,
   ingestionId,normalizeInstrument,now=()=>Date.now(),
   maxCompressedBytes,maxDecompressedBytes,timeoutMs
 }={}) {
   const artifact=await downloadApprovedInstrumentMasterArtifact(sourceUrl,{
-    approvedSources,lookupAll,now,maxCompressedBytes,maxDecompressedBytes,timeoutMs
+    approvedSources:UPSTOX_INSTRUMENT_MASTER_URLS,lookupAll,now,maxCompressedBytes,maxDecompressedBytes,timeoutMs
   });
   return ingestCapturedInstrumentMasterArtifact({
     artifact,attestor,providerId:"upstox",sourceVersion,sourceDate,
