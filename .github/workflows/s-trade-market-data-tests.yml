@@ -179,6 +179,6 @@ jobs:
             test/stream-registry.test.js \
             test/upstox-feed-decoder.test.js \
             test/upstox-stream-normalizer.test.js \
-            test/angelone-stream-decoder.test.js \\
-            test/user-broker-feed-gate.test.js \\
+            test/angelone-stream-decoder.test.js \
+            test/user-broker-feed-gate.test.js \
             test/user-isolated-market-feed-websocket.test.js
