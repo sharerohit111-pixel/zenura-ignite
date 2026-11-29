@@ -21,6 +21,7 @@ on:
       - "market-gateway/lib/resilient-market-stream.js"
       - "market-gateway/lib/central-market-feed.js"
       - "market-gateway/lib/central-feed-provider-bridge.js"
+      - "market-gateway/lib/market-feed-fanout-event-bridge.js"
       - "market-gateway/lib/optional-market-feed-runtime.js"
       - "market-gateway/lib/redis-market-feed-transport.js"
       - "market-gateway/lib/redis-market-feed-subscriber.js"
@@ -48,6 +49,7 @@ on:
       - "market-gateway/test/resilient-market-stream.test.js"
       - "market-gateway/test/central-market-feed.test.js"
       - "market-gateway/test/central-feed-provider-bridge.test.js"
+      - "market-gateway/test/market-feed-fanout-event-bridge.test.js"
       - "market-gateway/test/optional-market-feed-runtime.test.js"
       - "market-gateway/test/redis-market-feed-transport.test.js"
       - "market-gateway/test/redis-market-feed-subscriber.test.js"
@@ -118,6 +120,7 @@ jobs:
           node --check lib/market-data-provider-router.js
           node --check lib/central-market-feed.js
           node --check lib/central-feed-provider-bridge.js
+          node --check lib/market-feed-fanout-event-bridge.js
           node --check lib/optional-market-feed-runtime.js
           node --check lib/redis-market-feed-transport.js
           node --check lib/resilient-market-stream.js
@@ -132,6 +135,7 @@ jobs:
           node --check lib/user-isolated-market-feed-websocket.js
           node --check test/user-isolated-market-feed-websocket.test.js
           node --check test/central-feed-provider-bridge.test.js
+          node --check test/market-feed-fanout-event-bridge.test.js
           node --check test/optional-market-feed-runtime.test.js
           node --check lib/stream-registry.js
           node --check test/stream-registry.test.js
@@ -174,6 +178,7 @@ jobs:
             test/resilient-market-stream.test.js \
             test/central-market-feed.test.js \
             test/central-feed-provider-bridge.test.js \
+            test/market-feed-fanout-event-bridge.test.js \
             test/optional-market-feed-runtime.test.js \
             test/redis-market-feed-transport.test.js \
             test/redis-market-feed-subscriber.test.js \
