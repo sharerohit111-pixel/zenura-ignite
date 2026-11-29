@@ -1,0 +1,78 @@
+"use strict";
+
+const { attestDownloadedInstrumentMasterArtifact } = require("./instrument-master-download");
+
+function fail(message) {
+  throw Object.assign(new Error(message), { code: "instrument_master_unverified", status: 409 });
+}
+
+/**
+ * Attests the captured source bytes before converting any provider rows into
+ * canonical/native mappings. The injected verifier remains the authenticity
+ * boundary; this function never treats a local digest as publisher proof.
+ */
+async function ingestCapturedInstrumentMasterArtifact({
+  artifact, attestor, providerId, sourceVersion, sourceDate, ingestionId,
+  normalizeInstrument, now = () => Date.now(),
+} = {}) {
+  if (typeof normalizeInstrument !== "function" || typeof now !== "function") {
+    throw new TypeError("Instrument normalizer and ingestion clock are required.");
+  }
+
+  const verified = await attestDownloadedInstrumentMasterArtifact({
+    artifact, attestor, providerId, sourceVersion, sourceDate, ingestionId,
+  });
+
+  const rows = Array.isArray(artifact.payload) ? artifact.payload : artifact.payload?.data;
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > 200000) {
+    fail("Attested instrument-master payload is empty or exceeds the row limit.");
+  }
+
+  const instruments = rows.map((row) => {
+    const mapped = normalizeInstrument(row);
+    if (!mapped || typeof mapped.instrumentId !== "string" || !mapped.instrumentId.trim() ||
+        !["NSE", "BSE"].includes(mapped.exchange)) {
+      fail("Attested provider instrument row has an invalid canonical identity.");
+    }
+    return Object.freeze({
+      ...mapped,
+      providerId,
+      sourceSha256: verified.attestation.sourceSha256,
+      sourceDate: verified.attestation.sourceDate,
+      sourceAttestation: Object.freeze({
+        authorityId: verified.attestation.authorityId,
+        publicationReference: verified.attestation.publicationReference,
+        sourceUrl: verified.attestation.sourceUrl,
+        sourceVersion: verified.attestation.sourceVersion,
+        ingestionId: verified.attestation.ingestionId,
+        attestedAtMs: verified.attestation.attestedAtMs,
+      }),
+    });
+  });
+
+  const seen = new Set();
+  for (const item of instruments) {
+    if (seen.has(item.instrumentId)) fail("Attested instrument master contains duplicate canonical identities.");
+    seen.add(item.instrumentId);
+  }
+
+  const ingestedAtMs = now();
+  if (!Number.isSafeInteger(ingestedAtMs) || ingestedAtMs <= 0) {
+    fail("Instrument-master ingestion clock is invalid.");
+  }
+
+  return Object.freeze({
+    providerId,
+    sourceSha256: verified.attestation.sourceSha256,
+    sourceDate: verified.attestation.sourceDate,
+    sourceVersion: verified.attestation.sourceVersion,
+    ingestionId: verified.attestation.ingestionId,
+    authorityId: verified.attestation.authorityId,
+    publicationReference: verified.attestation.publicationReference,
+    capturedAtMs: artifact.capturedAtMs,
+    ingestedAtMs,
+    instruments: Object.freeze(instruments),
+  });
+}
+
+module.exports = { ingestCapturedInstrumentMasterArtifact };
