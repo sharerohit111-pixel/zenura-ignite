@@ -12,7 +12,8 @@ function validPrincipal(value) {
   return !!value && typeof value.userId === "string" &&
     value.userId.trim().length > 0 && value.userId.length <= 160 &&
     typeof value.tenantId === "string" && value.tenantId.trim().length > 0 &&
-    value.tenantId.length <= 160;
+    value.tenantId.length <= 160 &&
+    typeof value.providerId === "string" && /^[a-z][a-z0-9_-]{1,39}$/.test(value.providerId);
 }
 
 function createAuthenticatedMarketFeedFanout({
@@ -75,7 +76,8 @@ function createAuthenticatedMarketFeedFanout({
       const approved = new Set();
       for (const instrumentId of requested) {
         const decision = await authorizeInstrument({
-          principal: Object.freeze({ userId: principal.userId, tenantId: principal.tenantId }),
+          principal: Object.freeze({ userId: principal.userId, tenantId: principal.tenantId, providerId: principal.providerId }),
+          providerId: principal.providerId,
           instrumentId,
         });
         if (!decision || decision.allowed !== true ||
@@ -98,7 +100,7 @@ function createAuthenticatedMarketFeedFanout({
 
       const connectionId = String(nextConnectionId++);
       const entry = {
-        principal: Object.freeze({ userId: principal.userId, tenantId: principal.tenantId }),
+        principal: Object.freeze({ userId: principal.userId, tenantId: principal.tenantId, providerId: principal.providerId }),
         instruments: approved,
         send,
       };
@@ -121,9 +123,15 @@ function createAuthenticatedMarketFeedFanout({
 
   async function dispatch(event) {
     if (closed || !event || typeof event !== "object" ||
-        typeof event.instrumentId !== "string" || !INSTRUMENT_ID.test(event.instrumentId)) return 0;
+        typeof event.instrumentId !== "string" || !INSTRUMENT_ID.test(event.instrumentId) ||
+        typeof event.userId !== "string" || !event.userId ||
+        typeof event.tenantId !== "string" || !event.tenantId ||
+        typeof event.providerId !== "string" || !event.providerId) return 0;
     let delivered = 0;
     const targets = [...connections.entries()].filter(([, entry]) =>
+      entry.principal.userId === event.userId &&
+      entry.principal.tenantId === event.tenantId &&
+      entry.principal.providerId === event.providerId &&
       entry.instruments.has(event.instrumentId));
     for (const [connectionId, entry] of targets) {
       if (connections.get(connectionId) !== entry) continue;

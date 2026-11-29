@@ -111,11 +111,12 @@ function createUserIsolatedMarketFeedWebSocketProxy({
 
     Promise.resolve().then(async () => {
       subscription = await fanout.subscribe({
-        credential: Object.freeze({ userId: ticket.userId, tenantId: ticket.tenantId }),
+        credential: Object.freeze({ userId: ticket.userId, tenantId: ticket.tenantId, providerId: ticket.providerId }),
         instruments: ticket.instruments,
         send: async event => {
           if (closedConnection || ws.readyState !== WebSocket.OPEN) return;
-          if (!event || !ticket.instruments.includes(event.instrumentId)) return;
+          if (!event || event.userId !== ticket.userId || event.tenantId !== ticket.tenantId ||
+              event.providerId !== ticket.providerId || !ticket.instruments.includes(event.instrumentId)) return;
           const payload = JSON.stringify({ type: "market", provider: ticket.providerId, data: event });
           if (Buffer.byteLength(payload, "utf8") > 64 * 1024) {
             ws.close(1009, "Market event exceeds the message limit");

@@ -31,6 +31,7 @@ function makeHarness(overrides = {}) {
   };
   const feed = createCentralMarketFeed({
     provider,
+    principal: { userId: "feed-user", tenantId: "feed-tenant" },
     instruments: [{ instrumentId: "NSE_EQ|INE001A01036", exchange: "NSE" }],
     transport: overrides.transport || { async publish(channel, event) { published.push({ channel, event }); } },
     assertRightsApproved: overrides.assertRightsApproved || (() => true),
@@ -69,6 +70,16 @@ test("central feed starts only after health, rights and per-instrument entitleme
   assert.equal(h.statuses.at(-1).state, "running");
 });
 
+test("central feed requires a user and tenant principal before creating a provider stream", () => {
+  assert.throws(() => createCentralMarketFeed({
+    provider: { providerId: "vendor-truedata", async getHealth() { return { healthy: true }; }, async openStream() { return { async close() {} }; } },
+    instruments: [{ instrumentId: "NSE_EQ|INE001A01036", exchange: "NSE" }],
+    transport: { async publish() {} },
+    assertRightsApproved: () => true,
+    resolveProviderEntitlement: async () => entitlement,
+  }), TypeError);
+});
+
 test("central feed fails closed when the global documentary gate is closed", async () => {
   const h = makeHarness({ assertRightsApproved: () => {
     throw Object.assign(new Error("approval required"), { code: "market_data_rights_not_approved" });
@@ -90,6 +101,8 @@ test("only fresh events for configured instruments and selected provider are pub
   assert.equal(h.published.length, 1);
   assert.equal(h.published[0].channel, "s-trade:market-data:NSE_EQ%7CINE001A01036");
   assert.equal(h.published[0].event.lastPricePaise, 12345);
+  assert.equal(h.published[0].event.userId, "feed-user");
+  assert.equal(h.published[0].event.tenantId, "feed-tenant");
   assert.equal(h.published[0].event.rightsApprovalReference, "signed-rights-1");
   await assert.rejects(h.emit(quote({ providerId: "synthetic-demo", sourceSequence: "seq-2" })), { code: "invalid_market_data" });
   await assert.rejects(h.emit(quote({ instrumentId: "BSE_EQ|INE001A01036", sourceSequence: "seq-3" })), { code: "invalid_market_data" });

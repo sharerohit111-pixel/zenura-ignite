@@ -62,24 +62,30 @@ test("WebSocket proxy authenticates a one-time ticket and forwards only subscrib
   const ws = connect(ctx.url, issued.ticket); t.after(() => ws.close());
   await waitForMessage(ws, value => value.type === "status");
   const received = waitForMessage(ws, value => value.type === "market");
-  await ctx.fanout.dispatch({ instrumentId: "NSE:AAA", pricePaise: 123 });
+  await ctx.fanout.dispatch({ userId: "user-a", tenantId: "tenant-a", providerId: "upstox", instrumentId: "NSE:AAA", pricePaise: 123 });
   const message = await received;
   assert.equal(message.provider, "upstox");
   assert.equal(message.data.instrumentId, "NSE:AAA");
   assert.equal(ctx.proxy.getStatus().connectionCount, 1);
 });
 
-test("one user cannot receive another instrument's feed through the proxy", async t => {
+test("same-instrument provider updates cannot cross user or provider boundaries", async t => {
   const ctx = await setup(); t.after(() => ctx.close());
   const a = ctx.tickets.issue({ userId: "user-a", tenantId: "tenant", providerId: "fyers", instruments: ["NSE:AAA"] });
-  const b = ctx.tickets.issue({ userId: "user-b", tenantId: "tenant", providerId: "angelone", instruments: ["NSE:BBB"] });
+  const b = ctx.tickets.issue({ userId: "user-b", tenantId: "tenant", providerId: "fyers", instruments: ["NSE:AAA"] });
   const wsA = connect(ctx.url, a.ticket), wsB = connect(ctx.url, b.ticket);
   t.after(() => { wsA.close(); wsB.close(); });
   await Promise.all([waitForMessage(wsA, x => x.type === "status"), waitForMessage(wsB, x => x.type === "status")]);
+  const receivedB = [];
+  wsB.on("message", raw => { try { const value = JSON.parse(raw.toString()); if (value.type === "market") receivedB.push(value); } catch {} });
   const gotA = waitForMessage(wsA, x => x.type === "market");
-  await ctx.fanout.dispatch({ instrumentId: "NSE:AAA", sequence: 1 });
+  await ctx.fanout.dispatch({ userId: "user-a", tenantId: "tenant", providerId: "fyers", instrumentId: "NSE:AAA", sequence: 1 });
   assert.equal((await gotA).data.instrumentId, "NSE:AAA");
-  assert.equal(await ctx.fanout.dispatch({ instrumentId: "NSE:BBB", sequence: 2 }), 1);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(receivedB.length, 0);
+  const gotB = waitForMessage(wsB, x => x.type === "market");
+  await ctx.fanout.dispatch({ userId: "user-b", tenantId: "tenant", providerId: "fyers", instrumentId: "NSE:AAA", sequence: 2 });
+  assert.equal((await gotB).data.sequence, 2);
   assert.equal(ctx.proxy.getStatus().connectionCount, 2);
 });
 

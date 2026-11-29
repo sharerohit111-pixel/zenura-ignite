@@ -27,6 +27,15 @@ function validateInstrumentList(instruments) {
   }));
 }
 
+function validateFeedPrincipal(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      typeof value.userId !== "string" || !value.userId.trim() || value.userId.length > 160 ||
+      typeof value.tenantId !== "string" || !value.tenantId.trim() || value.tenantId.length > 160) {
+    throw new TypeError("A verified user and tenant principal is required for a provider feed.");
+  }
+  return Object.freeze({ userId: value.userId, tenantId: value.tenantId });
+}
+
 function validEntitlement(value) {
   return !!value && value.approved === true &&
     value.paperTradingAllowed === true &&
@@ -38,6 +47,7 @@ function validEntitlement(value) {
 
 function createCentralMarketFeed({
   provider,
+  principal,
   instruments,
   transport,
   assertRightsApproved,
@@ -47,6 +57,7 @@ function createCentralMarketFeed({
   onStatus = () => {},
 }) {
   const selected = validateInstrumentList(instruments);
+  const feedPrincipal = validateFeedPrincipal(principal);
   if (!provider || typeof provider.providerId !== "string" ||
       typeof provider.getHealth !== "function" || typeof provider.openStream !== "function") {
     throw new TypeError("Central feed source must expose providerId, getHealth() and openStream().");
@@ -139,7 +150,14 @@ function createCentralMarketFeed({
         fail("Out-of-order market-data event rejected.", "out_of_order_market_data_event", 409);
       }
 
+      if ((input.userId !== undefined && input.userId !== feedPrincipal.userId) ||
+          (input.tenantId !== undefined && input.tenantId !== feedPrincipal.tenantId)) {
+        fail("Provider event principal does not match its isolated feed session.", "market_feed_principal_mismatch", 403);
+      }
       const entitlement = await resolveProviderEntitlement({
+        principal: feedPrincipal,
+        userId: feedPrincipal.userId,
+        tenantId: feedPrincipal.tenantId,
         providerId: provider.providerId,
         instrumentId: input.instrumentId,
         exchange,
@@ -164,6 +182,9 @@ function createCentralMarketFeed({
       try {
         await transport.publish(channel, Object.freeze({
           ...event,
+          userId: feedPrincipal.userId,
+          tenantId: feedPrincipal.tenantId,
+          providerId: provider.providerId,
           entitlementReference: entitlement.reference,
           rightsApprovalReference: entitlement.rightsApprovalReference,
           regulatoryApprovalReference: entitlement.regulatoryApprovalReference,
@@ -212,6 +233,9 @@ function createCentralMarketFeed({
       for (const item of selected) {
         assertRightsApproved();
         const entitlement = await resolveProviderEntitlement({
+          principal: feedPrincipal,
+          userId: feedPrincipal.userId,
+          tenantId: feedPrincipal.tenantId,
           providerId: provider.providerId,
           instrumentId: item.instrumentId,
           exchange: item.exchange,
@@ -223,6 +247,9 @@ function createCentralMarketFeed({
       }
       if (runId !== generation || state === "stopped") return false;
       stream = await provider.openStream({
+        principal: feedPrincipal,
+        userId: feedPrincipal.userId,
+        tenantId: feedPrincipal.tenantId,
         instruments: selected,
         onEvent: (event) => processEvent(event, runId),
         onError: (error) => {
@@ -287,5 +314,6 @@ module.exports = {
   MAX_PENDING_EVENTS,
   createCentralMarketFeed,
   validateInstrumentList,
+  validateFeedPrincipal,
   validEntitlement,
 };
