@@ -1,0 +1,144 @@
+"use strict";
+
+const {normalizeInstrumentRecord}=require("./instrument-identity");
+
+function fail(provider,message){
+ throw Object.assign(new Error(message),{code:"instrument_master_provider_normalization_rejected",provider,status:422});
+}
+function paise(value,label,provider,{alreadyPaise=false}={}){
+ const amount=Number(value);
+ const scaled=alreadyPaise?amount:amount*100;
+ const rounded=Math.round(scaled);
+ if(!Number.isFinite(scaled)||!Number.isSafeInteger(rounded)||rounded<=0||Math.abs(scaled-rounded)>1e-7)
+  fail(provider,label+" cannot be represented as a positive integer-paise value.");
+ return rounded;
+}
+function isoFromEpoch(value,unit,provider){
+ const timestamp=Number(value);
+ if(!Number.isSafeInteger(timestamp)||timestamp<=0) fail(provider,"Derivative expiry timestamp is invalid.");
+ const milliseconds=unit==="seconds"?timestamp*1000:timestamp;
+ if(!Number.isSafeInteger(milliseconds)) fail(provider,"Derivative expiry timestamp is outside the supported range.");
+ const date=new Date(milliseconds);
+ if(!Number.isFinite(date.getTime())) fail(provider,"Derivative expiry timestamp is outside the supported range.");
+ return date.toISOString().slice(0,10);
+}
+function isoFromAngelExpiry(value,provider){
+ const match=/^(\d{2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)(\d{4})$/.exec(String(value||"").trim().toUpperCase());
+ if(!match) fail(provider,"Angel One derivative expiry must use DDMMMYYYY.");
+ const months={JAN:"01",FEB:"02",MAR:"03",APR:"04",MAY:"05",JUN:"06",JUL:"07",AUG:"08",SEP:"09",OCT:"10",NOV:"11",DEC:"12"};
+ const date=match[3]+"-"+months[match[2]]+"-"+match[1];
+ const parsed=new Date(date+"T00:00:00Z");
+ if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date) fail(provider,"Angel One derivative expiry is not a real calendar date.");
+ return date;
+}
+function underlyingId(map,key,provider){
+ const value=map instanceof Map?map.get(key):map?.[key];
+ if(typeof value!=="string"||!value.trim()) fail(provider,"Derivative underlying has no verified canonical instrument mapping.");
+ return value.trim();
+}
+function symbolOf(row){
+ const raw=row.raw||{};
+ return String(raw.trading_symbol||raw.exSymbol||raw.exSymName||row.providerSymbol||"").trim();
+}
+function buildCanonicalInput(row,providerId,{instrumentType,tickSizePaise,underlyingInstrumentId,expiryDate,strikePricePaise}={}){
+ return {
+  segment:row.segment,instrumentType,providerInstrumentKey:row.providerInstrumentKey,
+  providerSymbol:row.providerSymbol,symbol:symbolOf(row),tickSizePaise,lotSize:row.lotSize,
+  isin:row.isin||undefined,underlyingInstrumentId,expiryDate,strikePricePaise,optionType:row.optionType||undefined
+ };
+}
+
+function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map()}={}){
+ const provider="upstox";
+ if(!row||row.providerId!==provider) fail(provider,"Parsed Upstox instrument row is required.");
+ const equity=["NSE_EQ","BSE_EQ"].includes(row.segment);
+ const derivative=["NSE_FO","BSE_FO"].includes(row.segment);
+ let instrumentType;
+ if(equity&&row.instrumentType!=="INDEX") instrumentType="EQUITY";
+ else if(derivative&&["CE","PE"].includes(row.instrumentType)) instrumentType="OPTION";
+ else if(derivative&&["FUT","FUTIDX","FUTSTK","FUTCOM"].includes(row.instrumentType)) instrumentType="FUTURE";
+ else fail(provider,"Upstox instrument type or segment is outside the supported NSE/BSE equity and F&O identity model.");
+ const tickSizePaise=paise(row.tickSize,"Upstox tick_size",provider,{alreadyPaise:true});
+ let underlyingInstrumentId,expiryDate,strikePricePaise;
+ if(instrumentType!=="EQUITY"){
+  underlyingInstrumentId=underlyingId(underlyingByProviderKey,row.underlyingKey,provider);
+  expiryDate=isoFromEpoch(row.expiryMs,"milliseconds",provider);
+  if(instrumentType==="OPTION") strikePricePaise=paise(row.strikePrice,"Upstox strike_price",provider);
+ }
+ return normalizeInstrumentRecord(buildCanonicalInput(row,provider,{
+  instrumentType,tickSizePaise,underlyingInstrumentId,expiryDate,strikePricePaise
+ }),{providerId:provider,exchange:row.exchange});
+}
+
+function normalizeFyersInstrument(row,{underlyingByProviderKey=new Map()}={}){
+ const provider="fyers";
+ if(!row||row.providerId!==provider) fail(provider,"Parsed FYERS instrument row is required.");
+ const equity=["NSE_EQ","BSE_EQ"].includes(row.segment);
+ const derivative=["NSE_FO","BSE_FO"].includes(row.segment);
+ let instrumentType;
+ if(equity) instrumentType="EQUITY";
+ else if(derivative&&["CE","PE"].includes(row.optionType)) instrumentType="OPTION";
+ else if(derivative&&row.optionType==="XX") instrumentType="FUTURE";
+ else fail(provider,"FYERS instrument type or segment is outside the supported NSE/BSE equity and F&O identity model.");
+ if(row.tradeStatus===0) fail(provider,"Inactive FYERS instrument cannot enter the active canonical master.");
+ const tickSizePaise=paise(row.tickSize,"FYERS tickSize",provider);
+ let underlyingInstrumentId,expiryDate,strikePricePaise;
+ if(instrumentType!=="EQUITY"){
+  underlyingInstrumentId=underlyingId(underlyingByProviderKey,row.underlyingProviderKey,provider);
+  expiryDate=isoFromEpoch(row.expiryTimestamp,"seconds",provider);
+  if(instrumentType==="OPTION") strikePricePaise=paise(row.strikePrice,"FYERS strikePrice",provider);
+ }
+ return normalizeInstrumentRecord(buildCanonicalInput(row,provider,{
+  instrumentType,tickSizePaise,underlyingInstrumentId,expiryDate,strikePricePaise
+ }),{providerId:provider,exchange:row.exchange});
+}
+
+function normalizeAngelOneInstrument(row,{underlyingBySymbol=new Map(),isinBySymbol=new Map()}={}){
+ const provider="angel_one";
+ if(!row||row.providerId!==provider) fail(provider,"Parsed Angel One instrument row is required.");
+ const equity=["NSE_EQ","BSE_EQ"].includes(row.segment);
+ const derivative=["NSE_FO","BSE_FO"].includes(row.segment);
+ let instrumentType;
+ if(equity) instrumentType="EQUITY";
+ else if(derivative&&/^OPT/.test(row.instrumentType)) instrumentType="OPTION";
+ else if(derivative&&/^FUT/.test(row.instrumentType)) instrumentType="FUTURE";
+ else fail(provider,"Angel One instrument type or segment is outside the supported NSE/BSE equity and F&O identity model.");
+ const symbol=symbolOf(row);
+ const isin=isinBySymbol instanceof Map?isinBySymbol.get(row.exchange+":"+symbol):isinBySymbol?.[row.exchange+":"+symbol];
+ if(instrumentType==="EQUITY"&&(!isin||typeof isin!=="string"))
+  fail(provider,"Angel One scrip master does not supply ISIN; a separately verified exchange ISIN mapping is required.");
+ const tickSizePaise=paise(row.tickSize,"Angel One tick_size",provider);
+ let underlyingInstrumentId,expiryDate,strikePricePaise;
+ if(instrumentType!=="EQUITY"){
+  const key=row.underlyingSymbol||row.name||symbol;
+  underlyingInstrumentId=underlyingId(underlyingBySymbol,row.exchange+":"+key,provider);
+  expiryDate=isoFromAngelExpiry(row.expiry,provider);
+  if(instrumentType==="OPTION") strikePricePaise=paise(row.strikePrice,"Angel One strike",provider);
+ }
+ const input=buildCanonicalInput(row,provider,{instrumentType,tickSizePaise,underlyingInstrumentId,expiryDate,strikePricePaise});
+ if(instrumentType==="EQUITY") input.isin=isin;
+ return normalizeInstrumentRecord(input,{providerId:provider,exchange:row.exchange});
+}
+
+function buildProviderUnderlyingIndex(canonicalEquities){
+ if(!Array.isArray(canonicalEquities)) throw new TypeError("Canonical equity records must be an array.");
+ const result=new Map();
+ for(const item of canonicalEquities){
+  if(!item||item.instrumentType!=="EQUITY"||typeof item.instrumentId!=="string"||
+     typeof item.providerInstrumentKey!=="string"||!item.providerInstrumentKey.trim()||
+     typeof item.providerSymbol!=="string"||!item.providerSymbol.trim()){
+   throw new TypeError("Underlying index accepts only validated canonical equity records.");
+  }
+  for(const key of [item.providerInstrumentKey,item.providerSymbol]){
+   const existing=result.get(key);
+   if(existing&&existing!==item.instrumentId) throw new Error("Provider underlying key collision detected.");
+   result.set(key,item.instrumentId);
+  }
+ }
+ return result;
+}
+
+module.exports={
+ normalizeUpstoxInstrument,normalizeAngelOneInstrument,normalizeFyersInstrument,
+ buildProviderUnderlyingIndex
+};
