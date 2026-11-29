@@ -67,68 +67,68 @@ BEGIN
   INSERT INTO instrument_master_trust_proof.anchors
     (authority_id,key_id,fingerprint,provider_id,exchange_code,segment_code,artifact_kind,valid_from,valid_until,state)
   VALUES
-    ('TEST-AUTHORITY','test-key-v1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t0,v_t2,'PENDING');
+    ('TEST-AUTHORITY','test-key-v_t1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t0,v_t2,'PENDING');
   INSERT INTO instrument_master_trust_proof.events(authority_id,key_id,event_type,event_at,reason)
-  VALUES ('TEST-AUTHORITY','test-key-v1','REGISTERED',v_t0,'synthetic fixture registration');
+  VALUES ('TEST-AUTHORITY','test-key-v_t1','REGISTERED',v_t0,'synthetic fixture registration');
 
-  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
+  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v_t1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
     RAISE EXCEPTION 'PENDING key unexpectedly verified';
   END IF;
 
   UPDATE instrument_master_trust_proof.anchors SET state='ACTIVE'
-  WHERE authority_id='TEST-AUTHORITY' AND key_id='test-key-v1';
+  WHERE authority_id='TEST-AUTHORITY' AND key_id='test-key-v_t1';
   INSERT INTO instrument_master_trust_proof.events(authority_id,key_id,event_type,event_at,reason)
-  VALUES ('TEST-AUTHORITY','test-key-v1','APPROVED',v_t0,'synthetic test-only approval');
+  VALUES ('TEST-AUTHORITY','test-key-v_t1','APPROVED',v_t0,'synthetic test-only approval');
 
-  IF NOT instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
+  IF NOT instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v_t1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
     RAISE EXCEPTION 'Correct ACTIVE in-scope key did not verify';
   END IF;
-  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v1',repeat('c',64),'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
+  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v_t1',repeat('c',64),'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
     RAISE EXCEPTION 'Fingerprint mismatch was accepted';
   END IF;
-  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v1',v_old,'TEST_PROVIDER','BSE','BSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
+  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v_t1',v_old,'TEST_PROVIDER','BSE','BSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
     RAISE EXCEPTION 'Out-of-scope exchange was accepted';
   END IF;
-  IF instrument_master_trust_proof.can_verify('UNKNOWN','test-key-v1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
+  IF instrument_master_trust_proof.can_verify('UNKNOWN','test-key-v_t1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
     RAISE EXCEPTION 'Unknown authority was accepted';
   END IF;
-  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t2) THEN
+  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v_t1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t2) THEN
     RAISE EXCEPTION 'Expired key was accepted';
   END IF;
 
   INSERT INTO instrument_master_trust_proof.anchors
     (authority_id,key_id,fingerprint,provider_id,exchange_code,segment_code,artifact_kind,valid_from,valid_until,state,predecessor_key_id)
   VALUES
-    ('TEST-AUTHORITY','test-key-v2',v_new,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v1,v2,'PENDING','test-key-v1');
+    ('TEST-AUTHORITY','test-key-v_t2',v_new,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1,v_t2,'PENDING','test-key-v_t1');
   INSERT INTO instrument_master_trust_proof.events(authority_id,key_id,event_type,event_at,reason)
-  VALUES ('TEST-AUTHORITY','test-key-v2','REGISTERED',v1,'synthetic rotation fixture');
+  VALUES ('TEST-AUTHORITY','test-key-v_t2','REGISTERED',v_t1,'synthetic rotation fixture');
 
   UPDATE instrument_master_trust_proof.anchors SET state='ACTIVE'
-  WHERE authority_id='TEST-AUTHORITY' AND key_id='test-key-v2';
+  WHERE authority_id='TEST-AUTHORITY' AND key_id='test-key-v_t2';
   UPDATE instrument_master_trust_proof.anchors SET state='RETIRED'
-  WHERE authority_id='TEST-AUTHORITY' AND key_id='test-key-v1';
+  WHERE authority_id='TEST-AUTHORITY' AND key_id='test-key-v_t1';
   INSERT INTO instrument_master_trust_proof.events(authority_id,key_id,event_type,event_at,reason)
   VALUES
-    ('TEST-AUTHORITY','test-key-v2','APPROVED',v1,'synthetic test-only rotation approval'),
-    ('TEST-AUTHORITY','test-key-v1','ROTATED',v1,'successor test-key-v2 activated'),
-    ('TEST-AUTHORITY','test-key-v1','RETIRED',v1,'synthetic rotation retirement');
+    ('TEST-AUTHORITY','test-key-v_t2','APPROVED',v_t1,'synthetic test-only rotation approval'),
+    ('TEST-AUTHORITY','test-key-v_t1','ROTATED',v_t1,'successor test-key-v_t2 activated'),
+    ('TEST-AUTHORITY','test-key-v_t1','RETIRED',v_t1,'synthetic rotation retirement');
 
-  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v1) THEN
+  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v_t1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
     RAISE EXCEPTION 'RETIRED key authorized a new publication';
   END IF;
-  IF NOT instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v1,true) THEN
+  IF NOT instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v_t1',v_old,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1,true) THEN
     RAISE EXCEPTION 'Explicit historical verification policy did not retain retired-key evidence';
   END IF;
-  IF NOT instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v2',v_new,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v1) THEN
+  IF NOT instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v_t2',v_new,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1) THEN
     RAISE EXCEPTION 'New ACTIVE successor key did not verify within its validity window';
   END IF;
 
   UPDATE instrument_master_trust_proof.anchors SET state='REVOKED'
-  WHERE authority_id='TEST-AUTHORITY' AND key_id='test-key-v2';
+  WHERE authority_id='TEST-AUTHORITY' AND key_id='test-key-v_t2';
   INSERT INTO instrument_master_trust_proof.events(authority_id,key_id,event_type,event_at,reason)
-  VALUES ('TEST-AUTHORITY','test-key-v2','REVOKED',v2,'synthetic test-only revocation');
+  VALUES ('TEST-AUTHORITY','test-key-v_t2','REVOKED',v_t2,'synthetic test-only revocation');
 
-  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v2',v_new,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v1,true) THEN
+  IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v_t2',v_new,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1,true) THEN
     RAISE EXCEPTION 'REVOKED key remained eligible even for historical verifier path';
   END IF;
   IF (SELECT count(*) FROM instrument_master_trust_proof.events WHERE event_type IN ('REGISTERED','APPROVED','ROTATED','RETIRED','REVOKED')) <> 6 THEN
