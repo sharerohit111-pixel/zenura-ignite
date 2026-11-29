@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { gzipSync } = require("node:zlib");
 const { downloadInstrumentMasterArtifact } = require("../lib/instrument-master-download");
 const { createInstrumentMasterArtifactAttestor } = require("../lib/instrument-master-artifact-attestation");
-const { ingestCapturedInstrumentMasterArtifact } = require("../lib/instrument-master-ingestion");
+const { ingestCapturedInstrumentMasterArtifact, downloadAndIngestUpstoxInstrumentMaster } = require("../lib/instrument-master-ingestion");
 
 const NOW = Date.parse("2026-11-29T05:00:00Z");
 const payload = [
@@ -183,4 +183,30 @@ test("returns capture timestamp from the verified snapshot rather than mutable s
  assert.equal(result.capturedAtMs,NOW);
  assert.equal(result.instruments.length,2);
  assert.deepEqual(counts,{sourceUrl:1,sha256:1,byteLength:1,capturedAtMs:1,artifactBytes:1});
+});
+
+test("Upstox end-to-end path fails closed before attestation when URL allowlist is absent",async()=>{
+ let attestCalls=0;
+ const trusted={attest:async()=>{attestCalls++;throw new Error("must not be reached");}};
+ await assert.rejects(downloadAndIngestUpstoxInstrumentMaster({
+  sourceUrl:"https://assets.example.test/master.json.gz",
+  approvedSources:[],
+  lookupAll:async()=>[{address:"8.8.8.8",family:4}],
+  attestor:trusted,sourceVersion:"v1",sourceDate:"2026-11-29",
+  ingestionId:"ingest-test",normalizeInstrument:metadata.normalizeInstrument
+ }),/allowlist is not configured/);
+ assert.equal(attestCalls,0);
+});
+
+test("Upstox end-to-end path rejects private DNS before attestation",async()=>{
+ let attestCalls=0;
+ const trusted={attest:async()=>{attestCalls++;throw new Error("must not be reached");}};
+ const sourceUrl="https://assets.example.test/master.json.gz";
+ await assert.rejects(downloadAndIngestUpstoxInstrumentMaster({
+  sourceUrl,approvedSources:[sourceUrl],
+  lookupAll:async()=>[{address:"127.0.0.1",family:4}],
+  attestor:trusted,sourceVersion:"v1",sourceDate:"2026-11-29",
+  ingestionId:"ingest-test",normalizeInstrument:metadata.normalizeInstrument
+ }),error=>error.code==="instrument_master_ssrf_blocked");
+ assert.equal(attestCalls,0);
 });
