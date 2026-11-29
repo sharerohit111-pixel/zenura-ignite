@@ -126,3 +126,23 @@ test("rejects duplicate or reverse-ordered Upstox historical candles",async()=>{
  const adapter=createUpstoxMarketDataAdapter({client:c,resolveInstrument:async()=>upNative,now:()=>NOW});
  await assert.rejects(adapter.getCandles(args),/not strictly chronological/);
 });
+
+test("Upstox and Angel One streams receive the exact provenance-bound native instrument mapping",async()=>{
+ for(const provider of ["upstox","angelone"]){
+  const native=provider==="upstox"?upNative:angelNative;
+  const c=clientFor(provider,provider==="upstox"?upQuote:angelQuote);
+  let received;
+  c.openStream=async input=>{received=input;return {close(){},subscribe(){}};};
+  const adapter=provider==="upstox"
+   ?createUpstoxMarketDataAdapter({client:c,resolveInstrument:async()=>native,now:()=>NOW})
+   :createAngelOneMarketDataAdapter({client:c,resolveInstrument:async()=>native,now:()=>NOW});
+  const result=await adapter.openStream(args);
+  assert.equal(received.nativeInstrument,native);
+  assert.equal(received.nativeInstrument.instrumentId,args.instrumentId);
+  assert.equal(received.nativeInstrument.exchange,args.exchange);
+  assert.equal(result.instrumentId,args.instrumentId);
+  assert.equal(result.exchange,args.exchange);
+  if(provider==="upstox")assert.equal(received.nativeInstrument.instrumentKey,native.providerInstrumentKey);
+  else assert.equal(received.nativeInstrument.symbolToken,native.providerInstrumentKey);
+ }
+});
