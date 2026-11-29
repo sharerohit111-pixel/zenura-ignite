@@ -1,44 +1,66 @@
 # S-TRADE API Gateway & Authentication Audit — Chat 115
 
-## Scope and inspected baseline
-- Audited the Supabase-native gateway on `feature/s-trade-trial-entitlement-enforcement-2026-11-29` (PR #349 head, `08d31bbc7071`).
-- Reviewed `supabase-server.js`, `lib/supabase-runtime.js`, trial/Premium entitlement policies, API route handlers, OAuth handlers, existing route/runtime tests, and the server-enforcement migration/tests.
-- Existing Supabase authentication and authorization implementation is retained; this workstream does not create a second auth layer.
+## Scope and baseline
+- Repository: `sharerohit111-pixel/zenura-ignite`
+- Base: `feature/s-trade-trial-entitlement-enforcement-2026-11-29`
+- Audit branch: `audit/s-trade-api-gateway-auth-hardening-2026-11-29`
+- Draft PR: #356
+- Inspected the Supabase-native gateway, JWT/session runtime, OAuth routers, entitlement policy, migration history, API route handlers, existing unit tests and disposable-PostgreSQL CI.
 
-## Fixed in this Draft
-1. **Cash-equity Intraday LIMIT submit was rejected by the server RPC allowlist.** The route called `submit_paper_intraday_limit_order`, but `SERVER_RPCS` did not allowlist it. The route also supplied `p_user_id`, which the runtime deliberately rejects because it injects the verified identity itself. Added the RPC to the allowlist and removed caller-supplied identity.
-2. **Cash-equity LIMIT cancellation could not reach its ownership query.** The route destructured only `user` from `auth(req)` but then referenced `userDb`, causing a ReferenceError. It also supplied `p_user_id` to the guarded RPC wrapper. The route now obtains the user-scoped client and lets the runtime inject identity.
-3. Added runtime identity-injection regressions for both Intraday LIMIT RPCs and route-contract regressions for submit/cancel ownership wiring.
+## Work completed
 
-## Verified existing controls
-- Bearer-only session parsing and Supabase Auth `getUser(token)` validation; malformed/expired/non-UUID identities fail closed.
-- User-scoped database reads use the publishable key plus the verified bearer JWT; service-role client is server-side only.
-- Server RPC allowlist and verified-user ID injection prevent caller-selected account identity.
-- JSON body cap is 32 KB; CORS is exact-origin allowlist; OAuth redirects require validated HTTPS origins; Upstox state is hashed and consumed server-side with a short expiry.
-- Order submit routes use UUID idempotency keys and deterministic request fingerprints; several derivative LIMIT routes resolve same-key retries before time-sensitive checks.
-- Sensitive account/history responses generally set `Cache-Control: private, no-store` and map database rows to explicit response fields.
-- Trial claim is server-only, rejects anonymous users, uses database time, exact 120-hour trial duration, per-account attempt limits and keyed-IP-hash limits. Premium overrides an active trial; expired/revoked/future entitlements fall back to Demo.
+### 1. Existing JWT/session and authorization model retained
+- No duplicate authentication system was introduced.
+- Existing bearer-token parsing and Supabase Auth `getUser(token)` verification remain the identity source.
+- User-scoped database clients continue to use the publishable key plus verified user JWT.
+- Server-side RPC identity is injected from the verified user and caller-supplied `p_user_id` is rejected by the shared runtime.
+- Existing RLS and service-role separation remain in place.
 
-## Remaining release blockers / follow-up findings
-1. **P1 — Production entitlement enforcement is intentionally OFF.** The deployment workflow pins `MARKET_DATA_ENTITLEMENT_GATE_ENABLED=false`; therefore the shared Upstox entitlement check is a no-op in that deployment. Keep this fail-safe setting until the entitlement migration and provider/regulatory approvals are reviewed together, but do not represent Premium/Trial live-data enforcement as active in Production. A separate staged enablement and negative/positive entitlement integration run is required.
-2. **P1 — No gateway-wide distributed API rate limit.** Specific controls exist for margin preview, trial claims, and one active stream per account, but the inspected gateway does not apply a common per-user/IP policy to quote, candle, option-chain, portfolio, watchlist, and order routes. Provider quotas and expensive database operations remain exposed to request bursts. Design shared distributed limits with endpoint-specific budgets and Retry-After responses before public rollout.
-3. **P1 — Pagination is only partially addressed.** `GET /paper/orders` now uses a tenant-scoped, validated keyset cursor (`created_at` + immutable 64-hex order ID), fetches one lookahead row, and returns `hasMore`/`nextCursor`. Derivative, Futures, protective-order and Options history endpoints still cap results without a consistent continuation cursor. Cursor stability under concurrent inserts/deletes and database query-plan/index performance still require integration tests.
-4. **P2 — Error response normalization needs a route-wide audit.** `sendError` returns `error.message` for errors carrying an HTTP status. Confirm every status-bearing error is safe and does not contain provider payloads, SQL details, tokens, or internal identifiers; prefer stable public messages plus opaque correlation IDs.
-5. **P2 — Full API integration matrix remains incomplete.** The current tests cover runtime auth, entitlement policy and selected route contracts, but there is not yet a complete HTTP-level matrix for every route covering unauthenticated, expired session, User A/User B isolation, malformed payload, replay, throttling, pagination, and response redaction.
+### 2. Fixed cash-equity Intraday LIMIT route defects
+- Added the existing Intraday LIMIT submit/cancel RPC names to the server RPC allowlist.
+- Removed caller-supplied `p_user_id` from those route calls.
+- Fixed cancellation route's missing `userDb` destructuring before the ownership lookup.
+- Added route-contract and runtime identity-injection regression tests.
 
-## Validation
-- Added Node test coverage in this PR for the two repaired cash-equity Intraday LIMIT route failures and verified-user identity injection.
-- Existing PR #349 exact-head workflow evidence includes SQL smoke run **46199705348 / #3261: success**. This is inherited baseline evidence, not a pass for this audit branch.
-- Exact-head Node/API tests must pass on this PR's own CI before the fixes are considered validated. No local test execution is claimed.
+### 3. Distributed authenticated API rate limiting
+- Added `lib/distributed-api-rate-limit.js` and a PostgreSQL migration with a service-role-only atomic RPC.
+- Quotas are shared across horizontally scaled gateway instances; fixed-window counters are serialized using transaction advisory locks.
+- Authenticated requests are classified after Supabase JWT verification into read, write, expensive and OAuth route classes.
+- Default provisional policy: read 120/min, write 30/min, expensive 20/min, OAuth 10/min. These are application-side starting budgets, not broker contractual quotas; tune against production load before release.
+- Limit exhaustion returns HTTP 429 and `Retry-After`; missing policy/RPC fails closed with HTTP 503.
+- Expired buckets are bounded to a two-day retention window.
+- **Scope limitation:** this limiter is per authenticated user, not per source IP. Public OAuth callback endpoints that do not require an authenticated session remain protected by their one-time state/nonce flow but are not counted by this user quota. Add a trusted-proxy, HMAC-hashed IP quota before exposing those callbacks to untrusted high-volume traffic.
+- Existing provider-account/per-user market-data quota migration is separate; this audit's generic API limiter does not claim provider-specific contractual quota enforcement.
+
+### 4. Keyset pagination
+Added deterministic `created_at DESC, order_id DESC` keyset pagination, tenant-scoped queries, one-row lookahead and `hasMore`/`nextCursor` response fields to:
+- `GET /paper/orders`
+- `GET /paper/protective-orders`
+- `GET /paper/derivative/limit-orders` (Options LIMIT)
+- `GET /paper/derivative/orders` (Options MARKET history)
+- `GET /paper/futures/orders`
+
+The cursor validates timestamps and supported immutable order-ID forms (64-hex IDs or UUIDs). Queries always retain `eq("user_id", verifiedUser.id)`. Cursor tampering can affect a caller's own page position but cannot widen the tenant filter.
+
+## Remaining findings / release blockers
+1. **P1 — Premium/Trial live-data enforcement is disabled in the Production deployment workflow.** Do not represent Premium/Trial live-data access as production-enforced until the migration, deployment flag and positive/negative entitlement checks are reviewed together. This PR does not enable it.
+2. **P2 — IP-based quotas are not implemented.** The new shared quota protects authenticated user routes. Unauthenticated OAuth callbacks still rely on one-time state/nonce validation; add trusted-proxy IP limits before broad exposure.
+3. **P2 — Error normalization/redaction remains partial.** `sendError` still returns messages for status-bearing errors. Perform a route-wide review for SQL/provider/token leakage and migrate to stable public error codes/messages with correlation IDs.
+4. **P2 — Full HTTP authorization matrix remains incomplete.** Existing runtime/RLS coverage is retained, but add end-to-end unauthenticated, expired-token, User A/User B isolation, malformed-body, replay, quota and response-redaction tests across every route.
+5. **P2 — Query-plan/concurrent pagination verification remains.** The keyset route contracts and cursor unit tests pass; validate indexes/query plans and pagination under concurrent inserts/deletes on disposable PostgreSQL with realistic row counts.
+
+## Validation evidence
+- GitHub Actions run **46217784785** — Paper Trading Supabase SQL smoke test — **success** on exact code head `eeaeb6f5464582efd8c46f1c4b118e9b765ab167`.
+- Complete market-gateway regression suite: **845 tests, 808 passed, 0 failed, 37 skipped**.
+- Disposable PostgreSQL migration suite passed, including new API quota policy/RLS/locking checks and boundary test.
+- Concurrent API quota test passed: **5 allowed / 15 denied** from 20 concurrent independent database sessions.
+- Gateway Docker build, Firebase dependency-boundary checks, Supabase runtime/token tests and the existing SQL regression suite all passed in the same workflow.
+- Earlier exact-head run `46217662479` exposed the API test syntax issue and test mock missing the quota RPC; both were fixed before the successful run.
 
 ## Safety
-- Draft only; no merge, production deployment, hosted Supabase migration/write, live entitlement-gate enablement, broker order, or Crypto-folder change.
-
-
-## Continuation work (Chat 115 — follow-up)
-- Added `lib/history-cursor.js` with strict cursor shape/timestamp/order-ID validation and PostgREST keyset filter construction.
-- Updated `GET /paper/orders` to tenant-scope the query, order deterministically by `created_at DESC, order_id DESC`, fetch `limit + 1`, and return a next cursor only when another page exists.
-- Added unit coverage for cursor round-trip, malformed/injection-shaped cursor rejection, timestamp offsets, and route-contract assertions.
-- **Rate limiting remains PENDING.** Search found no existing distributed gateway rate-limit RPC or table. A process-local limiter would not protect a multi-instance deployment and would be misleading as a production security control. Do not add it as a substitute; design a database/Redis-backed atomic limiter with per-user and per-IP budgets, trusted proxy semantics, route tiers, and Retry-After before rollout.
-- Derivative/Futures/protective/Options history pagination remains PENDING.
-- These are authored tests only; no GitHub Actions run or local execution is yet available for the latest head.
+- PR remains Draft; no merge.
+- No production deployment.
+- No hosted Supabase migration or write; SQL tests ran only against the disposable PostgreSQL service in CI.
+- Production entitlement gate remains unchanged/disabled.
+- No real broker orders.
+- Crypto folder untouched.
