@@ -28,6 +28,8 @@ on:
       - "market-gateway/lib/redis-subscriber-lifecycle.js"
       - "market-gateway/lib/stream-lease.js"
       - "market-gateway/lib/user-broker-feed-gate.js"
+      - "market-gateway/lib/market-feed-websocket-ticket-store.js"
+      - "market-gateway/lib/user-isolated-market-feed-websocket.js"
       - "market-gateway/test/*market*data*"
       - "market-gateway/test/instrument-master-artifact-attestation.test.js"
       - "market-gateway/test/instrument-master-download.test.js"
@@ -52,6 +54,7 @@ on:
       - "market-gateway/test/stream-lease.test.js"
       - "market-gateway/test/stream-lease-cross-instance.integration.test.js"
       - "market-gateway/test/user-broker-feed-gate.test.js"
+      - "market-gateway/test/user-isolated-market-feed-websocket.test.js"
       - ".github/workflows/s-trade-market-data-tests.yml"
   push:
     branches:
@@ -119,6 +122,9 @@ jobs:
           node --check lib/stream-lease.js
           node --check lib/user-broker-feed-gate.js
           node --check test/user-broker-feed-gate.test.js
+          node --check lib/market-feed-websocket-ticket-store.js
+          node --check lib/user-isolated-market-feed-websocket.js
+          node --check test/user-isolated-market-feed-websocket.test.js
           node --check lib/stream-registry.js
           node --check test/stream-registry.test.js
           node --check supabase-server.js
@@ -173,4 +179,6 @@ jobs:
             test/stream-registry.test.js \
             test/upstox-feed-decoder.test.js \
             test/upstox-stream-normalizer.test.js \
-            test/angelone-stream-decoder.test.js
+            test/angelone-stream-decoder.test.js \\
+            test/user-broker-feed-gate.test.js \\
+            test/user-isolated-market-feed-websocket.test.js
