@@ -94,7 +94,13 @@ async function downloadInstrumentMasterArtifact(response,{
  maxDecompressedBytes=MAX_DECOMPRESSED_BYTES,
  now=()=>Date.now()
 }={}){
- if(!response?.ok)throw new Error("Upstox instrument master download failed.");
+ if(!response?.ok){
+  const status=Number.isInteger(response?.status)?response.status:"unknown";
+  const sourceHost=(()=>{try{return new URL(response?.url||"").hostname;}catch{return "unknown";}})();
+  throw Object.assign(new Error("Upstox instrument master download failed (HTTP "+status+", host "+sourceHost+")."),{
+   code:"instrument_master_upstream_http_error",status:502,upstreamStatus:Number.isInteger(response?.status)?response.status:null
+  });
+ }
  if(typeof now!=="function")throw new TypeError("Artifact capture clock must be a function.");
  const metadata=responseMetadata(response);
  const artifactBytes=await readBoundedBody(response,{maxCompressedBytes});
