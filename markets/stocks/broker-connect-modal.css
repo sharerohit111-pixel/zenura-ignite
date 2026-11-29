@@ -82,3 +82,10 @@ body[data-chart-theme="light"] .angel-one-login-form input{background:#fff;borde
  .broker-account-note{min-height:0}
  .broker-connect-demo{font-size:12px;line-height:1.4}
 }
+
+
+/* Keep the mobile heading clear of the absolutely positioned close control. */
+@media(max-width:520px){
+ .broker-connect-heading{padding:48px 12px 17px}
+ .broker-connect-heading h2{max-width:100%;overflow-wrap:anywhere}
+}
