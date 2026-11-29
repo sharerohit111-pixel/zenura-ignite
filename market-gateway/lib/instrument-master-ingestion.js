@@ -34,8 +34,10 @@ async function ingestCapturedInstrumentMasterArtifact({
   const instruments = rows.map((row) => {
     const mapped = normalizeInstrument(row);
     if (!mapped || typeof mapped.instrumentId !== "string" || !mapped.instrumentId.trim() ||
-        !["NSE", "BSE"].includes(mapped.exchange)) {
-      fail("Attested provider instrument row has an invalid canonical identity.");
+        !["NSE", "BSE"].includes(mapped.exchange) ||
+        typeof mapped.providerInstrumentKey !== "string" || !mapped.providerInstrumentKey.trim() ||
+        typeof mapped.providerSymbol !== "string" || !mapped.providerSymbol.trim()) {
+      fail("Attested provider instrument row has an invalid canonical identity or incomplete native mapping.");
     }
     return Object.freeze({
       ...mapped,

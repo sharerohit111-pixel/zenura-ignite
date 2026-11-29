@@ -103,9 +103,23 @@ test("rejects duplicate canonical identities and malformed mapped rows after att
   await assert.rejects(
     ingestCapturedInstrumentMasterArtifact({
       ...metadata, artifact, attestor: attestor(),
-      normalizeInstrument: () => ({ instrumentId: "bad", exchange: "MCX" }),
+      normalizeInstrument: () => ({ instrumentId: "bad", exchange: "MCX", providerInstrumentKey: "x", providerSymbol: "x" }),
     }),
-    /invalid canonical identity/,
+    /invalid canonical identity or incomplete native mapping/,
+  );
+  await assert.rejects(
+    ingestCapturedInstrumentMasterArtifact({
+      ...metadata, artifact, attestor: attestor(),
+      normalizeInstrument: () => ({ instrumentId: "EQ:NSE:VALID", exchange: "NSE", providerSymbol: "RELIANCE" }),
+    }),
+    /incomplete native mapping/,
+  );
+  await assert.rejects(
+    ingestCapturedInstrumentMasterArtifact({
+      ...metadata, artifact, attestor: attestor(),
+      normalizeInstrument: () => ({ instrumentId: "EQ:NSE:VALID", exchange: "NSE", providerInstrumentKey: "NSE_EQ|1" }),
+    }),
+    /incomplete native mapping/,
   );
 });
 

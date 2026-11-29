@@ -113,7 +113,10 @@ function validateInstrumentMasterResult(result, nowMs) {
     let sourceUrl;
     try { sourceUrl = new URL(evidence?.sourceUrl); } catch {}
     if (!item || typeof item.instrumentId !== "string" || !item.instrumentId.trim() ||
-        !["NSE", "BSE"].includes(item.exchange) || seen.has(item.instrumentId) ||
+        !["NSE", "BSE"].includes(item.exchange) ||
+        typeof item.providerInstrumentKey !== "string" || !item.providerInstrumentKey.trim() ||
+        typeof item.providerSymbol !== "string" || !item.providerSymbol.trim() ||
+        seen.has(item.instrumentId) ||
         item.providerId !== result.providerId || item.sourceSha256 !== result.sourceSha256 ||
         item.sourceDate !== result.sourceDate || item.sourceUrl !== result.sourceUrl ||
         item.authorityId !== result.authorityId || !evidence ||

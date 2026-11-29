@@ -67,7 +67,8 @@ test("instrument-master router accepts only per-row provenance bound to one atte
     sourceUrl: "https://provider.example/instruments.gz",
     instruments: [{
       providerId: "vendor-primary", instrumentId: "EQ:NSE:INE002A01018",
-      exchange: "NSE", sourceSha256: digest, sourceDate: "2026-11-29",
+      exchange: "NSE", providerInstrumentKey: "NSE_EQ|INE002A01018",
+      providerSymbol: "RELIANCE-EQ", sourceSha256: digest, sourceDate: "2026-11-29",
       ingestionId: "ingest-001", sourceVersion: "v2026-11-29",
       sourceUrl: "https://provider.example/instruments.gz",
       authorityId: "trusted-authority",
@@ -81,6 +82,12 @@ test("instrument-master router accepts only per-row provenance bound to one atte
     }],
   };
   assert.doesNotThrow(() => validateInstrumentMasterResult(result, NOW));
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0], providerInstrumentKey: "" }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0], providerSymbol: "" }],
+  }, NOW), { code: "invalid_market_data" });
   assert.throws(() => validateInstrumentMasterResult({
     ...result,
     instruments: [{
