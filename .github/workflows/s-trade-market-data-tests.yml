@@ -20,6 +20,8 @@ on:
       - "market-gateway/lib/fyers-*"
       - "market-gateway/lib/resilient-market-stream.js"
       - "market-gateway/lib/central-market-feed.js"
+      - "market-gateway/supabase-server.js"
+      - "market-gateway/package.json"
       - "market-gateway/lib/central-feed-provider-bridge.js"
       - "market-gateway/lib/market-feed-fanout-event-bridge.js"
       - "market-gateway/lib/optional-market-feed-runtime.js"
