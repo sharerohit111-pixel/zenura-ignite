@@ -5,10 +5,10 @@ const {fetchApprovedInstrumentMaster,canonicalHttpsUrl}=require("../lib/instrume
 const SOURCE="https://assets.example.test/path/master.json.gz";
 function deps(overrides={}) {
  const calls={target:[],fetch:[]};
+ const fetchImpl=async(url,options)=>{calls.fetch.push({url,options});return {ok:true,url,status:200,body:{cancel:async()=>{}}};};
+ Object.defineProperty(fetchImpl,"networkGuardEnforced",{value:true});
  return {calls,approvedSources:[SOURCE],validateTarget:async target=>{calls.target.push(target);},
-  timeoutSignal:ms=>({timeoutMs:ms}),
-  fetchImpl:async(url,options)=>{calls.fetch.push({url,options});return {ok:true,url,status:200,body:{cancel:async()=>{}}};},
-  ...overrides};
+  timeoutSignal:ms=>({timeoutMs:ms}),fetchImpl,...overrides};
 }
 test("canonicalizes credential-free HTTPS source",()=>{
  assert.equal(canonicalHttpsUrl("https://ASSETS.example.test/path/master.json.gz").href,SOURCE);
@@ -44,4 +44,11 @@ test("does not follow redirects",async()=>{
 test("rejects response final URL mismatch",async()=>{
  const d=deps({fetchImpl:async()=>({ok:true,url:"https://evil.example.test/collect",body:{cancel:async()=>{}}})});
  await assert.rejects(fetchApprovedInstrumentMaster(d.fetchImpl,SOURCE,d),/differs from the approved exact source/);
+});
+
+test("rejects ordinary fetch implementations without connection-level DNS pinning",async()=>{
+ const d=deps();
+ const ordinary=async()=>({ok:true,url:SOURCE});
+ await assert.rejects(fetchApprovedInstrumentMaster(ordinary,SOURCE,d),/DNS-pinned public-address networking/);
+ assert.equal(d.calls.target.length,0);
 });
