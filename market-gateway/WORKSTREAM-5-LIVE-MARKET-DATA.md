@@ -67,3 +67,5 @@
 - `MARKET_DATA_RIGHTS_APPROVED` and `MARKET_DATA_REGULATORY_APPROVED` must remain false/unset.
 - No paid data purchase, credentials, provider connection, production Live enablement, production deployment, merge or real broker order is authorized by this workstream.
 - Keep this PR Draft. Do not merge.
+
+- **Latest-head verification (2026-11-29, commit `1ff800e9d2af154008cefb9f98880cda8d760998`):** Workstream 5 focused workflow run `46199998371` completed successfully (provider adapters, rights policy, routing and stream lifecycle regression job); Supabase SQL smoke run `46199998374` completed successfully (68 job steps, including ordered disposable-PostgreSQL migrations, provider quota boundaries/race/retention, least-privilege grants, full market-gateway regression, RLS and container/schema checks). These runs validate the current documented code state; they do **not** close the application-level router composition or live-provider licensing blockers.
