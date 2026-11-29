@@ -117,3 +117,34 @@ test("rejects a failed trusted verifier without manufacturing source provenance"
     /Trusted source-artifact verification failed/,
   );
 });
+
+
+test("parses the exact byte snapshot that was verified even if the supplied artifact mutates during attestation", async () => {
+  const captured = await capture();
+  const replacement = gzipSync(Buffer.from(JSON.stringify([
+    { token: "TAMPERED", symbol: "TAMPERED", instrumentId: "EQ:NSE:TAMPERED", exchange: "NSE" },
+  ])));
+  let reads = 0;
+  const mutableArtifact = {
+    sourceUrl: captured.sourceUrl,
+    sha256: captured.sha256,
+    byteLength: captured.byteLength,
+    capturedAtMs: captured.capturedAtMs,
+    get artifactBytes() {
+      reads += 1;
+      return Buffer.from(reads === 1 ? raw : replacement);
+    },
+  };
+  let verifierBytes;
+  const trusted = attestor(async input => {
+    verifierBytes = Buffer.from(input.artifactBytes);
+    return { verified: true, authorityId: "trusted-test-authority", publicationReference: "pub-2026-11-29" };
+  });
+  const result = await ingestCapturedInstrumentMasterArtifact({
+    ...metadata, artifact: mutableArtifact, attestor: trusted,
+  });
+  assert.deepEqual(verifierBytes, raw);
+  assert.equal(reads, 1);
+  assert.equal(result.instruments.length, 2);
+  assert.equal(result.instruments[0].instrumentId, "EQ:NSE:INE002A01018");
+});

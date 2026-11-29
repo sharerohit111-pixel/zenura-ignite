@@ -115,13 +115,25 @@ async function attestDownloadedInstrumentMasterArtifact({
     typeof attestor?.attest!=="function"){
   throw new TypeError("A captured instrument-master artifact and trusted attestor are required.");
  }
- const bytes=artifact.artifactBytes;
- if(!Buffer.isBuffer(bytes)||bytes.byteLength!==artifact.byteLength||
-    createHash("sha256").update(bytes).digest("hex")!==artifact.sha256){
+ // Snapshot every field and the exact bytes before crossing the asynchronous
+ // verifier boundary. Never re-read a caller-controlled artifact after await:
+ // a mutable getter/object could otherwise swap the bytes before parsing.
+ const sourceUrl=artifact.sourceUrl;
+ const sourceSha256=artifact.sha256;
+ const byteLength=artifact.byteLength;
+ const capturedAtMs=artifact.capturedAtMs;
+ const bytes=Buffer.from(artifact.artifactBytes||[]);
+ if(!Buffer.isBuffer(bytes)||bytes.byteLength!==byteLength||
+    !Number.isSafeInteger(capturedAtMs)||capturedAtMs<=0||
+    createHash("sha256").update(bytes).digest("hex")!==sourceSha256){
   throw new Error("Captured instrument-master artifact bytes do not match their recorded digest.");
  }
+ const verifiedArtifact=Object.freeze({
+  sourceUrl,sha256:sourceSha256,byteLength,capturedAtMs,
+  get artifactBytes(){return Buffer.from(bytes);}
+ });
  const attestation=await attestor.attest({
-  providerId,artifactBytes:bytes,sourceUrl:artifact.sourceUrl,
+  providerId,artifactBytes:Buffer.from(bytes),sourceUrl,
   sourceVersion,sourceDate,ingestionId
  });
  if(!attestation||attestation.providerId!==providerId||
@@ -134,7 +146,7 @@ async function attestDownloadedInstrumentMasterArtifact({
     typeof attestation.publicationReference!=="string"||!attestation.publicationReference.trim()){
   throw new Error("Trusted attestation does not bind to the captured instrument-master artifact.");
  }
- return Object.freeze({artifact,attestation});
+ return Object.freeze({artifact:verifiedArtifact,attestation});
 }
 
 module.exports={
