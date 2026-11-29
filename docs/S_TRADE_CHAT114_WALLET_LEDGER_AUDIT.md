@@ -208,3 +208,43 @@ The existing seven-table comparator can establish exact equality of the transfor
 A zero-difference seven-table comparison must therefore be labelled **state-snapshot match only**, never “wallet/ledger reconciled”. Before any future financial reconciliation, each event family needs an approved source inventory and event-level export contract, including stable source event identity, account identity, signed integer-paise deltas, event timestamps, idempotency/lifecycle references, reversals/refunds and coverage proof. If a legacy source never recorded a required event, report that gap explicitly; do not synthesize events from current balances or mutable order states.
 
 **Disposition:** no exporter execution, no source/destination snapshot, no importer, no hosted DB operation. Historical event coverage remains **NOT PROVEN / BLOCKED**; keep `ledgerReconciled=false`.
+
+
+## 11. SQL accounting semantics — column-level migration review
+
+Reviewed the existing Equity ledger foundation/hardening and atomic wrappers, Futures risk/settlement migration, Options expiry settlement migration, and the common-head Futures MARKET receipt immutability migration. This is source inspection only; no SQL was applied or executed in a hosted database.
+
+### Equity
+
+- `paper_equity_fills` stores one immutable fill row with quantity, execution price, gross, charges and breakdown, cash delta, realized P&L, quote timestamp and fill timestamp. Uniqueness is `(order_id, execution_id)`.
+- `paper_equity_cash_ledger` stores separate immutable accounting events with unique `(user_id,event_key)`, cash delta, reserved-cash delta, post-event cash/reservation snapshots, and optional order/fill linkage. Later hardening adds same-user composite foreign keys, a reversal reference and reason.
+- Atomic MARKET/LIMIT wrappers insert fill and trade-ledger rows in the same transaction as the underlying order/account mutation. LIMIT BUY also records reservation consumption; reservation create/release paths have separate ledger events.
+- **Do not sum both fill cash delta and paired TRADE_DEBIT/TRADE_CREDIT cash delta** as two balance movements. The fill is execution evidence; the cash-ledger row is its accounting movement. Charges are carried on the fill and repeated in metadata, so metadata is not a second charge.
+- The schema permits only one full reversal per source ledger row (unique partial index on `reversal_of_ledger_id`); partial/multiple reversal support is not implemented by this contract. `ADJUSTMENT`/ `REVERSAL` require a reason. A separate audited procedure is still needed to prove reversal amounts exactly compensate the source and to reconcile post-event snapshots over time.
+- The audit rows contain post-event cash/reservation snapshots, but these are not by themselves a proof that every account mutation in every legacy/current code path has a matching ledger event. The foundation migration itself states that it did not rewire existing RPCs; the later atomic wrapper migrations are required.
+
+### Futures
+
+- `paper_futures_risk_events` has immutable event identity, unique `(user_id,event_key)`, payload hash, event type, instrument/expiry/quantity/price/basis, signed cash delta, margin delta, realized-P&L delta, charges, source provenance/hash/timestamp and simulation-only marker.
+- Event types include `DAILY_MTM`, `MARGIN_REFRESH`, `EXPIRY_SETTLEMENT` and `SIMULATED_SQUARE_OFF`. The event stream is useful accounting/risk evidence, not a fill stream.
+- The inspected table-level checks constrain event type and nonnegative charges, but do not by themselves define a complete event-type-specific sign/conservation equation for cash, margin, realized P&L and charges. Those semantics must be validated against each RPC and source event before aggregation.
+- The Futures close path writes a risk event with `cash_delta_paise = realized_pnl - charges`, `margin_delta_paise = -released margin`, `realized_pnl_delta_paise = realized P&L`, and charges separately. Therefore cash delta already includes charges; adding both cash delta and charges as separate cash movements would double count.
+- Daily MTM adjusts the position basis so a later close should account only for movement since the last settlement. A cross-period P&L reducer must preserve this basis roll-forward and not add daily MTM again to the same close P&L. The risk event's realized-P&L delta and cash delta are separate dimensions, not additive cash entries.
+- Risk state and settlement state are mutable projections; the append-only risk event stream is the historical evidence. The full lifetime sequence still needs source coverage and deterministic conservation tests.
+
+### Options expiry
+
+- `paper_option_expiry_settlements` is an immutable settlement receipt keyed by a SHA-256-like settlement ID and unique per `(user_id,instrument_key,expiry)`.
+- It records instrument/contract identity, expiry and settlement prices, settled quantity, entry cost basis, intrinsic value, gross payout, exercise STT, net payout, realized P&L, official source URL/hash and settlement/verification timestamps.
+- Database checks enforce `net_payout = gross_payout - exercise_STT` and `realized_P&L = net_payout - entry_cost_basis`. The settlement RPC atomically inserts the receipt, credits account cash by net payout, increments account realized P&L, and removes the derivative position.
+- For reconciliation, the receipt is the settlement proof. Do not add its net payout to account cash a second time, and do not add its realized P&L again to the execution P&L total. The position's cost basis is consumed by the settlement; retain it as the bridge between pre-settlement position and final payout.
+
+### Remaining acceptance gaps from this review
+
+1. No event-level cross-asset reducer currently proves one-and-only-one cash effect for each source event family and links every account mutation to its evidence row.
+2. Futures risk-event table constraints do not replace event-type-specific conservation tests across all event types, especially margin refresh, daily MTM and expiry.
+3. Equity reversal schema supports a single full reversal per source, not arbitrary partial/multiple compensation; adjustment/reversal amount and balance-snapshot linkage need independent validation.
+4. Options expiry receipt is a settlement event; its exact linkage to all originating entry fills/charges and complete lifetime position history must be proven before lifetime P&L is declared complete.
+5. The legacy transformer still omits these event streams, so no historical source-to-destination event reconciliation can be run from its current outputs.
+
+**Disposition:** SQL source contracts now have more precise field-level semantics documented. No new runtime logic or tests were added because authoritative event coverage and complete source/destination datasets are absent. Keep `ledgerReconciled=false`.
