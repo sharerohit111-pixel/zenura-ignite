@@ -45,13 +45,14 @@ function parseAngelOneInstrumentMaster(payload){
  return Object.freeze(payload.map(row=>{
   if(!row||typeof row!=="object"||Array.isArray(row)) fail("angel_one","Angel One master contains a malformed row.");
   const segment=text(row.exch_seg).toUpperCase();
-  const exchange=segment.startsWith("NSE")?"NSE":segment.startsWith("BSE")?"BSE":segment.startsWith("MCX")?"MCX":null;
+  const exchange=segment.startsWith("NSE")||["NFO","CDS"].includes(segment)?"NSE":segment.startsWith("BSE")||["BFO","BCD"].includes(segment)?"BSE":segment.startsWith("MCX")?"MCX":null;
   const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,segment,text(row.instrumenttype)||"UNKNOWN",row);
   const lotSize=positiveNumber(row.lotsize);
   const rawTick=positiveNumber(row.tick_size);
   const rawStrike=text(row.strike);
-  const strike=rawStrike==="-1.000000"||rawStrike==="-1"?null:nonNegativeNumber(row.strike);
-  if(lotSize===null||rawTick===null||(rawStrike!== "-1.000000"&&rawStrike!=="-1"&&strike===null)) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
+  const noStrike=row.strike===-1||rawStrike==="-1.000000"||rawStrike==="-1";
+  const strike=noStrike?null:nonNegativeNumber(row.strike);
+  if(lotSize===null||rawTick===null||(!noStrike&&strike===null)) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
   return Object.freeze({...record,name:text(row.name)||null,expiry:text(row.expiry)||null,
    lotSize,tickSize:rawTick/100,strikePrice:strike===null?null:strike/100});
  }));
