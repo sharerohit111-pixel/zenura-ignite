@@ -217,6 +217,27 @@ BEGIN
     RAISE EXCEPTION 'BSE Intraday LIMIT fill did not settle from the verified BSE fee master: %',v_result;
   END IF;
 
+  -- Intraday LIMIT SELL closes the previously acquired intraday shares and
+  -- credits net proceeds after the same BSE Group A fee schedule.
+  v_result:=public.submit_paper_intraday_limit_order(
+    '66666666-6666-4666-8666-666666666666',repeat('8',64),
+    '66666666-6666-4666-8666-666666666668',repeat('9',64),
+    'BSE_EQ|INE002A01018','RELIANCE','BSE','SELL',2,120000
+  );
+  v_result:=public.execute_paper_intraday_limit_fill(
+    repeat('8',64),120000,floor(extract(epoch from clock_timestamp())*1000)::bigint,0,
+    floor(extract(epoch from clock_timestamp())*1000)::bigint
+  );
+  SELECT reserved_cash_paise,cash_paise INTO v_reserved,v_cash FROM public.paper_accounts
+   WHERE user_id='66666666-6666-4666-8666-666666666666';
+  IF v_result->>'status'<>'FILLED' OR v_reserved<>0
+     OR (v_result->>'charges_paise')::bigint<=0
+     OR (v_result->>'cash_delta_paise')::bigint<=0
+     OR v_cash<=101393844
+     OR v_result->'charges_breakdown'->>'scrip_group'<>'A' THEN
+    RAISE EXCEPTION 'BSE Intraday LIMIT SELL did not credit fee-adjusted net proceeds: %',v_result;
+  END IF;
+
   v_rejected:=false;
   BEGIN
     PERFORM public.import_bse_equity_fee_master(
@@ -248,7 +269,7 @@ DECLARE
   v_mismatch_count integer;
 BEGIN
   FOREACH v_order_id IN ARRAY ARRAY[
-    repeat('d',64),repeat('f',64),repeat('2',64),repeat('4',64),repeat('6',64)
+    repeat('d',64),repeat('f',64),repeat('2',64),repeat('4',64),repeat('6',64),repeat('8',64)
   ] LOOP
     SELECT count(*) INTO v_fill_count
       FROM public.paper_equity_fills
