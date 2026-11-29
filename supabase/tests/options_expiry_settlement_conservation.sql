@@ -118,7 +118,8 @@ BEGIN
   END;
   IF NOT v_rejected THEN RAISE EXCEPTION 'Changed CE settlement replay was accepted'; END IF;
 
-  -- PE settlement below strike has zero intrinsic: no payout and no exercise STT.
+  -- PE settlement above strike has zero intrinsic: no payout and no exercise STT.
+  v_cash_before:=v_cash_after;
   v_now:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
   v_result:=public.settle_paper_long_index_option_expiry(
     v_user,v_pe_id,'NSE_FO|EXPIRY_PE_FIXTURE','EXPIRY_PE_FIXTURE',
@@ -133,7 +134,7 @@ BEGIN
   END IF;
   SELECT cash_paise,realized_pnl_paise INTO v_cash_after,v_realized_after
    FROM public.paper_accounts WHERE user_id=v_user;
-  IF v_cash_after<>(SELECT cash_paise FROM public.paper_accounts WHERE user_id=v_user)
+  IF v_cash_after<>v_cash_before
      OR v_realized_after<>v_realized_before+33275-v_ce_basis-v_pe_basis
      OR EXISTS(SELECT 1 FROM public.paper_derivative_positions
        WHERE user_id=v_user AND instrument_key='NSE_FO|EXPIRY_PE_FIXTURE') THEN
