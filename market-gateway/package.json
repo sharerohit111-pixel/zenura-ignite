@@ -19,7 +19,8 @@
     "express": "4.22.3",
     "protobufjs": "7.6.6",
     "ws": "8.23.0",
-    "@supabase/supabase-js": "2.119.2"
+    "@supabase/supabase-js": "2.119.2",
+    "redis": "^5.12.4"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "4.0.1",
