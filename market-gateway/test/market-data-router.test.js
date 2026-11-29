@@ -76,11 +76,26 @@ test("instrument-master router accepts only per-row provenance bound to one atte
         authorityId: "trusted-authority",
         publicationReference: "publication-2026-11-29",
         sourceUrl: "https://provider.example/instruments.gz",
-        sourceVersion: "v2026-11-29", ingestionId: "ingest-001", attestedAtMs: NOW - 50,
+        sourceVersion: "v2026-11-29", ingestionId: "ingest-001", sourceSha256: digest, sourceDate: "2026-11-29", attestedAtMs: NOW - 50,
       },
     }],
   };
   assert.doesNotThrow(() => validateInstrumentMasterResult(result, NOW));
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result,
+    instruments: [{
+      ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, sourceSha256: "b".repeat(64) },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result,
+    instruments: [{
+      ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, sourceDate: "2026-11-28" },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+
   assert.throws(() => validateInstrumentMasterResult({
     ...result, sourceSha256: "b".repeat(64),
   }, NOW), { code: "invalid_market_data" });
@@ -306,6 +321,18 @@ test("routes a stream only when provider identity and a closable subscription ha
  assert.equal(result.exchange,request.exchange);
  assert.equal(typeof result.stream.close,"function");
  assert.equal(typeof result.stream.subscribe,"function");
+});
+test("closes rejected provider stream handles before attempting fallback", async () => {
+ let closed = 0;
+ const upstream = provider("vendor-primary", async () => quote("vendor-primary"));
+ upstream.openStream = async () => ({
+  providerId: "vendor-primary", instrumentId: "EQ:BSE:WRONG", exchange: "BSE",
+  entitlementReference: "entitlement-vendor-primary", attribution: { displayName: "vendor-primary" },
+  stream: { close: async () => { closed += 1; }, subscribe() {} },
+ });
+ const router = makeRouter([["vendor-primary", upstream]]);
+ await assert.rejects(router.route("stream", {}, request), { code: "market_data_unavailable", status: 503 });
+ assert.equal(closed, 1);
 });
 test("rejects stream subscriptions returned for a different canonical instrument",async()=>{
  const upstream=provider("vendor-primary",async()=>quote("vendor-primary"));
