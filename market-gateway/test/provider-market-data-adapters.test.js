@@ -160,3 +160,20 @@ test("Upstox adapter closes malformed but closable stream handles", async () => 
  await assert.rejects(adapter.openStream(args), /closable stream/);
  assert.equal(closed, 1);
 });
+
+
+test("rejects stale and future-dated native instrument provenance for quotes and streams", async () => {
+ for (const provider of ["upstox","angelone"]) {
+  const native=provider==="upstox"?upNative:angelNative;
+  const client=clientFor(provider,provider==="upstox"?upQuote:angelQuote);
+  const makeAdapter=resolveInstrument=>provider==="upstox"
+   ?createUpstoxMarketDataAdapter({client,resolveInstrument,attestor,now:()=>NOW})
+   :createAngelOneMarketDataAdapter({client,resolveInstrument,attestor,now:()=>NOW});
+  for (const sourceDate of ["2026-11-16","2026-11-25"]) {
+   const invalid={...native,sourceDate,sourceAttestation:{...native.sourceAttestation,sourceDate}};
+   const adapter=makeAdapter(async()=>invalid);
+   await assert.rejects(adapter.getQuote(args),{code:"instrument_mismatch"});
+   await assert.rejects(adapter.openStream(args),{code:"instrument_mismatch"});
+  }
+ }
+});
