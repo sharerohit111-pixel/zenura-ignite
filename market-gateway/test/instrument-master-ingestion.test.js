@@ -1,0 +1,119 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { gzipSync } = require("node:zlib");
+const { downloadInstrumentMasterArtifact } = require("../lib/instrument-master-download");
+const { createInstrumentMasterArtifactAttestor } = require("../lib/instrument-master-artifact-attestation");
+const { ingestCapturedInstrumentMasterArtifact } = require("../lib/instrument-master-ingestion");
+
+const NOW = Date.parse("2026-11-29T05:00:00Z");
+const payload = [
+  { token: "NSE_EQ|INE002A01018", symbol: "RELIANCE-EQ", instrumentId: "EQ:NSE:INE002A01018", exchange: "NSE" },
+  { token: "BSE|500325", symbol: "RELIANCE", instrumentId: "EQ:BSE:INE002A01018", exchange: "BSE" },
+];
+const raw = gzipSync(Buffer.from(JSON.stringify(payload)));
+
+async function capture() {
+  const body = new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(raw)); controller.close(); },
+  });
+  return downloadInstrumentMasterArtifact({
+    ok: true, status: 200, url: "https://provider.example/instruments.csv.gz",
+    headers: new Headers({ "content-type": "application/gzip", "content-encoding": "gzip" }),
+    body,
+  }, { now: () => NOW });
+}
+function attestor(verifier = async () => ({
+  verified: true, authorityId: "trusted-test-authority", publicationReference: "pub-2026-11-29",
+})) {
+  return createInstrumentMasterArtifactAttestor({ verifySourceArtifact: verifier, now: () => NOW + 1 });
+}
+const metadata = {
+  providerId: "upstox", sourceVersion: "2026-11-29", sourceDate: "2026-11-29",
+  ingestionId: "ingest-2026-11-29-001", now: () => NOW + 2,
+  normalizeInstrument: (row) => ({
+    instrumentId: row.instrumentId, exchange: row.exchange,
+    providerInstrumentKey: row.token, providerSymbol: row.symbol,
+  }),
+};
+
+test("attests exact captured bytes before producing provenance-bound instrument mappings", async () => {
+  const artifact = await capture();
+  let verifiedBytes;
+  const trusted = attestor(async (input) => {
+    verifiedBytes = Buffer.from(input.artifactBytes);
+    return { verified: true, authorityId: "trusted-test-authority", publicationReference: "pub-2026-11-29" };
+  });
+  const result = await ingestCapturedInstrumentMasterArtifact({ ...metadata, artifact, attestor: trusted });
+  assert.deepEqual(verifiedBytes, raw);
+  assert.equal(result.instruments.length, 2);
+  assert.equal(result.instruments[0].providerId, "upstox");
+  assert.equal(result.instruments[0].sourceSha256, artifact.sha256);
+  assert.equal(result.instruments[0].sourceDate, "2026-11-29");
+  assert.equal(result.instruments[0].sourceVersion, "2026-11-29");
+  assert.equal(result.instruments[0].sourceUrl, "https://provider.example/instruments.csv.gz");
+  assert.equal(result.instruments[0].authorityId, "trusted-test-authority");
+  assert.equal(result.instruments[0].ingestionId, "ingest-2026-11-29-001");
+  assert.equal(result.instruments[0].publicationReference, "pub-2026-11-29");
+  assert.equal(result.instruments[0].sourceAttestation.authorityId, "trusted-test-authority");
+  assert.equal(result.instruments[0].sourceAttestation.publicationReference, "pub-2026-11-29");
+});
+
+test("normalizes only rows reparsed from the verified captured bytes, not a mutated cached payload", async () => {
+  const artifact = await capture();
+  artifact.payload[0].instrumentId = "EQ:BSE:TAMPERED";
+  artifact.payload[0].exchange = "BSE";
+  const result = await ingestCapturedInstrumentMasterArtifact({ ...metadata, artifact, attestor: attestor() });
+  assert.equal(result.instruments.length, 2);
+  assert.equal(result.instruments[0].instrumentId, "EQ:NSE:INE002A01018");
+  assert.equal(result.instruments[0].exchange, "NSE");
+  assert.equal(result.instruments[1].instrumentId, "EQ:BSE:INE002A01018");
+  assert.equal(result.instruments[1].exchange, "BSE");
+});
+
+test("does not normalize rows when trusted verification is absent or rejects", async () => {
+  const artifact = await capture();
+  let normalized = 0;
+  await assert.rejects(
+    ingestCapturedInstrumentMasterArtifact({
+      ...metadata, artifact, attestor: undefined,
+      normalizeInstrument: (row) => { normalized++; return metadata.normalizeInstrument(row); },
+    }),
+    /captured instrument-master artifact and trusted attestor are required/,
+  );
+  const rejecting = attestor(async () => ({ verified: false }));
+  await assert.rejects(
+    ingestCapturedInstrumentMasterArtifact({
+      ...metadata, artifact, attestor: rejecting,
+      normalizeInstrument: (row) => { normalized++; return metadata.normalizeInstrument(row); },
+    }),
+    /not verified/,
+  );
+  assert.equal(normalized, 0);
+});
+
+test("rejects duplicate canonical identities and malformed mapped rows after attestation", async () => {
+  const artifact = await capture();
+  const duplicate = { ...metadata, normalizeInstrument: (row) => ({ ...metadata.normalizeInstrument(row), instrumentId: "EQ:NSE:DUP" }) };
+  await assert.rejects(
+    ingestCapturedInstrumentMasterArtifact({ ...duplicate, artifact, attestor: attestor() }),
+    /duplicate canonical identities/,
+  );
+  await assert.rejects(
+    ingestCapturedInstrumentMasterArtifact({
+      ...metadata, artifact, attestor: attestor(),
+      normalizeInstrument: () => ({ instrumentId: "bad", exchange: "MCX" }),
+    }),
+    /invalid canonical identity/,
+  );
+});
+
+test("rejects a failed trusted verifier without manufacturing source provenance", async () => {
+  const artifact = await capture();
+  const rejecting = attestor(async () => { throw new Error("signature mismatch"); });
+  await assert.rejects(
+    ingestCapturedInstrumentMasterArtifact({ ...metadata, artifact, attestor: rejecting }),
+    /Trusted source-artifact verification failed/,
+  );
+});
