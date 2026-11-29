@@ -98,7 +98,7 @@ test("every authenticated async HTTP route uses verified auth and a normalized e
     if (route === "/upstox/oauth/callback") {
       // OAuth callback is intentionally unauthenticated; its one-time state/nonce
       // validation and fixed redirect result are its authorization boundary.
-      assert.match(body, /consumeUpstoxOAuthCallback|consumeOAuthState|stateStore/);
+      assert.match(body, /consume_upstox_oauth_state/);
       assert.match(body, /finish\\("error"\\)/);
       continue;
     }
