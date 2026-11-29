@@ -230,6 +230,7 @@ function createCentralMarketFeed({
       const health = await provider.getHealth();
       if (runId !== generation || state === "stopped") return false;
       if (!health || health.healthy !== true) fail("Central feed provider health check failed.", "provider_unavailable");
+      const authorizedInstruments = [];
       for (const item of selected) {
         assertRightsApproved();
         const entitlement = await resolveProviderEntitlement({
@@ -244,13 +245,17 @@ function createCentralMarketFeed({
         if (!validEntitlement(entitlement)) {
           fail("Central feed provider entitlement is missing for " + item.instrumentId + ".", "market_data_entitlement_denied", 403);
         }
+        authorizedInstruments.push(Object.freeze({
+          ...item,
+          entitlementReference: entitlement.reference,
+        }));
       }
       if (runId !== generation || state === "stopped") return false;
       stream = await provider.openStream({
         principal: feedPrincipal,
         userId: feedPrincipal.userId,
         tenantId: feedPrincipal.tenantId,
-        instruments: selected,
+        instruments: Object.freeze(authorizedInstruments),
         onEvent: (event) => processEvent(event, runId),
         onError: (error) => {
           if (state === "running" && runId === generation) {
