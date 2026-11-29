@@ -7,6 +7,7 @@ on:
       - feature/s-trade-chat117-market-data-contract-verification-2026-11-29
     paths:
       - "market-gateway/lib/*market*data*"
+      - "market-gateway/lib/instrument-master-download.js"
       - "market-gateway/lib/provider-*"
       - "market-gateway/lib/fyers-*"
       - "market-gateway/lib/resilient-market-stream.js"
@@ -14,6 +15,7 @@ on:
       - "market-gateway/lib/redis-market-feed-transport.js"
       - "market-gateway/test/*market*data*"
       - "market-gateway/test/instrument-master-artifact-attestation.test.js"
+      - "market-gateway/test/instrument-master-download.test.js"
       - "market-gateway/test/provider-*"
       - "market-gateway/test/fyers-*"
       - "market-gateway/test/resilient-market-stream.test.js"
@@ -49,6 +51,7 @@ jobs:
       - name: Check changed market-data modules
         run: |
           node --check lib/instrument-master-artifact-attestation.js
+          node --check lib/instrument-master-download.js
           node --check lib/provider-market-data-adapters.js
           node --check lib/fyers-market-data-adapter.js
           node --check lib/provider-paper-trading-policy.js
