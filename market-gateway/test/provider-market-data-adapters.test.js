@@ -44,6 +44,28 @@ test("Angel One adapter normalizes documented FULL quote, OHLC candles and depth
  const d=await adapter.getDepth(args);assert.equal(d.bids[0].pricePaise,12340);
  const c=await adapter.getCandles(args);assert.equal(c.candles[0].volume,100);
 });
+test("attested instrument-master ingestion feeds the native resolver before Upstox and Angel One quotes",async()=>{
+ for (const provider of ["upstox","angelone"]) {
+  const native=provider==="upstox"?upNative:angelNative;
+  const client=clientFor(provider,provider==="upstox"?upQuote:angelQuote);
+  client.normalizeInstrument=()=>native;
+  let resolved;
+  const adapter=provider==="upstox"
+   ?createUpstoxMarketDataAdapter({client,resolveInstrument:async()=>resolved,attestor,now:()=>NOW})
+   :createAngelOneMarketDataAdapter({client,resolveInstrument:async()=>resolved,attestor,now:()=>NOW});
+  const master=await adapter.getInstrumentMaster(args);
+  resolved=master.instruments[0];
+  assert.equal(resolved.sourceSha256,master.sourceSha256);
+  assert.equal(resolved.sourceDate,master.sourceDate);
+  assert.equal(resolved.sourceVersion,master.sourceVersion);
+  assert.equal(resolved.ingestionId,master.ingestionId);
+  assert.equal(resolved.publicationReference,master.publicationReference);
+  assert.equal(resolved.sourceAttestation.authorityId,master.authorityId);
+  const quote=await adapter.getQuote(args);
+  assert.equal(quote.providerId,provider);
+ }
+});
+
 test("provider master adapters fail closed without raw capture and trusted attestor",async()=>{
  const c=clientFor("upstox",upQuote);let normalized=0;c.normalizeInstrument=row=>{normalized++;return row;};
  const noAttestor=createUpstoxMarketDataAdapter({client:c,resolveInstrument:async()=>upNative,now:()=>NOW});
