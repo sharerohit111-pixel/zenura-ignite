@@ -80,3 +80,17 @@ Scope: read-only runtime/source inspection and release-gate tracking. No product
 - Automated exact-head regression: NOT RUN in this source-inspection environment; do not infer PASS from older PRs.
 - Physical Android/TalkBack and external public-host install: NOT RUN / BLOCKED pending a reachable non-SSO install URL and device.
 - Recommendation: keep this QA PR Draft. Do not merge or deploy until exact-head CI and physical-device release gates are independently recorded.
+
+
+## Additional static accessibility findings (review follow-up)
+
+The following are source-level findings from the current audit base; they are not axe/browser failures:
+
+- The Demo screen navigation is built from buttons whose selected state is represented by the CSS class `active`; the inspected `demo.js` click handler does not set `aria-current` or `aria-pressed`. Add a programmatic selected-state contract and test it for all 15 screens.
+- The five-item Demo quick-navigation buttons in `demo-premium.js` toggle only the `active` class. They do not expose `aria-current` / `aria-pressed`; assistive-technology users may not be told which destination is selected.
+- Demo data tables are created in `demo.js` with `th` elements but without explicit `scope="col"`; add column scope and test table header associations.
+- The language toggle persists `zenura-language-v1` in localStorage and updates `document.documentElement.lang`, button accessible name and observed dynamic text/attributes. Translation falls back to the English source string when a dictionary key is missing; complete bilingual coverage needs a key-coverage regression.
+- The Demo theme switch exposes `aria-pressed`; language toggle exposes a changing `aria-label`. The main terminal navigation uses `aria-current="page"` for its active link and the sidebar includes Escape handling and a keyboard focus loop.
+- The bottom-dock guard hides failed image elements only when their bounding boxes intersect the lower 210px of a touch viewport. Its side effects and false-positive behavior must be tested on device before release.
+
+These findings are documentation-only. No application runtime source was changed in this follow-up.
