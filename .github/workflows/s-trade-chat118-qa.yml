@@ -7,6 +7,10 @@ on:
     paths:
       - "docs/audits/S_TRADE_CHAT118_ANDROID_PWA_ACCESSIBILITY_QA.md"
       - ".github/workflows/s-trade-chat118-qa.yml"
+      - "market-gateway/test/pwa-offline-closure.test.mjs"
+      - "market-gateway/test/paper-demo-dashboard.test.mjs"
+      - "market-gateway/test/paper-demo-equity-integration.test.mjs"
+      - "market-gateway/test/pwa-lifecycle-accessibility-regression.test.js"
 
 permissions:
   contents: read
