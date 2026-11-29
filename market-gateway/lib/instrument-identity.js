@@ -125,9 +125,9 @@ function buildProviderSymbolMap(masters) {
       const evidence = item && item.sourceAttestation;
       if (!item || item.providerId !== master.providerId ||
           !["NSE", "BSE"].includes(item.exchange) ||
-          !requiredText(item.providerInstrumentKey, "Provider instrument key", 160) ||
-          !requiredText(item.providerSymbol, "Provider symbol", 120) ||
-          !requiredText(item.instrumentId, "Canonical instrument identity", 220) ||
+          typeof item.providerInstrumentKey !== "string" || !item.providerInstrumentKey.trim() || item.providerInstrumentKey.trim().length > 160 ||
+          typeof item.providerSymbol !== "string" || !item.providerSymbol.trim() || item.providerSymbol.trim().length > 120 ||
+          typeof item.instrumentId !== "string" || !item.instrumentId.trim() || item.instrumentId.trim().length > 220 ||
           !evidence || evidence.sourceUrl !== master.sourceUrl ||
           evidence.sourceVersion !== master.sourceVersion ||
           evidence.ingestionId !== master.ingestionId ||
