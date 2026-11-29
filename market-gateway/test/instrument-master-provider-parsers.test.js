@@ -51,6 +51,22 @@ test("parses Angel One JSON scrip rows and converts paise-scaled prices",()=>{
  assert.equal(option.lotSize,65);
 });
 
+
+test("maps Angel One BSE cash and F&O segments without coercing currency or commodity rows",()=>{
+ const parsed=parseAngelOneInstrumentMaster([
+  {token:"500325",symbol:"RELIANCE",name:"RELIANCE INDUSTRIES",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"",exch_seg:"bse_cm",tick_size:"5.000000"},
+  {token:"BFO123",symbol:"RELIANCE31DEC26FUT",name:"RELIANCE",expiry:"31DEC2026",strike:"-1.000000",lotsize:"250",instrumenttype:"FUTSTK",exch_seg:"bfo",tick_size:"5.000000"}
+ ]);
+ assert.equal(parsed[0].exchange,"BSE");
+ assert.equal(parsed[0].segment,"BSE_EQ");
+ assert.equal(parsed[1].exchange,"BSE");
+ assert.equal(parsed[1].segment,"BSE_FO");
+ assert.equal(parsed[1].instrumentType,"FUTSTK");
+ assert.throws(()=>parseAngelOneInstrumentMaster([
+  {token:"CDS1",symbol:"USDINR",name:"USDINR",expiry:"31DEC2026",strike:"-1.000000",lotsize:"1",instrumenttype:"FUTCUR",exch_seg:"cds",tick_size:"5.000000"}
+ ]),/segment does not belong to its declared exchange/);
+});
+
 test("rejects malformed Angel One rows and unknown exchange segments",()=>{
  assert.throws(()=>parseAngelOneInstrumentMaster({}),/non-empty JSON array/);
  assert.throws(()=>parseAngelOneInstrumentMaster([{token:"1",symbol:"X",exch_seg:"unknown",lotsize:"1",tick_size:"5",strike:"-1"}]),/stable key/);
