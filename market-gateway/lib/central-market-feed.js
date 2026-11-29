@@ -3,6 +3,57 @@
 const { normalizeMarketDataSnapshot } = require("./market-data-provider-contract");
 
 const MAX_INSTRUMENTS = 500;
+const BROKER_CONNECTION_NAMES = Object.freeze({
+  upstox: "upstox",
+  fyers: "fyers",
+  angelone: "angel_one",
+});
+
+function createUserBrokerSessionEntitlementResolver({ serviceDb, env = process.env, clock = () => Date.now() }) {
+  if (!serviceDb || typeof serviceDb.from !== "function" ||
+      typeof clock !== "function") {
+    throw new TypeError("A service database client and clock are required for broker-session entitlement.");
+  }
+
+  return async function resolveUserBrokerSessionEntitlement({ principal, userId, providerId }) {
+    const authenticatedUserId = principal && principal.userId;
+    if (typeof authenticatedUserId !== "string" || !authenticatedUserId.trim() ||
+        authenticatedUserId !== userId || env.ENABLE_USER_BROKER_FEEDS !== "true") return null;
+    const brokerName = BROKER_CONNECTION_NAMES[providerId];
+    if (!brokerName) return null;
+
+    const { data, error } = await serviceDb.from("broker_connections")
+      .select("*")
+      .eq("user_id", authenticatedUserId)
+      .eq("broker_name", brokerName)
+      .maybeSingle();
+    if (error || !data) return null;
+
+    const status = data.status ?? data.connection_status;
+    const expiry = data.token_expires_at ?? data.expires_at ?? data.expiresAtMs;
+    const expiryMs = typeof expiry === "number" ? expiry :
+      (typeof expiry === "string" ? Date.parse(expiry) : NaN);
+    const hasEncryptedSession = [
+      data.token_ciphertext, data.encrypted_access_token,
+      data.encrypted_session, data.session_ciphertext,
+    ].some((value) => value && (typeof value === "string" ||
+      (typeof value === "object" && Object.keys(value).length > 0)));
+    if (status !== "connected" || !Number.isFinite(expiryMs) ||
+        expiryMs <= clock() || !hasEncryptedSession) return null;
+
+    const connectionId = typeof data.id === "string" && data.id.trim()
+      ? data.id.trim()
+      : brokerName + ":" + authenticatedUserId;
+    return Object.freeze({
+      mode: "per_user_broker_session",
+      approved: true,
+      paperTradingAllowed: true,
+      redistributionAllowed: false,
+      reference: "broker-session:" + connectionId,
+    });
+  };
+}
+
 const MAX_PENDING_EVENTS = 1000;
 const INSTRUMENT_ID = /^[A-Za-z0-9:_|.-]{1,160}$/;
 
@@ -154,7 +205,7 @@ function createCentralMarketFeed({
           (input.tenantId !== undefined && input.tenantId !== feedPrincipal.tenantId)) {
         fail("Provider event principal does not match its isolated feed session.", "market_feed_principal_mismatch", 403);
       }
-      const entitlement = await resolveProviderEntitlement({
+      const entitlement = privateBrokerSessionMode\n        ? await resolveUserBrokerSessionEntitlement({ principal: feedPrincipal, userId: feedPrincipal.userId, tenantId: feedPrincipal.tenantId, providerId: provider.providerId, instrumentId: input.instrumentId, exchange })\n        : await resolveProviderEntitlement({
         principal: feedPrincipal,
         userId: feedPrincipal.userId,
         tenantId: feedPrincipal.tenantId,
@@ -162,7 +213,7 @@ function createCentralMarketFeed({
         instrumentId: input.instrumentId,
         exchange,
       });
-      if (!validEntitlement(entitlement)) {
+      if (privateBrokerSessionMode\n        ? !(entitlement && entitlement.mode === "per_user_broker_session" && entitlement.approved === true && entitlement.paperTradingAllowed === true && entitlement.redistributionAllowed === false && typeof entitlement.reference === "string" && entitlement.reference.trim())\n        : !validEntitlement(entitlement)) {
         fail("Central feed provider entitlement is missing or not approved.", "market_data_entitlement_denied", 403);
       }
       if (state !== "running" || runId !== generation) return false;
@@ -242,7 +293,7 @@ function createCentralMarketFeed({
           exchange: item.exchange,
         });
         if (runId !== generation || state === "stopped") return false;
-        if (!validEntitlement(entitlement)) {
+        if (privateBrokerSessionMode\n          ? !(entitlement && entitlement.mode === "per_user_broker_session" && entitlement.approved === true && entitlement.paperTradingAllowed === true && entitlement.redistributionAllowed === false && typeof entitlement.reference === "string" && entitlement.reference.trim())\n          : !validEntitlement(entitlement)) {
           fail("Central feed provider entitlement is missing for " + item.instrumentId + ".", "market_data_entitlement_denied", 403);
         }
         authorizedInstruments.push(Object.freeze({
