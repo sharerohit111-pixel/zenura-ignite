@@ -239,4 +239,5 @@ module.exports = {
   istTimestamp,
   normalizeDepth,
   normalizeCandles,
+  hasAttestedNativeProvenance,
 };
