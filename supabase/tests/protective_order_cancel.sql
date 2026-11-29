@@ -26,13 +26,22 @@ SELECT set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-11111111
 DO $protective_cancel$
 DECLARE
   v_result jsonb;
+  v_version bigint;
+  v_created_version bigint;
 BEGIN
+  SELECT version INTO v_version FROM public.paper_accounts
+   WHERE user_id='11111111-1111-4111-8111-111111111111';
   v_result:=public.create_paper_equity_protective_order(
     'cececece-cece-4ece-8ece-cececececece','11111111-1111-4111-8111-111111111111',
     'NSE_EQ|CREATE_TEST','DELIVERY','STOP_LOSS',8500,4
   );
   IF v_result->'order'->>'status'<>'ACTIVE' OR (v_result->>'idempotent_replay')::boolean IS NOT FALSE THEN
     RAISE EXCEPTION 'Equity protective order was not created correctly';
+  END IF;
+  SELECT version INTO v_created_version FROM public.paper_accounts
+   WHERE user_id='11111111-1111-4111-8111-111111111111';
+  IF v_created_version<>v_version+1 THEN
+    RAISE EXCEPTION 'Protective creation did not advance the portfolio snapshot version exactly once';
   END IF;
   IF (SELECT reserved_quantity FROM public.paper_equity_positions
       WHERE user_id='11111111-1111-4111-8111-111111111111'
@@ -52,6 +61,10 @@ BEGIN
   );
   IF (v_result->>'idempotent_replay')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Protective order creation replay was not idempotent';
+  END IF;
+  IF (SELECT version FROM public.paper_accounts
+      WHERE user_id='11111111-1111-4111-8111-111111111111')<>v_created_version THEN
+    RAISE EXCEPTION 'Idempotent protective creation replay changed the portfolio version';
   END IF;
   BEGIN
     PERFORM public.create_paper_equity_protective_order(
@@ -80,9 +93,15 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
+  SELECT version INTO v_version FROM public.paper_accounts
+   WHERE user_id='11111111-1111-4111-8111-111111111111';
   v_result:=public.cancel_paper_protective_order('cacacaca-caca-4aca-8aca-cacacacacaca','11111111-1111-4111-8111-111111111111');
   IF v_result->>'status'<>'CANCELLED' OR (v_result->>'cancelled')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Owner could not cancel own active protective order';
+  END IF;
+  IF (SELECT version FROM public.paper_accounts
+      WHERE user_id='11111111-1111-4111-8111-111111111111')<>v_version+1 THEN
+    RAISE EXCEPTION 'Protective cancellation did not advance the portfolio snapshot version exactly once';
   END IF;
   IF (SELECT reserved_quantity FROM public.paper_equity_positions
       WHERE user_id='11111111-1111-4111-8111-111111111111'
@@ -93,6 +112,10 @@ BEGIN
   v_result:=public.cancel_paper_protective_order('cacacaca-caca-4aca-8aca-cacacacacaca','11111111-1111-4111-8111-111111111111');
   IF v_result->>'status'<>'CANCELLED' OR (v_result->>'idempotent_replay')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Repeated protective cancellation was not idempotent';
+  END IF;
+  IF (SELECT version FROM public.paper_accounts
+      WHERE user_id='11111111-1111-4111-8111-111111111111')<>v_version+1 THEN
+    RAISE EXCEPTION 'Idempotent protective cancellation replay changed the portfolio version';
   END IF;
 
   v_result:=public.cancel_paper_protective_order('cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd','11111111-1111-4111-8111-111111111111');
