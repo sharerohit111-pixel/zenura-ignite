@@ -1,7 +1,7 @@
 "use strict";
 
 const ORDER_ID_PATTERN = /^[a-f0-9]{64}$/;
-const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
+const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function encodeHistoryCursor(row) {
   if (!row || typeof row.created_at !== "string" || !TIMESTAMP_PATTERN.test(row.created_at)
