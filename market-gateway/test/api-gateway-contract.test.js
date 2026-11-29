@@ -69,5 +69,5 @@ for (const [route, next, label] of [
 test("authenticated gateway requests consume a shared quota after Supabase JWT validation", () => {
   assert.match(source, /const apiRateLimiter=createDistributedApiRateLimiter\(\{serviceDb\}\)/);
   assert.match(source, /const user=await runtime\.authenticateRequest\(req\)/);
-  assert.match(source, /await apiRateLimiter\.consume\(user\.id,classifyApiRequest\(req\.method,req\.path\)\)/);
+  assert.match(source, /await apiRateLimiter\.consume\(user\.id,classifyApiRequest\(req\.method,req\.originalUrl\|\|req\.path\)\)/);
 });
