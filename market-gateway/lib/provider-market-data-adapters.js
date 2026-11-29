@@ -77,13 +77,25 @@ function normalizeCandles(rows) {
   }
   return candles;
 }
+function hasAttestedNativeProvenance(native) {
+  const evidence = native?.sourceAttestation;
+  let sourceUrl;
+  try { sourceUrl = new URL(evidence?.sourceUrl); } catch {}
+  return Boolean(evidence &&
+    typeof evidence.authorityId === "string" && evidence.authorityId.trim() &&
+    typeof evidence.publicationReference === "string" && evidence.publicationReference.trim() &&
+    typeof evidence.sourceVersion === "string" && evidence.sourceVersion.trim() &&
+    typeof evidence.ingestionId === "string" && evidence.ingestionId.trim() &&
+    Number.isSafeInteger(evidence.attestedAtMs) && evidence.attestedAtMs > 0 &&
+    sourceUrl && sourceUrl.protocol === "https:");
+}
 function requireNativeInstrument(native, providerId, args) {
   if (!native || typeof native !== "object" || Array.isArray(native)) fail(providerId + " instrument mapping is missing.");
   if (!args || native.providerId !== providerId || native.instrumentId !== args.instrumentId || native.exchange !== args.exchange ||
       typeof native.providerInstrumentKey !== "string" || !native.providerInstrumentKey.trim() ||
       typeof native.providerSymbol !== "string" || !native.providerSymbol.trim() ||
       typeof native.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(native.sourceSha256) ||
-      typeof native.sourceDate !== "string" || !/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.test(native.sourceDate)) {
+      typeof native.sourceDate !== "string" || !/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.test(native.sourceDate) ||\n      !hasAttestedNativeProvenance(native) || native.sourceAttestation.ingestionId !== native.ingestionId ||\n      native.sourceAttestation.sourceVersion !== native.sourceVersion || native.sourceAttestation.publicationReference !== native.publicationReference) {
     fail(providerId + " native instrument mapping does not match the canonical instrument and exchange.", "instrument_mismatch");
   }
   if (providerId === "upstox" &&
