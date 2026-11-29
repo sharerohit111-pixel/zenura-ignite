@@ -1,6 +1,8 @@
 "use strict";
 const {createHash}=require("node:crypto");
 const {gunzipSync}=require("node:zlib");
+const {createPinnedHttpsFetch,resolvePublicAddress}=require("./instrument-master-pinned-https");
+const {fetchApprovedInstrumentMaster}=require("./instrument-master-url-policy");
 
 const MAX_COMPRESSED_BYTES=64*1024*1024;
 const MAX_DECOMPRESSED_BYTES=256*1024*1024;
@@ -150,8 +152,29 @@ async function attestDownloadedInstrumentMasterArtifact({
  return Object.freeze({artifact:verifiedArtifact,attestation});
 }
 
+
+/**
+ * Secure Upstox-style gzip JSON downloader. The transport resolves and validates
+ * every DNS answer, pins the selected public IP at socket-connect time, and
+ * retains TLS hostname verification. No ordinary global fetch is accepted.
+ */
+async function downloadApprovedInstrumentMasterArtifact(sourceUrl,{
+ approvedSources,lookupAll,timeoutMs=15000,now=()=>Date.now(),
+ maxCompressedBytes=MAX_COMPRESSED_BYTES,maxDecompressedBytes=MAX_DECOMPRESSED_BYTES
+}={}){
+ const fetchPinned=createPinnedHttpsFetch(lookupAll?{lookupAll}:{});
+ const response=await fetchApprovedInstrumentMaster(fetchPinned,sourceUrl,{
+  approvedSources,
+  validateTarget:({hostname})=>resolvePublicAddress(hostname,lookupAll),
+  timeoutSignal:AbortSignal.timeout,
+  timeoutMs
+ });
+ return downloadInstrumentMasterArtifact(response,{maxCompressedBytes,maxDecompressedBytes,now});
+}
+
 module.exports={
  downloadInstrumentMaster,
+ downloadApprovedInstrumentMasterArtifact,
  parseInstrumentMaster,
  downloadInstrumentMasterArtifact,
  attestDownloadedInstrumentMasterArtifact,
