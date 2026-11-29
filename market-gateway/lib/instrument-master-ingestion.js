@@ -1,7 +1,6 @@
 "use strict";
 
-const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster } = require("./instrument-master-download");
-const { downloadApprovedInstrumentMasterArtifact } = require("./instrument-master-download");
+const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster, downloadApprovedInstrumentMasterArtifact } = require("./instrument-master-download");
 const { UPSTOX_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
 
 function fail(message) {
