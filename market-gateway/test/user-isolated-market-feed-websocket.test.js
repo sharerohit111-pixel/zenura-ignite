@@ -35,6 +35,13 @@ async function setup({ enabled = true, authorizeInstrument = async () => ({ allo
 function connect(url, ticket) {
   return new WebSocket(url, ["s-trade.v1", "ticket." + ticket], { headers: { Origin: "https://app.example" } });
 }
+function waitForClose(ws, timeoutMs = 500) {
+  return new Promise(resolve => {
+    const finish = () => { clearTimeout(timer); ws.off("close", finish); resolve(); };
+    const timer = setTimeout(finish, timeoutMs);
+    ws.once("close", finish);
+  });
+}
 function waitForMessage(ws, predicate = () => true) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Timed out waiting for WebSocket message")), 1500);
@@ -96,7 +103,7 @@ test("proxy rejects disabled feeds, disallowed origins, reused tickets and denie
   const issued = ctx.tickets.issue({ userId: "u", tenantId: "t", providerId: "upstox", instruments: ["NSE:AAA"] });
   const ws = connect(ctx.url, issued.ticket);
   ws.on("error", () => {});
-  await new Promise(resolve => ws.once("close", () => resolve()));
+  await waitForClose(ws);
   const reused = connect(ctx.url, issued.ticket);
   reused.on("error", () => {});
   await new Promise(resolve => reused.once("unexpected-response", (_req, res) => {
