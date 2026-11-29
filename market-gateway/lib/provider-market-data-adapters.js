@@ -86,6 +86,8 @@ function hasAttestedNativeProvenance(native) {
     typeof evidence.publicationReference === "string" && evidence.publicationReference.trim() &&
     typeof evidence.sourceVersion === "string" && evidence.sourceVersion.trim() &&
     typeof evidence.ingestionId === "string" && evidence.ingestionId.trim() &&
+    typeof evidence.sourceSha256 === "string" && /^[a-f0-9]{64}$/i.test(evidence.sourceSha256) &&
+    typeof evidence.sourceDate === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(evidence.sourceDate) &&
     Number.isSafeInteger(evidence.attestedAtMs) && evidence.attestedAtMs > 0 &&
     sourceUrl && sourceUrl.protocol === "https:");
 }
@@ -96,7 +98,8 @@ function requireNativeInstrument(native, providerId, args) {
       typeof native.providerSymbol !== "string" || !native.providerSymbol.trim() ||
       typeof native.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(native.sourceSha256) ||
       typeof native.sourceDate !== "string" || !/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.test(native.sourceDate) ||
-      !hasAttestedNativeProvenance(native) || native.sourceAttestation.ingestionId !== native.ingestionId ||
+      !hasAttestedNativeProvenance(native) || native.sourceAttestation.sourceSha256 !== native.sourceSha256 ||
+      native.sourceAttestation.sourceDate !== native.sourceDate || native.sourceAttestation.ingestionId !== native.ingestionId ||
       native.sourceAttestation.sourceVersion !== native.sourceVersion ||
       native.sourceAttestation.publicationReference !== native.publicationReference ||
       native.sourceAttestation.authorityId !== native.authorityId ||
