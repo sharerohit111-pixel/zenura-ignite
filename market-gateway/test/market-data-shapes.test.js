@@ -68,6 +68,7 @@ test("rejects stale or duplicate instrument master identities", () => {
     ingestionId: "ingest-shapes-1",
     authorityId: "trusted-authority",
     publicationReference: "official-master-2026-11-24",
+    sourceUrl: "https://provider.example/instruments.json",
     instruments: [{
       providerId: "upstox",
       instrumentId: "NSE_EQ|AAA",
