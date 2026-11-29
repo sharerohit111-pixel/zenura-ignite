@@ -47,10 +47,10 @@ test("cash order history uses tenant-scoped keyset pagination with a lookahead r
 });
 
 for (const [route, next, label] of [
-  ['app.get("/paper/protective-orders"', 'app.post("/paper/protective-orders/:orderId/cancel"', "protective"),
-  ['app.get("/paper/derivative/limit-orders"', 'app.delete("/paper/derivative/limit-orders/:orderId"', "Options LIMIT"),
-  ['app.get("/paper/derivative/orders"', 'app.get("/paper/derivatives/portfolio"', "Options market"),
-  ['app.get("/paper/futures/orders"', 'app.get("/paper/futures/portfolio"', "Futures"),
+  ['app.get("/paper/protective-orders"', 'app.post("/paper/protective-orders/:orderId/cancel"', "protective"],
+  ['app.get("/paper/derivative/limit-orders"', 'app.delete("/paper/derivative/limit-orders/:orderId"', "Options LIMIT"],
+  ['app.get("/paper/derivative/orders"', 'app.get("/paper/derivatives/portfolio"', "Options market"],
+  ['app.get("/paper/futures/orders"', 'app.get("/paper/futures/portfolio"', "Futures"],
 ]) {
   test(label + " history uses tenant-scoped keyset pagination", () => {
     const start = source.indexOf(route);
