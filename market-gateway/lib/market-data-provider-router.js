@@ -121,6 +121,8 @@ function validateInstrumentMasterResult(result, nowMs) {
         evidence.publicationReference !== result.publicationReference ||
         evidence.sourceVersion !== result.sourceVersion ||
         evidence.ingestionId !== result.ingestionId ||
+        evidence.sourceSha256 !== result.sourceSha256 ||
+        evidence.sourceDate !== result.sourceDate ||
         item.ingestionId !== result.ingestionId ||
         item.sourceVersion !== result.sourceVersion ||
         item.publicationReference !== result.publicationReference ||
@@ -246,6 +248,11 @@ class MarketDataProviderRouter {
         this.healthRegistry?.recordSuccess(providerId);
         return accepted;
       } catch (error) {
+        // A rejected stream must not leak an upstream socket/subscription while
+        // the router fails over to another provider.
+        if (capability === "stream" && result?.stream && typeof result.stream.close === "function") {
+          try { await result.stream.close(); } catch {}
+        }
         this.healthRegistry?.recordFailure(providerId, error?.code || "provider_request_failed");
         if (!isTransientProviderFailure(error) && error?.code !== "stale_market_data" &&
             error?.code !== "invalid_market_data" && error?.code !== "instrument_mismatch") throw error;
