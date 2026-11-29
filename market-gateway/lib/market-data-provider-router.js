@@ -218,8 +218,9 @@ class MarketDataProviderRouter {
         continue;
       }
 
+      let result;
       try {
-        const result = await provider[method]({
+        result = await provider[method]({
           ...args,
           userId,
           instrumentId,
