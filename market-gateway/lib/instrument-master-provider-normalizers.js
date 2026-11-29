@@ -65,9 +65,11 @@ function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map()}={}){
   expiryDate=isoFromEpoch(row.expiryMs,"milliseconds",provider);
   if(instrumentType==="OPTION") strikePricePaise=paise(row.strikePrice,"Upstox strike_price",provider);
  }
- return normalizeInstrumentRecord(buildCanonicalInput(row,provider,{
+ const input=buildCanonicalInput(row,provider,{
   instrumentType,tickSizePaise,underlyingInstrumentId,expiryDate,strikePricePaise
- }),{providerId:provider,exchange:row.exchange});
+ });
+ if(instrumentType==="OPTION") input.optionType=row.instrumentType;
+ return normalizeInstrumentRecord(input,{providerId:provider,exchange:row.exchange});
 }
 
 function normalizeFyersInstrument(row,{underlyingByProviderKey=new Map()}={}){
