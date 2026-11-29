@@ -272,8 +272,9 @@ app.delete("/upstox/connection",async(req,res)=>{
     }catch(_error){providerToken=null;}
     const {data,error}=await serviceDb.rpc("disconnect_upstox_connection",{p_user_id:user.id,p_now_ms:Date.now()});
     if(error)throw Object.assign(new Error("Upstox connection could not be safely revoked."),{status:503});
-    // The database revocation is authoritative. Stop any stream on this instance
-    // immediately rather than waiting for its next lease-heartbeat tick.
+    // The database revocation is authoritative for every gateway replica.
+    // Stop this instance immediately; remote replicas discover the revoked lease
+    // when their independent 20-second heartbeat next calls the renewal RPC.
     stopUserStream(activeUserStreams,user.id);
     const providerRevoked=providerToken
       ?await revokeUpstoxAccessToken(providerToken,{fetchProvider,readProviderJson})
@@ -1150,6 +1151,9 @@ app.post("/stream",async(req,res)=>{
     leaseAcquired=acquired.data===true&&!acquired.error;
     if(!leaseAcquired)return res.status(429).json({error:"A live market stream is already active for this account."});
     if(lifecycle.closed||res.destroyed||res.writableEnded){await serviceDb.rpc("release_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now()}).catch(()=>{});leaseAcquired=false;return;}
+    // The shared Supabase lease is the cross-instance source of truth. A false
+    // renewal means this connection was revoked/replaced elsewhere; a renewal
+    // error also fails closed. Redis runtime notifications are not provisioned.
     heartbeat=createLeaseHeartbeat({
       renew:async()=>{const result=await serviceDb.rpc("renew_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now(),p_ttl_ms:30000});return !result.error&&result.data===true;},
       onRenewed:()=>{if(res.headersSent&&!lifecycle.closed&&!res.destroyed&&!res.writableEnded)writeSseFrame(res,upstream,formatSseComment("keep-alive"));},
