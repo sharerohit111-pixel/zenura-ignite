@@ -91,6 +91,20 @@ test("rejects symbol mapping from a structurally valid but unattested master", (
     })],
   };
   assert.throws(() => buildProviderSymbolMap([bad]), { code: "instrument_master_unverified" });
+  for (const evidenceField of ["sourceSha256", "sourceDate"]) {
+    const mismatchedEvidence = {
+      ...tampered,
+      instruments: [Object.freeze({
+        ...tampered.instruments[0],
+        sourceAttestation: Object.freeze({
+          ...tampered.instruments[0].sourceAttestation,
+          [evidenceField]: evidenceField === "sourceSha256" ? "f".repeat(64) : "2026-11-23",
+        }),
+      })],
+    };
+    assert.throws(() => buildProviderSymbolMap([mismatchedEvidence]), { code: "instrument_master_unverified" });
+  }
+
   const wrongProvider = {
     ...tampered,
     instruments: [Object.freeze({ ...tampered.instruments[0], providerId: "angelone" })],
