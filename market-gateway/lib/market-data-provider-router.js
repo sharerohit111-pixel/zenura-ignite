@@ -88,18 +88,37 @@ function validateCandlesResult(result, nowMs) {
 }
 
 function validateInstrumentMasterResult(result, nowMs) {
+  const date = typeof result?.sourceDate === "string" ? result.sourceDate : "";
+  const parsedDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) ? new Date(date + "T00:00:00.000Z") : null;
+  const validDate = parsedDate && parsedDate.toISOString().slice(0, 10) === date;
   if (!Number.isSafeInteger(result.generatedAtMs) || result.generatedAtMs <= 0 ||
       result.generatedAtMs > nowMs || nowMs - result.generatedAtMs > MAX_INSTRUMENT_MASTER_AGE_MS ||
       typeof result.sourceReference !== "string" || !result.sourceReference.trim() ||
+      typeof result.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/.test(result.sourceSha256) ||
+      !validDate || typeof result.sourceVersion !== "string" || !result.sourceVersion.trim() ||
+      typeof result.ingestionId !== "string" || !result.ingestionId.trim() ||
+      typeof result.authorityId !== "string" || !result.authorityId.trim() ||
+      typeof result.publicationReference !== "string" || !result.publicationReference.trim() ||
+      result.sourceReference !== result.publicationReference ||
       !Array.isArray(result.instruments) || result.instruments.length === 0 ||
       result.instruments.length > MAX_INSTRUMENTS) {
-    fail("Instrument master is missing, stale, unprovenanced or outside safe bounds.", "invalid_market_data", 409);
+    fail("Instrument master is missing, stale, unattested or outside safe bounds.", "invalid_market_data", 409);
   }
   const seen = new Set();
   for (const item of result.instruments) {
+    const evidence = item?.sourceAttestation;
+    let sourceUrl;
+    try { sourceUrl = new URL(evidence?.sourceUrl); } catch {}
     if (!item || typeof item.instrumentId !== "string" || !item.instrumentId.trim() ||
-        !["NSE", "BSE"].includes(item.exchange) || seen.has(item.instrumentId)) {
-      fail("Instrument master contains invalid or duplicate instrument identities.", "invalid_market_data", 409);
+        !["NSE", "BSE"].includes(item.exchange) || seen.has(item.instrumentId) ||
+        item.providerId !== result.providerId || item.sourceSha256 !== result.sourceSha256 ||
+        item.sourceDate !== result.sourceDate || !evidence ||
+        evidence.authorityId !== result.authorityId ||
+        evidence.publicationReference !== result.publicationReference ||
+        evidence.sourceVersion !== result.sourceVersion ||
+        evidence.ingestionId !== result.ingestionId ||
+        !sourceUrl || sourceUrl.protocol !== "https:") {
+      fail("Instrument master contains invalid identities or provenance not bound to its attested artifact.", "invalid_market_data", 409);
     }
     seen.add(item.instrumentId);
   }
