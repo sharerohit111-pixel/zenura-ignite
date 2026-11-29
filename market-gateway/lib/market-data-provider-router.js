@@ -115,7 +115,8 @@ function validateInstrumentMasterResult(result, nowMs) {
     if (!item || typeof item.instrumentId !== "string" || !item.instrumentId.trim() ||
         !["NSE", "BSE"].includes(item.exchange) || seen.has(item.instrumentId) ||
         item.providerId !== result.providerId || item.sourceSha256 !== result.sourceSha256 ||
-        item.sourceDate !== result.sourceDate || !evidence ||
+        item.sourceDate !== result.sourceDate || item.sourceUrl !== result.sourceUrl ||
+        item.authorityId !== result.authorityId || !evidence ||
         evidence.authorityId !== result.authorityId ||
         evidence.publicationReference !== result.publicationReference ||
         evidence.sourceVersion !== result.sourceVersion ||
