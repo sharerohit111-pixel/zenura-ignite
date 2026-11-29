@@ -146,7 +146,7 @@ function createUserIsolatedMarketFeedWebSocketProxy({
     closed = true;
     server.removeListener("upgrade", handleUpgrade);
     for (const ws of active.values()) {
-      try { ws.close(1001, "Market-feed proxy shutting down"); } catch (_) {}
+      try { ws.terminate(); } catch (_) {}
     }
     active.clear();
     wss.close();
