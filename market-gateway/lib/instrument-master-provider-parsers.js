@@ -6,12 +6,12 @@ function fail(provider,message){
 function text(value){return typeof value==="string"?value.trim():"";}
 function positiveNumber(value){const number=Number(value);return Number.isFinite(number)&&number>0?number:null;}
 function nonNegativeNumber(value){const number=Number(value);return Number.isFinite(number)&&number>=0?number:null;}
-function commonRecord(providerId,providerInstrumentKey,providerSymbol,exchange,segment,instrumentType,raw){
+function commonRecord(providerId,providerInstrumentKey,providerSymbol,exchange,segment,providerSegment,instrumentType,raw){
  if(!providerInstrumentKey||!providerSymbol||!["NSE","BSE","MCX"].includes(exchange)||!segment||!instrumentType){
   fail(providerId,"Provider instrument row is missing a stable key, symbol, exchange, segment or instrument type.");
  }
  return Object.freeze({
-  providerId,providerInstrumentKey,providerSymbol,exchange,segment,instrumentType,
+  providerId,providerInstrumentKey,providerSymbol,exchange,segment,providerSegment,instrumentType,
   raw:Object.freeze({...raw})
  });
 }
@@ -25,7 +25,7 @@ function parseUpstoxInstrumentMaster(payload){
   fail("upstox","Upstox master must be a non-empty JSON array within the row limit.");
  return Object.freeze(payload.map(row=>{
   if(!row||typeof row!=="object"||Array.isArray(row)) fail("upstox","Upstox master contains a malformed row.");
-  const record=commonRecord("upstox",text(row.instrument_key),text(row.trading_symbol),text(row.exchange),text(row.segment),text(row.instrument_type),row);
+  const record=commonRecord("upstox",text(row.instrument_key),text(row.trading_symbol),text(row.exchange),text(row.segment),text(row.segment),text(row.instrument_type),row);
   const lotSize=positiveNumber(row.lot_size);
   const tickSize=positiveNumber(row.tick_size);
   if(record.instrumentType!=="INDEX"&&(lotSize===null||tickSize===null)) fail("upstox","Upstox tradable instrument has invalid lot_size or tick_size.");
@@ -46,7 +46,11 @@ function parseAngelOneInstrumentMaster(payload){
   if(!row||typeof row!=="object"||Array.isArray(row)) fail("angel_one","Angel One master contains a malformed row.");
   const segment=text(row.exch_seg).toUpperCase();
   const exchange=segment.startsWith("NSE")||segment.startsWith("NCD")||["NFO","CDS"].includes(segment)?"NSE":segment.startsWith("BSE")||["BFO","BCD"].includes(segment)?"BSE":segment.startsWith("MCX")?"MCX":null;
-  const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,segment,text(row.instrumenttype)||"UNKNOWN",row);
+  const canonicalSegments={
+   NSE_CM:"NSE_EQ",NFO:"NSE_FO",CDS:"NCD_FO",NCD_FO:"NCD_FO",
+   BSE_CM:"BSE_EQ",BFO:"BSE_FO",BCD:"BCD_FO",MCX_FO:"MCX_COM"
+  };
+  const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,canonicalSegments[segment]||"",segment,text(row.instrumenttype)||"UNKNOWN",row);
   const lotSize=positiveNumber(row.lotsize);
   const rawTick=positiveNumber(row.tick_size);
   const rawStrike=text(row.strike);
@@ -73,9 +77,15 @@ function parseFyersInstrumentMaster(payload){
   const ticker=text(row.symTicker);
   if(!ticker||ticker!==key) fail("fyers","FYERS symbol-master key does not match symTicker.");
   const exchange=text(row.exchangeName).toUpperCase();
-  const segment=String(row.segment??"").trim();
+  const providerSegment=String(row.segment??"").trim();
+  const segmentMaps={
+   NSE:{"10":"NSE_EQ","11":"NSE_FO","12":"NCD_FO","20":"NSE_COM"},
+   BSE:{"10":"BSE_EQ","11":"BSE_FO"},
+   MCX:{"20":"MCX_COM"}
+  };
+  const segment=segmentMaps[exchange]?.[providerSegment]||"";
   const instrumentType=String(row.exInstType??"UNKNOWN");
-  const record=commonRecord("fyers",text(row.fyToken),ticker,exchange,segment,instrumentType,row);
+  const record=commonRecord("fyers",text(row.fyToken),ticker,exchange,segment,providerSegment,instrumentType,row);
   const lotSize=positiveNumber(row.minLotSize);
   const tickSize=positiveNumber(row.tickSize);
   const tradeStatus=row.tradeStatus===undefined||row.tradeStatus===""?null:Number(row.tradeStatus);
