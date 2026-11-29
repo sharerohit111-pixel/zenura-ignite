@@ -8,10 +8,10 @@ function fail(message, code = "provider_stream_bridge_failed", status = 503) {
 
 function validatePrincipal(principal) {
   if (!principal || typeof principal.userId !== "string" || !principal.userId.trim() ||
-      typeof principal.tenantId !== "string" || !principal.tenantId.trim()) {
+      (principal.tenantId !== undefined && (typeof principal.tenantId !== "string" || !principal.tenantId.trim()))) {
     throw new TypeError("A verified user and tenant principal is required.");
   }
-  return Object.freeze({ userId: principal.userId, tenantId: principal.tenantId });
+  return Object.freeze({ userId: principal.userId, tenantId: principal.tenantId || principal.userId });
 }
 
 function createCentralFeedProviderBridge({ adapter, attachStream, maxInstruments = 50 } = {}) {
