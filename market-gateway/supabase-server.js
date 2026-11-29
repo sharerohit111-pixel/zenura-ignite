@@ -785,7 +785,7 @@ app.get("/paper/derivative/limit-orders",async(req,res)=>{
       fills=result.data||[];
     }
     res.set("Cache-Control","private, no-store").json({
-      orders:orders.map(o=>({
+      orders:page.map(o=>({
         id:o.order_id,tradingSymbol:o.trading_symbol,instrumentKey:o.instrument_key,
         instrumentType:o.instrument_type,expiry:o.expiry,strikePrice:o.strike_price,
         side:o.side,quantity:o.quantity,lotSize:o.lot_size,filledQuantity:o.filled_quantity,
