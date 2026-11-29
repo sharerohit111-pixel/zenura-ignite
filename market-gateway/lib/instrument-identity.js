@@ -129,6 +129,7 @@ function buildProviderSymbolMap(masters) {
           typeof item.providerInstrumentKey !== "string" || !item.providerInstrumentKey.trim() || item.providerInstrumentKey.trim().length > 160 ||
           typeof item.providerSymbol !== "string" || !item.providerSymbol.trim() || item.providerSymbol.trim().length > 120 ||
           typeof item.instrumentId !== "string" || !item.instrumentId.trim() || item.instrumentId.trim().length > 220 ||
+          item.instrumentId !== canonicalInstrumentId(item) ||
           !evidence || evidence.sourceUrl !== master.sourceUrl ||
           evidence.sourceVersion !== master.sourceVersion ||
           evidence.ingestionId !== master.ingestionId ||
