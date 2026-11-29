@@ -7,6 +7,37 @@
 -- No application worker, order endpoint, or reconciliation script writes these
 -- tables directly. Workers read order/fill rows and invoke atomic RPCs.
 
+-- Reassert the exact runtime gateway ACLs instead of relying on project-wide
+-- default privileges. This is important on Supabase projects where service_role
+-- may receive broad default table grants for objects created by postgres.
+REVOKE ALL ON TABLE
+  public.upstox_connections,
+  public.paper_market_worker_state,
+  public.paper_orders,
+  public.paper_protective_orders,
+  public.paper_equity_positions
+  FROM service_role;
+GRANT SELECT ON TABLE
+  public.upstox_connections,
+  public.paper_market_worker_state,
+  public.paper_orders,
+  public.paper_protective_orders,
+  public.paper_equity_positions
+  TO service_role;
+GRANT UPDATE ON TABLE
+  public.paper_market_worker_state,
+  public.paper_protective_orders
+  TO service_role;
+
+-- Account and position/order tables not used directly by gateway workers are
+-- RPC-only for service_role; their SECURITY DEFINER owners perform all mutations.
+REVOKE ALL ON TABLE
+  public.paper_accounts,
+  public.paper_derivative_positions,
+  public.paper_derivative_orders,
+  public.paper_futures_positions
+  FROM service_role;
+
 -- Gateway worker scans pending Futures LIMIT orders and reads existing fills.
 REVOKE ALL ON TABLE public.paper_futures_orders FROM service_role;
 GRANT SELECT ON TABLE public.paper_futures_orders TO service_role;
