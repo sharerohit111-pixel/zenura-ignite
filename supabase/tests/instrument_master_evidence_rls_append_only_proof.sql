@@ -37,6 +37,8 @@ CREATE POLICY service_role_insert_audit
   FOR INSERT TO service_role WITH CHECK (true);
 
 REVOKE ALL ON instrument_master_evidence_security_proof.audit_events FROM PUBLIC, anon, authenticated;
+-- SELECT is granted so RLS, rather than a table ACL error, proves rows stay invisible.
+GRANT SELECT ON instrument_master_evidence_security_proof.audit_events TO anon, authenticated;
 GRANT SELECT, INSERT ON instrument_master_evidence_security_proof.audit_events TO service_role;
 GRANT USAGE, SELECT ON SEQUENCE instrument_master_evidence_security_proof.audit_events_event_id_seq TO service_role;
 
