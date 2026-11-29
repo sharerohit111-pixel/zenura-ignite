@@ -3,6 +3,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const { createUpstoxMarketDataAdapter, createAngelOneMarketDataAdapter, istTimestamp }=require("../lib/provider-market-data-adapters");
+const { normalizeMarketDataSnapshot }=require("../lib/market-data-provider-contract");
 const NOW=Date.parse("2026-11-24T04:30:00Z");
 const args={userId:"user-1",instrumentId:"EQ:NSE:INE002A01018",exchange:"NSE",entitlementReference:"rights-ref"};
 const upNative={providerId:"upstox",instrumentKey:"NSE_EQ|INE002A01018",providerInstrumentKey:"NSE_EQ|INE002A01018",providerSymbol:"RELIANCE-EQ",instrumentId:args.instrumentId,exchange:args.exchange,sourceDate:"2026-11-24",sourceSha256:"a".repeat(64)};
@@ -26,7 +27,8 @@ test("parses Angel One documented IST feed timestamps without local timezone dep
 });
 test("Upstox adapter normalizes V3 quote, candles, depth and stream handle",async()=>{
  const adapter=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>upNative,now:()=>NOW});
- const q=await adapter.getQuote(args);assert.equal(q.lastPricePaise,12345);assert.equal(q.providerId,"upstox");
+ const q=await adapter.getQuote(args);assert.equal(q.lastPricePaise,12345);assert.equal(q.providerId,"upstox");assert.equal(q.exchange,args.exchange);
+ assert.equal(normalizeMarketDataSnapshot(q,{expectedProviderId:"upstox",expectedInstrumentId:args.instrumentId,nowMs:NOW,maxAgeMs:15000}).exchange,args.exchange);
  const d=await adapter.getDepth(args);assert.equal(d.bids[0].pricePaise,12340);assert.equal(d.asks[0].quantity,12);
  const c=await adapter.getCandles(args);assert.equal(c.candles[0].closePaise,12400);
  assert.equal((await adapter.getHealth()).healthy,true);
@@ -34,7 +36,8 @@ test("Upstox adapter normalizes V3 quote, candles, depth and stream handle",asyn
 });
 test("Angel One adapter normalizes documented FULL quote, OHLC candles and depth",async()=>{
  const adapter=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>angelNative,now:()=>NOW});
- const q=await adapter.getQuote(args);assert.equal(q.lastPricePaise,12345);assert.equal(q.providerId,"angelone");
+ const q=await adapter.getQuote(args);assert.equal(q.lastPricePaise,12345);assert.equal(q.providerId,"angelone");assert.equal(q.exchange,args.exchange);
+ assert.equal(normalizeMarketDataSnapshot(q,{expectedProviderId:"angelone",expectedInstrumentId:args.instrumentId,nowMs:NOW,maxAgeMs:15000}).exchange,args.exchange);
  const d=await adapter.getDepth(args);assert.equal(d.bids[0].pricePaise,12340);
  const c=await adapter.getCandles(args);assert.equal(c.candles[0].volume,100);
 });
@@ -72,4 +75,14 @@ test("rejects provider-native mappings without validated master provenance",asyn
  await assert.rejects(missingSha.getQuote(args),{code:"instrument_mismatch"});
  const wrongProvider=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,providerId:"upstox"}),now:()=>NOW});
  await assert.rejects(wrongProvider.getQuote(args),{code:"instrument_mismatch"});
+});
+
+test("rejects duplicate or reverse-ordered Upstox historical candles",async()=>{
+ const c=clientFor("upstox",upQuote);
+ c.getCandles=async()=>({status:"success",data:{candles:[
+  [new Date(NOW-30000).toISOString(),123,125,122,124,100],
+  [new Date(NOW-60000).toISOString(),123,125,122,124,100],
+ ]}});
+ const adapter=createUpstoxMarketDataAdapter({client:c,resolveInstrument:async()=>upNative,now:()=>NOW});
+ await assert.rejects(adapter.getCandles(args),/not strictly chronological/);
 });
