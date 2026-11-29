@@ -32,13 +32,16 @@ async function renewStreamLease(db,uid,leaseId,{now=Date.now(),leaseMs=60000,col
   return true;
  });
 }
-async function releaseStreamLease(db,uid,leaseId,{collection="indianMarketStreamLeases"}={}){
- if(!db||typeof uid!=="string"||!uid||typeof leaseId!=="string"||!leaseId||typeof collection!=="string"||!collection)return false;
+async function releaseStreamLease(db,uid,leaseId,{now=Date.now(),collection="indianMarketStreamLeases"}={}){
+ if(!db||typeof uid!=="string"||!uid||typeof leaseId!=="string"||!leaseId||
+    !Number.isSafeInteger(now)||now<0||typeof collection!=="string"||!collection)return false;
  const ref=db.collection(collection).doc(uid);
  return db.runTransaction(async tx=>{
   const snap=await tx.get(ref),current=snap.exists?snap.data():null;
-  if(!current||current.uid!==uid||current.leaseId!==leaseId)return false;
-  tx.delete(ref);
+  if(!current||current.uid!==uid||current.leaseId!==leaseId||current.revoked===true)return false;
+  // Keep a revocation tombstone so replaying the released connection's lease
+  // ID cannot reacquire the same generation after its record is cleared.
+  tx.set(ref,{...current,revoked:true,revokedAtMs:now,updatedAtMs:now});
   return true;
  });
 }
