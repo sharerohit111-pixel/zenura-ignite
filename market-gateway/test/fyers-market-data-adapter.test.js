@@ -39,3 +39,13 @@ test("FYERS adapter closes malformed but closable stream handles", async () => {
  await assert.rejects(a.openStream(args), /stream handle is invalid/);
  assert.equal(closed, 1);
 });
+
+
+test("FYERS rejects stale and future-dated native instrument provenance for quotes and streams",async()=>{
+ for(const sourceDate of ["2026-11-21","2026-11-30"]){
+  const invalid={...native,sourceDate,sourceAttestation:{...native.sourceAttestation,sourceDate}};
+  const a=createFyersMarketDataAdapter({client:client(),resolveInstrument:async()=>invalid,attestor,now:()=>now});
+  await assert.rejects(a.getQuote(args),{code:"instrument_mismatch"});
+  await assert.rejects(a.openStream(args),{code:"instrument_mismatch"});
+ }
+});
