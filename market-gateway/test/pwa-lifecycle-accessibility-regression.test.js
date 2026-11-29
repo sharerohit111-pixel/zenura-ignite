@@ -9,7 +9,7 @@ const read=relative=>fs.readFileSync(path.join(root,relative),"utf8");
 test("Markets PWA manifest remains installable and scoped away from Crypto",()=>{
  const manifest=JSON.parse(read("markets/manifest.webmanifest"));
  assert.equal(manifest.scope,"./");
- assert.equal(manifest.start_url,"./");
+ assert.equal(manifest.start_url,"./stocks/");
  assert.equal(manifest.display,"standalone");
  assert.ok(manifest.name && manifest.short_name);
  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length>0);
@@ -19,7 +19,7 @@ test("Markets PWA manifest remains installable and scoped away from Crypto",()=>
 test("service worker cache generation is explicit and activation removes stale Markets generations",()=>{
  const sw=read("markets/service-worker.js");
  const cache=sw.match(/const CACHE_NAME="([^"]+)"/)?.[1];
- assert.equal(cache,"zenura-markets-shell-v26");
+ assert.equal(cache,"zenura-markets-shell-v28");
  assert.match(sw,/await self\.skipWaiting\(\)/);
  assert.match(sw,/await self\.clients\.claim\(\)/);
  assert.match(sw,/key\.startsWith\("zenura-markets-"\)&&key!==CACHE_NAME/);
