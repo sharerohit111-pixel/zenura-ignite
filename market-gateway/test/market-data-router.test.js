@@ -60,30 +60,30 @@ test("instrument-master router accepts only per-row provenance bound to one atte
   const digest = "a".repeat(64);
   const result = {
     providerId: "vendor-primary", generatedAtMs: NOW - 100,
-    sourceReference: "publication-2026-11-29", sourceSha256: digest,
-    sourceDate: "2026-11-29", sourceVersion: "v2026-11-29",
+    sourceReference: "publication-2027-01-15", sourceSha256: digest,
+    sourceDate: "2027-01-15", sourceVersion: "v2027-01-15",
     ingestionId: "ingest-001", authorityId: "trusted-authority",
-    publicationReference: "publication-2026-11-29",
+    publicationReference: "publication-2027-01-15",
     sourceUrl: "https://provider.example/instruments.gz",
     instruments: [{
       providerId: "vendor-primary", instrumentId: "EQ:NSE:INE002A01018",
       exchange: "NSE", providerInstrumentKey: "NSE_EQ|INE002A01018",
-      providerSymbol: "RELIANCE-EQ", sourceSha256: digest, sourceDate: "2026-11-29",
-      ingestionId: "ingest-001", sourceVersion: "v2026-11-29",
+      providerSymbol: "RELIANCE-EQ", sourceSha256: digest, sourceDate: "2027-01-15",
+      ingestionId: "ingest-001", sourceVersion: "v2027-01-15",
       sourceUrl: "https://provider.example/instruments.gz",
       authorityId: "trusted-authority",
-      publicationReference: "publication-2026-11-29",
+      publicationReference: "publication-2027-01-15",
       sourceAttestation: {
         authorityId: "trusted-authority",
-        publicationReference: "publication-2026-11-29",
+        publicationReference: "publication-2027-01-15",
         sourceUrl: "https://provider.example/instruments.gz",
-        sourceVersion: "v2026-11-29", ingestionId: "ingest-001", sourceSha256: digest, sourceDate: "2026-11-29", attestedAtMs: NOW - 50,
+        sourceVersion: "v2027-01-15", ingestionId: "ingest-001", sourceSha256: digest, sourceDate: "2027-01-15", attestedAtMs: NOW - 50,
       },
     }],
   };
   assert.doesNotThrow(() => validateInstrumentMasterResult(result, NOW));
-  assert.throws(() => validateInstrumentMasterResult({ ...result, sourceDate: "2026-11-21", instruments: result.instruments.map(item => ({ ...item, sourceDate: "2026-11-21", sourceAttestation: { ...item.sourceAttestation, sourceDate: "2026-11-21" } })) }, NOW), { code: "invalid_market_data" });
-  assert.throws(() => validateInstrumentMasterResult({ ...result, sourceDate: "2026-11-30", instruments: result.instruments.map(item => ({ ...item, sourceDate: "2026-11-30", sourceAttestation: { ...item.sourceAttestation, sourceDate: "2026-11-30" } })) }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({ ...result, sourceDate: "2027-01-07", instruments: result.instruments.map(item => ({ ...item, sourceDate: "2027-01-07", sourceAttestation: { ...item.sourceAttestation, sourceDate: "2027-01-07" } })) }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({ ...result, sourceDate: "2027-01-16", instruments: result.instruments.map(item => ({ ...item, sourceDate: "2027-01-16", sourceAttestation: { ...item.sourceAttestation, sourceDate: "2027-01-16" } })) }, NOW), { code: "invalid_market_data" });
   assert.throws(() => validateInstrumentMasterResult({
     ...result, instruments: [{ ...result.instruments[0], providerInstrumentKey: "" }],
   }, NOW), { code: "invalid_market_data" });
