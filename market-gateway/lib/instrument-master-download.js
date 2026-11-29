@@ -72,7 +72,13 @@ async function downloadInstrumentMaster(response,{
  maxCompressedBytes=MAX_COMPRESSED_BYTES,
  maxDecompressedBytes=MAX_DECOMPRESSED_BYTES
 }={}){
- if(!response?.ok)throw new Error("Upstox instrument master download failed.");
+ if(!response?.ok){
+  const status=Number.isInteger(response?.status)?response.status:"unknown";
+  const sourceHost=(()=>{try{return new URL(response?.url||"").hostname;}catch{return "unknown";}})();
+  throw Object.assign(new Error("Upstox instrument master download failed (HTTP "+status+", host "+sourceHost+")."),{
+   code:"instrument_master_upstream_http_error",status:502,upstreamStatus:Number.isInteger(response?.status)?response.status:null
+  });
+ }
  const compressed=await readBoundedBody(response,{maxCompressedBytes});
  return parseInstrumentMaster(compressed,{maxDecompressedBytes});
 }
