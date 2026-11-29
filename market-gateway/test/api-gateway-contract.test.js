@@ -77,7 +77,7 @@ test("gateway error responses redact arbitrary internal messages and constrain m
   const end = source.indexOf("function decryptToken", start);
   assert.ok(start >= 0 && end > start, "central error response helpers must exist");
   const helpers = source.slice(start, end);
-  assert.match(helpers, /const body=\{error:fallback\}/);
+  assert.match(helpers, /const body=\{error:status===401\?"Sign in required":fallback\}/);
   assert.doesNotMatch(helpers, /error\.message/);
   assert.match(helpers, /error\.status>=400&&error\.status<=599/);
   assert.match(helpers, /\^\[a-z\]\[a-z0-9_\]\{0,63\}\$/i);
