@@ -21,7 +21,7 @@ for (const [range,prefix] of [
 
 function mappedIpv4(address) {
   const value=address.toLowerCase().split("%")[0];
-  const dotted=value.match(/^::ffff:(\\d{1,3}(?:\\.\\d{1,3}){3})$/);
+  const dotted=value.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
   if(dotted) return dotted[1];
   if (!value.includes(":")) return null;
   const halves=value.split("::");
