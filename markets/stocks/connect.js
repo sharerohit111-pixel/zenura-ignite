@@ -133,29 +133,32 @@ disconnectButton.addEventListener("click", async () => {
     disconnectButton.disabled = false;
   }
 });
+window.ZENURA_START_UPSTOX_OAUTH = async function () {
+  const session = await sessionSnapshot();
+  if (!session?.user) {
+    setState("SIGN IN REQUIRED", "Create an account or sign in with Supabase below.");
+    window.ZENURA_BROKER_CONNECT_MODAL?.close();
+    requestAnimationFrame(() => {
+      const emailInput = document.getElementById("market-email");
+      if (!emailInput) return;
+      emailInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      emailInput.focus({ preventScroll: true });
+    });
+    throw new Error("Sign in to ZENURA IGNITE first; then tap Connect & Login again.");
+  }
+  setState("STARTING UPSTOX", "Preparing secure authorization…");
+  const result = await api("/upstox/oauth/start", { method: "POST", body: "{}" });
+  const url = result.authorizationUrl;
+  if (typeof url !== "string" || !url.startsWith("https://api.upstox.com/")) {
+    throw new Error("The server did not return a valid Upstox authorization URL.");
+  }
+  window.location.assign(url);
+};
+
 button.addEventListener("click", async () => {
   button.disabled = true;
   try {
-    const session = await sessionSnapshot();
-    if (!session?.user) {
-      setState("SIGN IN REQUIRED", "Create an account or sign in with Supabase below.");
-      // Reveal the underlying Supabase sign-in form before focusing it on mobile.
-      window.ZENURA_BROKER_CONNECT_MODAL?.close();
-      requestAnimationFrame(() => {
-        const emailInput = document.getElementById("market-email");
-        if (!emailInput) return;
-        emailInput.scrollIntoView({ behavior: "smooth", block: "center" });
-        emailInput.focus({ preventScroll: true });
-      });
-      return;
-    }
-    setState("STARTING UPSTOX", "Preparing secure authorization…");
-    const result = await api("/upstox/oauth/start", { method: "POST", body: "{}" });
-    const url = result.authorizationUrl;
-    if (typeof url !== "string" || !url.startsWith("https://api.upstox.com/")) {
-      throw new Error("The server did not return a valid Upstox authorization URL.");
-    }
-    window.location.assign(url);
+    await window.ZENURA_START_UPSTOX_OAUTH();
   } catch (error) {
     setState("CONNECTION NOT COMPLETED", explainError(error, error.payload), false, false);
   } finally {
