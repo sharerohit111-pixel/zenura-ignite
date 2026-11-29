@@ -151,3 +151,12 @@ test("Upstox and Angel One streams receive the exact provenance-bound native ins
   else assert.equal(received.nativeInstrument.symbolToken,native.providerInstrumentKey);
  }
 });
+
+test("Upstox adapter closes malformed but closable stream handles", async () => {
+ const c = clientFor("upstox", upQuote);
+ let closed = 0;
+ c.openStream = async () => ({ close: async () => { closed += 1; } });
+ const adapter = createUpstoxMarketDataAdapter({ client: c, resolveInstrument: async () => upNative, now: () => NOW });
+ await assert.rejects(adapter.openStream(args), /closable stream/);
+ assert.equal(closed, 1);
+});
