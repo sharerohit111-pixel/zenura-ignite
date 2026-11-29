@@ -12,6 +12,7 @@ on:
       - "market-gateway/test/paper-demo-equity-integration.test.mjs"
       - "market-gateway/test/pwa-lifecycle-accessibility-regression.test.js"
       - "markets/stocks/demo-browser-smoke.cjs"
+      - "markets/stocks/pwa-keyboard-reconnect-qa.cjs"
       - "markets/service-worker.js"
 
 permissions:
