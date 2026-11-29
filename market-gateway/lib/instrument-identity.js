@@ -134,7 +134,10 @@ function buildProviderSymbolMap(masters) {
           evidence.authorityId !== master.authorityId ||
           evidence.publicationReference !== master.publicationReference ||
           !Number.isSafeInteger(evidence.attestedAtMs) || evidence.attestedAtMs <= 0 ||
-          item.sourceSha256 !== master.sourceSha256 || item.sourceDate !== master.sourceDate) {
+          item.sourceSha256 !== master.sourceSha256 || item.sourceDate !== master.sourceDate ||
+          item.sourceUrl !== master.sourceUrl || item.sourceVersion !== master.sourceVersion ||
+          item.ingestionId !== master.ingestionId || item.authorityId !== master.authorityId ||
+          item.publicationReference !== master.publicationReference) {
         fail("Instrument mapping is missing a valid identity or matching artifact attestation evidence.", "instrument_master_unverified");
       }
       const key = [item.providerId, item.exchange, item.providerInstrumentKey].join("|");
