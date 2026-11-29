@@ -43,7 +43,8 @@ BEGIN
     'paper_option_limit_orders','paper_option_limit_fills'
   ] LOOP
     IF has_table_privilege('service_role','public.'||v_table,'INSERT')
-       OR has_table_privilege('service_role','public.'||v_table,'UPDATE') THEN
+       OR has_table_privilege('service_role','public.'||v_table,'UPDATE')
+       OR has_table_privilege('service_role','public.'||v_table,'TRUNCATE') THEN
       RAISE EXCEPTION 'service_role has unnecessary direct INSERT/UPDATE on %',v_table;
     END IF;
   END LOOP;
@@ -52,6 +53,20 @@ BEGIN
      OR has_table_privilege('service_role','public.paper_protective_orders','INSERT') THEN
     RAISE EXCEPTION 'service_role has unnecessary direct INSERT on worker state/protective orders';
   END IF;
+
+  -- Accounts and non-worker position/order projections are RPC-only.
+  FOREACH v_table IN ARRAY ARRAY[
+    'paper_accounts','paper_derivative_positions',
+    'paper_derivative_orders','paper_futures_positions'
+  ] LOOP
+    IF has_table_privilege('service_role','public.'||v_table,'SELECT')
+       OR has_table_privilege('service_role','public.'||v_table,'INSERT')
+       OR has_table_privilege('service_role','public.'||v_table,'UPDATE')
+       OR has_table_privilege('service_role','public.'||v_table,'DELETE')
+       OR has_table_privilege('service_role','public.'||v_table,'TRUNCATE') THEN
+      RAISE EXCEPTION 'service_role has direct table access to RPC-only portfolio table %',v_table;
+    END IF;
+  END LOOP;
 
   IF has_table_privilege('anon','public.paper_market_worker_state','UPDATE')
      OR has_table_privilege('authenticated','public.paper_market_worker_state','UPDATE')
