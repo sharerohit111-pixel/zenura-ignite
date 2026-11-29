@@ -185,7 +185,7 @@ test("returns capture timestamp from the verified snapshot rather than mutable s
  assert.deepEqual(counts,{sourceUrl:1,sha256:1,byteLength:1,capturedAtMs:1,artifactBytes:1});
 });
 
-test("Upstox end-to-end path fails closed before attestation when URL allowlist is absent",async()=>{
+test("Upstox end-to-end path rejects an unapproved URL before attestation",async()=>{
  let attestCalls=0;
  const trusted={attest:async()=>{attestCalls++;throw new Error("must not be reached");}};
  await assert.rejects(downloadAndIngestUpstoxInstrumentMaster({
@@ -193,7 +193,7 @@ test("Upstox end-to-end path fails closed before attestation when URL allowlist 
   lookupAll:async()=>[{address:"8.8.8.8",family:4}],
   attestor:trusted,sourceVersion:"v1",sourceDate:"2026-11-29",
   ingestionId:"ingest-test",normalizeInstrument:metadata.normalizeInstrument
- }),/allowlist is not configured/);
+ }),/not an explicitly approved exact source/);
  assert.equal(attestCalls,0);
 });
 
