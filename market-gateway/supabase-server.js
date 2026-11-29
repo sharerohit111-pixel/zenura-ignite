@@ -122,7 +122,7 @@ async function auth(req){
   const user=await runtime.authenticateRequest(req);
   // Every authenticated HTTP route (including broker OAuth routers) shares an atomic
   // per-user quota across gateway instances. The identity comes only from Supabase Auth.
-  await apiRateLimiter.consume(user.id,classifyApiRequest(req.method,req.path));
+  await apiRateLimiter.consume(user.id,classifyApiRequest(req.method,req.originalUrl||req.path));
   return {user,accessToken,userDb:runtime.createUserClient(accessToken)};
 }
 function localNowMs(){return Date.now();}
