@@ -169,3 +169,42 @@ The existing draft receipt contract and ordered migrations were inspected on PR 
 The inspected schema has multiple append-only or writer-fenced receipt streams, but there is no demonstrated single immutable canonical journal that independently captures every cross-asset balance-affecting event. The receipt contract itself describes a normalized read envelope over these source tables and flags unresolved Futures MARKET execution semantics and Futures cash/realized-P&L source semantics.
 
 **Disposition:** event-source inventory is now documented; no normalized financial event totals have been calculated because no authoritative historical dataset or consistent destination snapshot is available. Do not infer zero differences from empty or synthetic fixtures. Keep `ledgerReconciled=false`.
+
+
+## 10. Event-level migration coverage — transformer source audit
+
+The exact PR #359 integration-head transformer and exporter were inspected directly. This section records a source-code coverage limitation; it does not run an export or access Firebase/Supabase.
+
+### Exporter scope
+
+`firebase-readonly-export.js` exports only these four top-level Firestore collections:
+- `indianPaperAccounts`
+- `indianPaperOrders`
+- `indianDerivativeOrders`
+- `indianMarketWatchlists`
+
+It separately exports Firebase Auth UIDs only. Its pagination is by top-level document name; it does not enumerate nested subcollections. The exporter explicitly excludes broker-token/OAuth state, worker state, margin preview limits and payment collections. No export was executed.
+
+### Transformer scope
+
+`firebase-to-supabase-transform.js` has an explicit four-collection dispatch:
+- Account documents become `paper_accounts`, Equity positions and derivative positions.
+- Equity order documents become `paper_orders`.
+- Derivative order documents become `paper_derivative_orders`.
+- Watchlist documents become `paper_watchlists`.
+
+It does not emit rows for:
+- `paper_equity_fills` or `paper_equity_cash_ledger`;
+- `paper_futures_fills`, Futures MARKET execution receipts or `paper_futures_risk_events`;
+- `paper_option_limit_fills` or `paper_option_expiry_settlements`;
+- any universal immutable cash/fee/reservation/margin/reversal/refund event stream.
+
+The transformer therefore cannot preserve or prove complete historical execution, cash movement, charge, reservation lifecycle, margin movement, MTM, expiry, reversal or refund coverage. An account's current cash and position snapshot cannot reconstruct those missing event histories. The derivative order transform is also a current order-state mapping, not a per-fill or expiry-settlement event mapping.
+
+### Consequence for reconciliation
+
+The existing seven-table comparator can establish exact equality of the transformed state rows against a separately supplied matching destination snapshot. It cannot establish event-level financial conservation or lifetime ledger completeness because the expected dataset does not contain the omitted event families.
+
+A zero-difference seven-table comparison must therefore be labelled **state-snapshot match only**, never “wallet/ledger reconciled”. Before any future financial reconciliation, each event family needs an approved source inventory and event-level export contract, including stable source event identity, account identity, signed integer-paise deltas, event timestamps, idempotency/lifecycle references, reversals/refunds and coverage proof. If a legacy source never recorded a required event, report that gap explicitly; do not synthesize events from current balances or mutable order states.
+
+**Disposition:** no exporter execution, no source/destination snapshot, no importer, no hosted DB operation. Historical event coverage remains **NOT PROVEN / BLOCKED**; keep `ledgerReconciled=false`.
