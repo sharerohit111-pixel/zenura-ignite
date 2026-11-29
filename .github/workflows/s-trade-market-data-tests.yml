@@ -124,6 +124,9 @@ jobs:
             test/central-market-feed.test.js \
             test/redis-market-feed-transport.test.js \
             test/redis-market-feed-subscriber.test.js \
+            test/redis-subscriber-lifecycle.test.js \
+            test/authenticated-market-feed-fanout.test.js \
+            test/lease-heartbeat.test.js \
             test/stream-auth-reconnect.integration.test.js \
             test/stream-backpressure.test.js \
             test/stream-lease.test.js \
