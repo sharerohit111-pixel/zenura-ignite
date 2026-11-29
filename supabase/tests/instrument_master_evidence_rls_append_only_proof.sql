@@ -15,7 +15,8 @@ $roles$;
 
 CREATE SCHEMA instrument_master_evidence_security_proof;
 REVOKE ALL ON SCHEMA instrument_master_evidence_security_proof FROM PUBLIC;
-GRANT USAGE ON SCHEMA instrument_master_evidence_security_proof TO service_role;
+-- Permit namespace resolution only; table privileges and RLS still deny client access.
+GRANT USAGE ON SCHEMA instrument_master_evidence_security_proof TO anon, authenticated, service_role;
 
 CREATE TABLE instrument_master_evidence_security_proof.audit_events (
   event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
