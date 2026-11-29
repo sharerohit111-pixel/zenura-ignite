@@ -20,7 +20,7 @@ test("downloads and parses a valid compressed instrument master",async()=>{
  const bytes=gzipSync(Buffer.from(JSON.stringify([{instrument_key:"NSE_EQ|INE000000000",segment:"NSE_EQ"}])));
  assert.deepEqual(await downloadInstrumentMaster(responseFor(bytes)),[{instrument_key:"NSE_EQ|INE000000000",segment:"NSE_EQ"}]);
 });
-test("captures exact raw bytes, digest, final URL and response metadata before parsing",async()=>{
+test("parses provider JSON that is not gzip-compressed",()=>{\n const {parseInstrumentMaster}=require("../lib/instrument-master-download");\n assert.deepEqual(parseInstrumentMaster(Buffer.from(JSON.stringify({"NSE:SBIN-EQ":{symTicker:"NSE:SBIN-EQ"}}))),{"NSE:SBIN-EQ":{symTicker:"NSE:SBIN-EQ"}});\n});\ntest("captures exact raw bytes, digest, final URL and response metadata without parsing",async()=>{
  const bytes=gzipSync(Buffer.from(JSON.stringify([{instrument_key:"NSE_EQ|INE000000000"}])));
  const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes),{now:()=>1795910400000});
  assert.equal(artifact.sourceUrl,"https://data.example.test/master.gz");
@@ -116,7 +116,7 @@ test("rejects a decompression bomb beyond the output budget",async()=>{
 });
 test("rejects failed, malformed gzip, and malformed JSON responses",async()=>{
  await assert.rejects(downloadInstrumentMaster(responseFor(Buffer.from(""),{ok:false})),/download failed/);
- await assert.rejects(downloadInstrumentMaster(responseFor(Buffer.from("not gzip"))),/gzip payload is invalid/);
+ await assert.rejects(downloadInstrumentMaster(responseFor(Buffer.from("not gzip"))),/JSON payload is invalid/);
  await assert.rejects(downloadInstrumentMaster(responseFor(gzipSync(Buffer.from("{bad")))),/JSON payload is invalid/);
 });
 
@@ -160,7 +160,7 @@ test("does not parse untrusted artifact bytes until the trusted attestor has acc
  await assert.rejects(attestDownloadedInstrumentMasterArtifact({
   artifact,attestor:trusted,providerId:"upstox",sourceVersion:"v1",
   sourceDate:"2026-11-29",ingestionId:"ingest-test"
- }),/gzip payload is invalid/);
+ }),/JSON payload is invalid/);
  assert.equal(attestorCalls,1);
 });
 
