@@ -54,6 +54,36 @@ test("builds a provenance-bound master and rejects stale, future or duplicate id
   assert.throws(() => buildInstrumentMaster({ ...META, sourceDate: "2026-11-01", records: [equity()] }));
   assert.throws(() => buildInstrumentMaster({ ...META, records: [equity(), equity({ providerInstrumentKey: "another-key" })] }));
 });
+test("preserves captured-artifact attestation through native symbol mapping", () => {
+  const base = buildInstrumentMaster({ ...META, records: [equity()] });
+  const evidence = Object.freeze({
+    authorityId: "trusted-test-authority",
+    publicationReference: "pub-2026-11-24",
+    sourceUrl: "https://provider.example/master.gz",
+    sourceVersion: "v2",
+    ingestionId: "ingestion-test-0001",
+    attestedAtMs: NOW - 500,
+  });
+  const attested = {
+    ...base,
+    sourceUrl: evidence.sourceUrl,
+    sourceVersion: evidence.sourceVersion,
+    ingestionId: evidence.ingestionId,
+    authorityId: evidence.authorityId,
+    publicationReference: evidence.publicationReference,
+    instruments: [Object.freeze({
+      ...base.instruments[0],
+      sourceAttestation: evidence,
+    })],
+  };
+  const [mapping] = buildProviderSymbolMap([attested]);
+  assert.equal(mapping.sourceUrl, evidence.sourceUrl);
+  assert.equal(mapping.sourceVersion, evidence.sourceVersion);
+  assert.equal(mapping.ingestionId, evidence.ingestionId);
+  assert.equal(mapping.authorityId, evidence.authorityId);
+  assert.equal(mapping.publicationReference, evidence.publicationReference);
+  assert.equal(mapping.sourceAttestation, evidence);
+});
 test("maps provider-specific symbols to the same canonical identity", () => {
   const upstox = buildInstrumentMaster({ ...META, records: [equity()] });
   const kite = buildInstrumentMaster({
