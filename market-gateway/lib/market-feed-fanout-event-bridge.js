@@ -54,6 +54,9 @@ function createMarketFeedFanoutEventBridge({ transport, fanout } = {}) {
         entry.count += 1;
         acquired.push({ channel, entry });
         await entry.ready;
+        if (closed || channels.get(channel) !== entry) {
+          throw new TypeError("Market-feed event bridge closed during subscription.");
+        }
       }
     } catch (error) {
       await releaseEntries(acquired);
