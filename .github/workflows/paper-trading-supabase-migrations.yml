@@ -1925,6 +1925,113 @@ jobs:
           $$;
           SQL
 
+      - name: Rehearse real migration failure, retry and snapshot restoration on disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          recovery_db=paper_trading_failure_recovery_test
+          restored_db=paper_trading_snapshot_restore_test
+          migration=supabase/migrations/20261122124500_retire_paper_investing.sql
+          failed_migration="$RUNNER_TEMP/retire_paper_investing_injected_failure.sql"
+          retry_migration="$RUNNER_TEMP/retire_paper_investing_retry.sql"
+          snapshot="$RUNNER_TEMP/paper_trading_hosted_baseline.dump"
+
+          createdb "$recovery_db"
+          PGDATABASE="$recovery_db" psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+          CREATE FUNCTION auth.uid()
+          RETURNS uuid LANGUAGE sql STABLE
+          AS $uid$
+            SELECT NULLIF(COALESCE(
+              current_setting('request.jwt.claim.sub', true),
+              (NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+            ), '')::uuid
+          $uid$;
+          GRANT USAGE ON SCHEMA auth TO authenticated, service_role;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated, service_role;
+          CREATE FUNCTION public.rls_auto_enable()
+          RETURNS event_trigger LANGUAGE plpgsql SECURITY DEFINER
+          SET search_path=pg_catalog
+          AS $fixture$ BEGIN RETURN; END $fixture$;
+          GRANT EXECUTE ON FUNCTION public.rls_auto_enable() TO PUBLIC;
+          CREATE TABLE public.migration_rehearsal_history(version text PRIMARY KEY);
+          SQL
+
+          baseline_count=0
+          for candidate in supabase/migrations/*.sql; do
+            if [[ "$candidate" == "$migration" ]]; then break; fi
+            PGDATABASE="$recovery_db" psql --single-transaction -v ON_ERROR_STOP=1 -f "$candidate"
+            baseline_count=$((baseline_count + 1))
+          done
+          if [[ "$baseline_count" -ne 15 ]]; then
+            echo "Expected exactly 15 hosted-baseline migrations, found $baseline_count" >&2
+            exit 1
+          fi
+
+          # Capture a disposable, pre-upgrade baseline snapshot for restore testing.
+          PGDATABASE="$recovery_db" pg_dump --format=custom --no-owner --no-acl --file="$snapshot"
+          cp "$migration" "$failed_migration"
+          printf '\nINSERT INTO public.migration_rehearsal_history(version) VALUES (''20261122124500'');\nSELECT 1/0;\n' >> "$failed_migration"
+
+          # The real migration executes, then the injected error must roll back
+          # its DROP statements and the simulated migration-history insert.
+          if PGDATABASE="$recovery_db" psql --single-transaction -v ON_ERROR_STOP=1 -f "$failed_migration"; then
+            echo "Injected post-migration failure unexpectedly succeeded" >&2
+            exit 1
+          fi
+          if ! PGDATABASE="$recovery_db" psql -Atqc "
+            SELECT to_regclass('public.paper_investing_accounts') IS NOT NULL
+               AND to_regclass('public.paper_investing_positions') IS NOT NULL
+               AND to_regclass('public.paper_investing_orders') IS NOT NULL
+               AND to_regprocedure('public.execute_paper_investing_market_order(uuid,text,uuid,text,text,text,text,text,integer,bigint,integer,bigint,bigint,bigint)') IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM public.migration_rehearsal_history WHERE version='20261122124500')
+          " | grep -qx t; then
+            echo "Failed migration did not restore the complete pre-migration state" >&2
+            exit 1
+          fi
+          echo "Failure recovery passed: schema objects and migration-history state rolled back."
+
+          # Retry the unmodified real migration; record its version only on success.
+          cp "$migration" "$retry_migration"
+          printf '\nINSERT INTO public.migration_rehearsal_history(version) VALUES (''20261122124500'');\n' >> "$retry_migration"
+          PGDATABASE="$recovery_db" psql --single-transaction -v ON_ERROR_STOP=1 -f "$retry_migration"
+          if ! PGDATABASE="$recovery_db" psql -Atqc "
+            SELECT to_regclass('public.paper_investing_accounts') IS NULL
+               AND to_regclass('public.paper_investing_positions') IS NULL
+               AND to_regclass('public.paper_investing_orders') IS NULL
+               AND to_regprocedure('public.execute_paper_investing_market_order(uuid,text,uuid,text,text,text,text,text,integer,bigint,integer,bigint,bigint,bigint)') IS NULL
+               AND (SELECT count(*) FROM public.migration_rehearsal_history WHERE version='20261122124500')=1
+          " | grep -qx t; then
+            echo "Successful migration retry did not leave the expected schema/history state" >&2
+            exit 1
+          fi
+          echo "Retry passed: migration applied once and history recorded once."
+
+          # Restore the pre-upgrade snapshot into a separate disposable database.
+          createdb "$restored_db"
+          PGDATABASE="$restored_db" pg_restore --no-owner --no-acl --exit-on-error --dbname="$restored_db" "$snapshot"
+          if ! PGDATABASE="$restored_db" psql -Atqc "
+            SELECT to_regclass('public.paper_investing_accounts') IS NOT NULL
+               AND to_regclass('public.paper_investing_positions') IS NOT NULL
+               AND to_regclass('public.paper_investing_orders') IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM public.migration_rehearsal_history WHERE version='20261122124500')
+          " | grep -qx t; then
+            echo "Restored snapshot does not match the pre-upgrade baseline" >&2
+            exit 1
+          fi
+          PGDATABASE="$restored_db" psql --single-transaction -v ON_ERROR_STOP=1 -f "$retry_migration"
+          if ! PGDATABASE="$restored_db" psql -Atqc "
+            SELECT to_regclass('public.paper_investing_accounts') IS NULL
+               AND to_regclass('public.paper_investing_positions') IS NULL
+               AND to_regclass('public.paper_investing_orders') IS NULL
+               AND (SELECT count(*) FROM public.migration_rehearsal_history WHERE version='20261122124500')=1
+          " | grep -qx t; then
+            echo "Restored snapshot could not safely resume the migration" >&2
+            exit 1
+          fi
+          echo "Snapshot restore passed: baseline restored and migration safely replayed."
+
+
 
 
 
