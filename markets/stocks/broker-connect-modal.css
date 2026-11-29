@@ -61,3 +61,24 @@ body[data-chart-theme="light"] .broker-connect-disconnect{color:#9f2424;backgrou
 .angel-one-login-form .broker-connect-action{width:100%;margin-top:3px}
 body[data-chart-theme="light"] .angel-one-login-form label{color:#526a80}
 body[data-chart-theme="light"] .angel-one-login-form input{background:#fff;border-color:#c6d4e0;color:#15283b}
+
+
+/* Narrow-phone layout: keep every broker form inside its card and avoid clipped columns. */
+.broker-connect-dialog,.broker-connect-card,.broker-account-card{box-sizing:border-box;min-width:0}
+.angel-one-login-form,.angel-one-login-form label{min-width:0;width:100%}
+.angel-one-login-form input{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+@media(max-width:520px){
+ .broker-connect-overlay{padding:8px;align-items:center}
+ .broker-connect-dialog{width:100%;max-height:calc(100dvh - 16px);padding:22px 13px 16px;overflow-x:hidden;overflow-y:auto}
+ .broker-connect-heading{padding:4px 28px 17px}
+ .broker-connect-heading h2{font-size:21px;line-height:1.25}
+ .broker-connect-heading p{font-size:12px;line-height:1.45}
+ .broker-connect-grid,.broker-account-grid{grid-template-columns:minmax(0,1fr);gap:9px}
+ .broker-connect-card{padding:13px}
+ .broker-connect-card-head{flex-wrap:nowrap}
+ .broker-connect-tag{margin-left:auto}
+ .broker-account-card{text-align:left;padding:13px}
+ .broker-account-title{justify-content:flex-start}
+ .broker-account-note{min-height:0}
+ .broker-connect-demo{font-size:12px;line-height:1.4}
+}
