@@ -134,6 +134,7 @@ function buildProviderSymbolMap(masters) {
           evidence.ingestionId !== master.ingestionId ||
           evidence.authorityId !== master.authorityId ||
           evidence.publicationReference !== master.publicationReference ||
+          evidence.sourceSha256 !== master.sourceSha256 || evidence.sourceDate !== master.sourceDate ||
           !Number.isSafeInteger(evidence.attestedAtMs) || evidence.attestedAtMs <= 0 ||
           item.sourceSha256 !== master.sourceSha256 || item.sourceDate !== master.sourceDate ||
           item.sourceUrl !== master.sourceUrl || item.sourceVersion !== master.sourceVersion ||
