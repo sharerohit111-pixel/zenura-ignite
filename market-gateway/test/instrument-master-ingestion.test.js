@@ -52,6 +52,8 @@ test("attests exact captured bytes before producing provenance-bound instrument 
   assert.equal(result.instruments[0].sourceSha256, artifact.sha256);
   assert.equal(result.instruments[0].sourceDate, "2026-11-29");
   assert.equal(result.instruments[0].sourceVersion, "2026-11-29");
+  assert.equal(result.instruments[0].sourceUrl, "https://provider.example/instruments.csv.gz");
+  assert.equal(result.instruments[0].authorityId, "trusted-test-authority");
   assert.equal(result.instruments[0].ingestionId, "ingest-2026-11-29-001");
   assert.equal(result.instruments[0].publicationReference, "pub-2026-11-29");
   assert.equal(result.instruments[0].sourceAttestation.authorityId, "trusted-test-authority");
