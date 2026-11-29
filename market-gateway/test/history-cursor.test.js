@@ -3,14 +3,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { encodeHistoryCursor, decodeHistoryCursor, historyCursorFilter } = require("../lib/history-cursor");
 
-const row = { created_at: "2026-11-29T02:45:48.123456Z", order_id: "a".repeat(64) };
+const row = { created_at: "2026-11-29T02:45:48.123456+00:00", order_id: "a".repeat(64) };
 
 test("history cursor round-trips stable timestamp and immutable order id", () => {
   const token = encodeHistoryCursor(row);
   const cursor = decodeHistoryCursor(token);
   assert.deepEqual(cursor, { createdAt: row.created_at, orderId: row.order_id });
   assert.equal(historyCursorFilter(cursor),
-    "created_at.lt.2026-11-29T02:45:48.123456Z,and(created_at.eq.2026-11-29T02:45:48.123456Z,order_id.lt." + row.order_id + ")");
+    "created_at.lt.2026-11-29T02:45:48.123456+00:00,and(created_at.eq.2026-11-29T02:45:48.123456+00:00,order_id.lt." + row.order_id + ")");
 });
 
 test("history cursor rejects malformed and injection-shaped values", () => {
