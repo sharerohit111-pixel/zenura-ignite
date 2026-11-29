@@ -81,7 +81,6 @@ Scope: read-only runtime/source inspection and release-gate tracking. No product
 - Physical Android/TalkBack and external public-host install: NOT RUN / BLOCKED pending a reachable non-SSO install URL and device.
 - Recommendation: keep this QA PR Draft. Do not merge or deploy until exact-head CI and physical-device release gates are independently recorded.
 
-
 ## Additional static accessibility findings (review follow-up)
 
 The following are source-level findings from the current audit base; they are not axe/browser failures:
@@ -94,3 +93,13 @@ The following are source-level findings from the current audit base; they are no
 - The bottom-dock guard hides failed image elements only when their bounding boxes intersect the lower 210px of a touch viewport. Its side effects and false-positive behavior must be tested on device before release.
 
 These findings are documentation-only. No application runtime source was changed in this follow-up.
+
+## CI trigger audit (2026-11-29)
+
+- Inspected the workflow definitions on this audit branch: `.github/workflows/s-trade-demo-screen-wiring.yml`, `.github/workflows/markets-pwa-artifact.yml`, and `.github/workflows/indian-market-checks.yml`.
+- The Demo screen-wiring workflow has a `pull_request` trigger with path filters for application/test files. This audit PR changes only the Markdown audit record, so the path filter does not match.
+- The PWA artifact workflow's `pull_request` trigger is restricted to base branch `release/s-trade-mainline-integration-2026-11-25`; this PR targets `fix/s-trade-android-bottom-dock-viewport-2026-11-28`, so that trigger does not match either. It has `workflow_dispatch`, but no dispatch was issued.
+- The Indian-market checks workflow targets `main` for pull requests and does not target this PR's base branch.
+- Exact-head workflow lookup for commit `420d70c622fda0717572af0cb1212ff783bf2d96` returned no associated PR workflow runs at the time checked.
+- Result: absence of a run is explained by workflow trigger scope/path filters; it is NOT a passing test result. No workflow was dispatched, no runtime source was changed, and no CI status is represented as PASS.
+- Safe next step: run the existing Demo/PWA validation workflow against an appropriate QA branch through an authorized Actions dispatch or add a narrowly scoped, non-deploying QA workflow after reviewing repository workflow policy. Keep all release/deploy workflows out of scope.
