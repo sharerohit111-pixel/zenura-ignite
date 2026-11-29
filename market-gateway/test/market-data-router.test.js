@@ -82,6 +82,8 @@ test("instrument-master router accepts only per-row provenance bound to one atte
     }],
   };
   assert.doesNotThrow(() => validateInstrumentMasterResult(result, NOW));
+  assert.throws(() => validateInstrumentMasterResult({ ...result, sourceDate: "2026-11-21", instruments: result.instruments.map(item => ({ ...item, sourceDate: "2026-11-21", sourceAttestation: { ...item.sourceAttestation, sourceDate: "2026-11-21" } })) }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({ ...result, sourceDate: "2026-11-30", instruments: result.instruments.map(item => ({ ...item, sourceDate: "2026-11-30", sourceAttestation: { ...item.sourceAttestation, sourceDate: "2026-11-30" } })) }, NOW), { code: "invalid_market_data" });
   assert.throws(() => validateInstrumentMasterResult({
     ...result, instruments: [{ ...result.instruments[0], providerInstrumentKey: "" }],
   }, NOW), { code: "invalid_market_data" });
