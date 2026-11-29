@@ -79,14 +79,30 @@ test("proxy rejects disabled feeds, disallowed origins, reused tickets and denie
   const disabled = await setup({ enabled: false }); t.after(() => disabled.close());
   const disabledTicket = disabled.tickets.issue({ userId: "u", tenantId: "t", providerId: "upstox", instruments: ["NSE:AAA"] });
   const denied = connect(disabled.url, disabledTicket.ticket);
-  await new Promise(resolve => denied.once("unexpected-response", (_req, res) => { assert.equal(res.statusCode, 503); resolve(); }));
-  denied.terminate();
+  denied.on("error", () => {});
+  await new Promise(resolve => denied.once("unexpected-response", (_req, res) => {
+    assert.equal(res.statusCode, 503); res.resume(); res.once("end", resolve);
+  }));
+  await new Promise(resolve => denied.once("close", resolve));
 
   const ctx = await setup({ authorizeInstrument: async () => ({ allowed: false }) }); t.after(() => ctx.close());
+  const badOrigin = new WebSocket(ctx.url, ["s-trade.v1", "ticket." + "a".repeat(64)], {
+    headers: { Origin: "https://evil.example" },
+  });
+  badOrigin.on("error", () => {});
+  await new Promise(resolve => badOrigin.once("unexpected-response", (_req, res) => {
+    assert.equal(res.statusCode, 403); res.resume(); res.once("end", resolve);
+  }));
+  await new Promise(resolve => badOrigin.once("close", resolve));
+
   const issued = ctx.tickets.issue({ userId: "u", tenantId: "t", providerId: "upstox", instruments: ["NSE:AAA"] });
   const ws = connect(ctx.url, issued.ticket);
+  ws.on("error", () => {});
   await new Promise(resolve => ws.once("close", () => resolve()));
   const reused = connect(ctx.url, issued.ticket);
-  await new Promise(resolve => reused.once("unexpected-response", (_req, res) => { assert.equal(res.statusCode, 401); resolve(); }));
-  reused.terminate();
+  reused.on("error", () => {});
+  await new Promise(resolve => reused.once("unexpected-response", (_req, res) => {
+    assert.equal(res.statusCode, 401); res.resume(); res.once("end", resolve);
+  }));
+  await new Promise(resolve => reused.once("close", resolve));
 });
