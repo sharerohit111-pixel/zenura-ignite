@@ -71,3 +71,15 @@ test("authenticated gateway requests consume a shared quota after Supabase JWT v
   assert.match(source, /const user=await runtime\.authenticateRequest\(req\)/);
   assert.match(source, /await apiRateLimiter\.consume\(user\.id,classifyApiRequest\(req\.method,req\.originalUrl\|\|req\.path\)\)/);
 });
+
+test("gateway error responses redact arbitrary internal messages and constrain metadata", () => {
+  const start = source.indexOf("function errorStatus(error)");
+  const end = source.indexOf("function decryptToken", start);
+  assert.ok(start >= 0 && end > start, "central error response helpers must exist");
+  const helpers = source.slice(start, end);
+  assert.match(helpers, /const body=\{error:fallback\}/);
+  assert.doesNotMatch(helpers, /error\.message/);
+  assert.match(helpers, /error\.status>=400&&error\.status<=599/);
+  assert.match(helpers, /\^\[a-z\]\[a-z0-9_\]\{0,63\}\$/i);
+  assert.match(helpers, /Math\.min\(error\.retryAfterSeconds,86400\)/);
+});
