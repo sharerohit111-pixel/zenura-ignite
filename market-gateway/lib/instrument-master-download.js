@@ -130,6 +130,9 @@ async function attestDownloadedInstrumentMasterArtifact({
  }
  const verifiedArtifact=Object.freeze({
   sourceUrl,sha256:sourceSha256,byteLength,capturedAtMs,
+  // Preserve the historical parsed-payload view, but derive it from the
+  // verified snapshot rather than the caller-controlled original object.
+  payload:parseInstrumentMaster(bytes),
   get artifactBytes(){return Buffer.from(bytes);}
  });
  const attestation=await attestor.attest({
