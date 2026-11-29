@@ -27,6 +27,7 @@ on:
       - "market-gateway/lib/lease-heartbeat.js"
       - "market-gateway/lib/redis-subscriber-lifecycle.js"
       - "market-gateway/lib/stream-lease.js"
+      - "market-gateway/lib/user-broker-feed-gate.js"
       - "market-gateway/test/*market*data*"
       - "market-gateway/test/instrument-master-artifact-attestation.test.js"
       - "market-gateway/test/instrument-master-download.test.js"
@@ -50,6 +51,7 @@ on:
       - "market-gateway/test/redis-subscriber-lifecycle.test.js"
       - "market-gateway/test/stream-lease.test.js"
       - "market-gateway/test/stream-lease-cross-instance.integration.test.js"
+      - "market-gateway/test/user-broker-feed-gate.test.js"
       - ".github/workflows/s-trade-market-data-tests.yml"
   push:
     branches:
@@ -115,6 +117,8 @@ jobs:
           node --check lib/authenticated-market-feed-fanout.js
           node --check lib/lease-heartbeat.js
           node --check lib/stream-lease.js
+          node --check lib/user-broker-feed-gate.js
+          node --check test/user-broker-feed-gate.test.js
           node --check lib/stream-registry.js
           node --check test/stream-registry.test.js
           node --check supabase-server.js
