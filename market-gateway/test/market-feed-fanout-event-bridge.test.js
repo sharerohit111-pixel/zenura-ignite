@@ -64,7 +64,7 @@ test("failed partial acquisition rolls back subscriptions already acquired", asy
   const transport = {
     async subscribe(channel) {
       calls.push(["subscribe", channel]);
-      if (channel.endsWith("BSE:FAIL")) throw new Error("redis subscribe failed");
+      if (channel.endsWith("BSE%3AFAIL")) throw new Error("redis subscribe failed");
       return { async unsubscribe() { calls.push(["unsubscribe", channel]); } };
     },
   };
