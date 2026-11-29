@@ -49,7 +49,7 @@ function responseMetadata(response){
   throw new Error("Instrument master final HTTPS source URL is required.");
  const header=name=>typeof response.headers?.get==="function"?response.headers.get(name)||null:null;
  const rawLength=header("content-length");
- const contentLength=rawLength!==null&&/^\\d+$/.test(rawLength)?Number(rawLength):null;
+ const contentLength=rawLength!==null&&/^[0-9]+$/.test(rawLength)?Number(rawLength):null;
  return Object.freeze({
   sourceUrl:parsed.href,
   httpStatus:Number.isInteger(response.status)?response.status:null,
