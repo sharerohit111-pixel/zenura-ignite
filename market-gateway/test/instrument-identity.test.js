@@ -100,6 +100,13 @@ test("rejects symbol mapping from a structurally valid but unattested master", (
     instruments: [Object.freeze({ ...tampered.instruments[0], providerInstrumentKey: "" })],
   };
   assert.throws(() => buildProviderSymbolMap([missingNativeKey]), { code: "instrument_master_unverified" });
+  for (const field of ["sourceUrl", "sourceVersion", "ingestionId", "authorityId", "publicationReference"]) {
+    const mismatchedRow = {
+      ...tampered,
+      instruments: [Object.freeze({ ...tampered.instruments[0], [field]: "tampered-value" })],
+    };
+    assert.throws(() => buildProviderSymbolMap([mismatchedRow]), { code: "instrument_master_unverified" });
+  }
   assert.throws(() => buildProviderSymbolMap([{ ...tampered, sourceDate: "2026-02-31" }]));
 });
 test("maps provider-specific symbols to the same canonical identity", () => {
