@@ -56,7 +56,7 @@ test("uses the validated DNS address for the actual HTTPS socket lookup",async()
    options.lookup(options.hostname,{all:true},(error,records)=>{
     assert.ifError(error);
     assert.deepEqual(records,[{address:"8.8.8.8",family:4}]);
-    onResponse({statusCode:200,headers:{"content-type":"application/json"},...{pipe(){}}});
+    const upstream=Readable.from(["ok"]);upstream.statusCode=200;upstream.headers={"content-type":"application/json"};onResponse(upstream);
    });
   };
   return request;
