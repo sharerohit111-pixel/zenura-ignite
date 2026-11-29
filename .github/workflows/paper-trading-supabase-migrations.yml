@@ -199,6 +199,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/futures_market_order_accounting.sql
       - name: Exercise Futures daily MTM, monotonic settlement and expiry replay
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/futures_daily_mtm_expiry_settlement.sql
+      - name: Exercise concurrent Futures MTM and expiry settlement replay
+        run: bash supabase/tests/futures_settlement_replay_race.sh
       - name: Verify immutable completed Futures MARKET receipts and mutable LIMIT lifecycle
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/futures_market_receipt_immutability.sql
       - name: Exercise atomic Futures LIMIT submit, reservation, cancel and expiry
