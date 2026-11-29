@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {createHash}=require("node:crypto");
 const {gzipSync}=require("node:zlib");
-const {downloadInstrumentMaster,downloadInstrumentMasterArtifact,attestDownloadedInstrumentMasterArtifact}=require("../lib/instrument-master-download");
+const {downloadInstrumentMaster,downloadInstrumentMasterArtifact,downloadApprovedInstrumentMasterArtifact,attestDownloadedInstrumentMasterArtifact}=require("../lib/instrument-master-download");
 
 function responseFor(bytes,{ok=true,chunkSize=4,url="https://data.example.test/master.gz",status=200,headers={}}={}){
  const chunks=[];
@@ -118,4 +118,17 @@ test("rejects failed, malformed gzip, and malformed JSON responses",async()=>{
  await assert.rejects(downloadInstrumentMaster(responseFor(Buffer.from(""),{ok:false})),/download failed/);
  await assert.rejects(downloadInstrumentMaster(responseFor(Buffer.from("not gzip"))),/gzip payload is invalid/);
  await assert.rejects(downloadInstrumentMaster(responseFor(gzipSync(Buffer.from("{bad")))),/JSON payload is invalid/);
+});
+
+test("secure downloader fails closed without an exact provider URL allowlist",async()=>{
+ await assert.rejects(downloadApprovedInstrumentMasterArtifact("https://assets.example.test/master.json.gz",{
+  approvedSources:[],lookupAll:async()=>[{address:"8.8.8.8",family:4}]
+ }),/allowlist is not configured/);
+});
+
+test("secure downloader rejects private DNS answers before opening an HTTPS socket",async()=>{
+ const source="https://assets.example.test/master.json.gz";
+ await assert.rejects(downloadApprovedInstrumentMasterArtifact(source,{
+  approvedSources:[source],lookupAll:async()=>[{address:"10.0.0.8",family:4}]
+ }),error=>error.code==="instrument_master_ssrf_blocked");
 });
