@@ -537,6 +537,23 @@ app.get("/paper/orders",async(req,res)=>{
     res.set("Cache-Control","private, no-store").json({orders,hasMore:page.hasMore,nextCursor:page.nextCursor,simulationOnly:true});
   }catch(error){sendError(res,error,"Paper order history could not be loaded.");}
 });
+app.get("/paper/portfolio/snapshot",async(req,res)=>{
+  try{
+    const {userDb}=await auth(req);
+    // The RPC derives auth.uid() from this request JWT; never accept a caller-supplied user ID.
+    const {data,error}=await userDb.rpc("get_paper_portfolio_snapshot");
+    if(error){
+      if(error.code==="P0002")return res.status(404).json({error:"Paper Trading account has not been initialized."});
+      if(error.code==="28000")return res.status(401).json({error:"Authentication is required."});
+      throw Object.assign(new Error("Authenticated portfolio snapshot could not be loaded."),{status:503});
+    }
+    if(!data||data.mode!=="DUMMY"||data.simulationOnly!==true||data.ledgerReconciled!==false||
+       data.snapshotConsistency!=="statement_snapshot"||!data.account||!data.assets){
+      throw Object.assign(new Error("Portfolio snapshot failed its read-only integrity contract."),{status:503});
+    }
+    res.set("Cache-Control","private, no-store").json(data);
+  }catch(error){sendError(res,error,"Portfolio snapshot could not be loaded.");}
+});
 app.get("/paper/portfolio",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),product=normalizeProductMode(req.query.product);

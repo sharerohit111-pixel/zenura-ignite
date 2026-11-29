@@ -92,6 +92,9 @@ jobs:
           node --input-type=module --check < markets/stocks/account-settings.js
           node --test markets/stocks/account-settings.test.js
           node --check markets/stocks/stocks.js
+          node --input-type=module --check < markets/stocks/portfolio-workspace.mjs
+          node --input-type=module --check < markets/stocks/portfolio-workspace-page.mjs
+          node --test market-gateway/test/portfolio-workspace.test.mjs
           node --check markets/language-toggle.js
           if grep -Eiq 'firebase-client|firebase-auth|firebase-functions' markets/stocks/supabase-client.js markets/stocks/connect.js markets/stocks/email-auth.js markets/stocks/account-settings.js; then
             echo "Firebase authentication dependency remains in the new market app."
@@ -146,10 +149,6 @@ jobs:
         run: node --test market-gateway/test/derivative-order-transaction.test.js
       - name: Run Existing transaction reference derivative contract validation tests
         run: node --test market-gateway/test/derivative-contract.test.js
-      - name: Run complete market-gateway regression suite
-        run: |
-          npm install --prefix market-gateway --no-audit --no-fund --package-lock=false
-          npm test --prefix market-gateway
       - name: Prepare minimal Supabase-compatible auth roles
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
@@ -190,6 +189,8 @@ jobs:
             echo "Applying $migration"
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Verify authenticated read-only cross-asset portfolio snapshot RPC
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/paper_portfolio_snapshot_read_rpc.sql
       - name: Verify least-privilege Supabase market gateway service-role grants
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/market_gateway_service_role_grants.sql
       - name: Reconcile Indian-market Futures ledger cash, charges, realized P&L and margin
@@ -1796,7 +1797,8 @@ jobs:
               OR to_regprocedure('public.initialize_paper_trading_account(uuid)') IS NULL
               OR to_regprocedure('public.execute_paper_futures_market_order(uuid,text,uuid,text,text,text,text,text,date,integer,integer,text,text,integer,bigint,bigint,bigint,bigint,bigint)') IS NULL
               OR to_regprocedure('public.execute_paper_futures_limit_fill(text,text,integer,integer,bigint,bigint,bigint,integer,integer,bigint,bigint,bigint)') IS NULL
-              OR to_regprocedure('public.execute_paper_long_option_order(uuid,text,uuid,text,text,text,text,text,text,date,numeric,integer,integer,integer,text,bigint,bigint,bigint)') IS NULL THEN
+              OR to_regprocedure('public.execute_paper_long_option_order(uuid,text,uuid,text,text,text,text,text,text,date,numeric,integer,integer,integer,text,bigint,bigint,bigint)') IS NULL
+              OR to_regprocedure('public.get_paper_portfolio_snapshot()') IS NULL THEN
               RAISE EXCEPTION 'One or more expected trading RPC functions are missing';
             END IF;
           END
@@ -1807,3 +1809,8 @@ jobs:
 
 
 
+
+      - name: Run complete market-gateway regression suite
+        run: |
+          npm install --prefix market-gateway --no-audit --no-fund --package-lock=false
+          npm test --prefix market-gateway
