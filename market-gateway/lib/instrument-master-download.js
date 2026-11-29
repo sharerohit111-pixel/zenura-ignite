@@ -1,4 +1,5 @@
 "use strict";
+const {createHash}=require("node:crypto");
 const {gunzipSync}=require("node:zlib");
 
 const MAX_COMPRESSED_BYTES=64*1024*1024;
@@ -27,12 +28,7 @@ async function readBoundedBody(response,{maxCompressedBytes=MAX_COMPRESSED_BYTES
  return Buffer.concat(chunks,total);
 }
 
-async function downloadInstrumentMaster(response,{
- maxCompressedBytes=MAX_COMPRESSED_BYTES,
- maxDecompressedBytes=MAX_DECOMPRESSED_BYTES
-}={}){
- if(!response?.ok)throw new Error("Upstox instrument master download failed.");
- const compressed=await readBoundedBody(response,{maxCompressedBytes});
+function parseInstrumentMaster(compressed,{maxDecompressedBytes=MAX_DECOMPRESSED_BYTES}={}){
  let json;
  try{
   json=gunzipSync(compressed,{maxOutputLength:maxDecompressedBytes}).toString("utf8");
@@ -44,4 +40,69 @@ async function downloadInstrumentMaster(response,{
  try{return JSON.parse(json);}
  catch{throw new Error("Instrument master JSON payload is invalid.");}
 }
-module.exports={downloadInstrumentMaster,MAX_COMPRESSED_BYTES,MAX_DECOMPRESSED_BYTES};
+
+function responseMetadata(response){
+ const sourceUrl=typeof response.url==="string"?response.url:"";
+ let parsed;
+ try{parsed=new URL(sourceUrl);}catch{}
+ if(!parsed||parsed.protocol!=="https:"||!parsed.hostname)
+  throw new Error("Instrument master final HTTPS source URL is required.");
+ const header=name=>typeof response.headers?.get==="function"?response.headers.get(name)||null:null;
+ const rawLength=header("content-length");
+ const contentLength=rawLength!==null&&/^\\d+$/.test(rawLength)?Number(rawLength):null;
+ return Object.freeze({
+  sourceUrl:parsed.href,
+  httpStatus:Number.isInteger(response.status)?response.status:null,
+  contentType:header("content-type"),
+  contentEncoding:header("content-encoding"),
+  contentLength:Number.isSafeInteger(contentLength)?contentLength:null,
+  etag:header("etag"),
+  lastModified:header("last-modified")
+ });
+}
+
+async function downloadInstrumentMaster(response,{
+ maxCompressedBytes=MAX_COMPRESSED_BYTES,
+ maxDecompressedBytes=MAX_DECOMPRESSED_BYTES
+}={}){
+ if(!response?.ok)throw new Error("Upstox instrument master download failed.");
+ const compressed=await readBoundedBody(response,{maxCompressedBytes});
+ return parseInstrumentMaster(compressed,{maxDecompressedBytes});
+}
+
+/**
+ * Captures the exact downloaded response bytes and transport metadata before
+ * parsing. The SHA-256 identifies these received bytes; it does not authenticate
+ * the publisher. Callers must pass artifactBytes to a separately trusted
+ * verifier before claiming publisher authenticity.
+ */
+async function downloadInstrumentMasterArtifact(response,{
+ maxCompressedBytes=MAX_COMPRESSED_BYTES,
+ maxDecompressedBytes=MAX_DECOMPRESSED_BYTES,
+ now=()=>Date.now()
+}={}){
+ if(!response?.ok)throw new Error("Upstox instrument master download failed.");
+ if(typeof now!=="function")throw new TypeError("Artifact capture clock must be a function.");
+ const metadata=responseMetadata(response);
+ const artifactBytes=await readBoundedBody(response,{maxCompressedBytes});
+ const capturedAtMs=now();
+ if(!Number.isSafeInteger(capturedAtMs)||capturedAtMs<=0)
+  throw new Error("Instrument master capture clock is invalid.");
+ const sha256=createHash("sha256").update(artifactBytes).digest("hex");
+ const payload=parseInstrumentMaster(artifactBytes,{maxDecompressedBytes});
+ return Object.freeze({
+  ...metadata,
+  capturedAtMs,
+  byteLength:artifactBytes.byteLength,
+  sha256,
+  artifactBytes:Buffer.from(artifactBytes),
+  payload
+ });
+}
+
+module.exports={
+ downloadInstrumentMaster,
+ downloadInstrumentMasterArtifact,
+ MAX_COMPRESSED_BYTES,
+ MAX_DECOMPRESSED_BYTES
+};
