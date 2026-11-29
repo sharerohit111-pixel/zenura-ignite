@@ -153,3 +153,26 @@ test("captured download envelope flows through the real trusted attestor without
  assert.equal(result.attestation.sourceUrl,input.sourceUrl);
  assert.deepEqual(result.artifact.payload,[{instrument_key:"NSE_EQ|INE000000000"}]);
 });
+
+
+test("snapshots caller-controlled artifact metadata exactly once before async verification",async()=>{
+ const compressed=gzipSync(Buffer.from(JSON.stringify([{instrument_key:"NSE_EQ|INE000000000"}])));
+ let changed=false;
+ const counts={sourceUrl:0,sha256:0,byteLength:0,capturedAtMs:0,artifactBytes:0};
+ const artifact={
+  get sourceUrl(){counts.sourceUrl++;return changed?"https://attacker.example/replaced.gz":input.sourceUrl;},
+  get sha256(){counts.sha256++;return changed?"0".repeat(64):createHash("sha256").update(compressed).digest("hex");},
+  get byteLength(){counts.byteLength++;return changed?1:compressed.length;},
+  get capturedAtMs(){counts.capturedAtMs++;return changed?1:1795910400000;},
+  get artifactBytes(){counts.artifactBytes++;return Buffer.from(compressed);}
+ };
+ const attestor={attest:async value=>{
+  changed=true;
+  return {providerId:value.providerId,sourceUrl:value.sourceUrl,sourceSha256:createHash("sha256").update(value.artifactBytes).digest("hex"),sourceVersion:value.sourceVersion,sourceDate:value.sourceDate,ingestionId:value.ingestionId,authorityId:"reviewed-authority",publicationReference:"publisher-manifest-2026-11-29",attestedAtMs:1795910401000};
+ }};
+ const result=await attestDownloadedInstrumentMasterArtifact({artifact,attestor,providerId:input.providerId,sourceVersion:input.sourceVersion,sourceDate:input.sourceDate,ingestionId:input.ingestionId});
+ assert.equal(result.artifact.sourceUrl,input.sourceUrl);
+ assert.equal(result.artifact.capturedAtMs,1795910400000);
+ assert.deepEqual(result.artifact.artifactBytes,compressed);
+ assert.deepEqual(counts,{sourceUrl:1,sha256:1,byteLength:1,capturedAtMs:1,artifactBytes:1});
+});

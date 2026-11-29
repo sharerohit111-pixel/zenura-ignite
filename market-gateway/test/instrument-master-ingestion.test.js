@@ -162,3 +162,25 @@ test("parses the exact byte snapshot that was verified even if the supplied arti
   assert.equal(result.instruments.length, 2);
   assert.equal(result.instruments[0].instrumentId, "EQ:NSE:INE002A01018");
 });
+
+
+test("returns capture timestamp from the verified snapshot rather than mutable source metadata",async()=>{
+ let changed=false;
+ const counts={sourceUrl:0,sha256:0,byteLength:0,capturedAtMs:0,artifactBytes:0};
+ const captured=await capture();
+ const mutableArtifact={
+  get sourceUrl(){counts.sourceUrl++;return changed?"https://attacker.example/replaced.gz":captured.sourceUrl;},
+  get sha256(){counts.sha256++;return changed?"0".repeat(64):captured.sha256;},
+  get byteLength(){counts.byteLength++;return changed?1:captured.byteLength;},
+  get capturedAtMs(){counts.capturedAtMs++;return changed?1:captured.capturedAtMs;},
+  get artifactBytes(){counts.artifactBytes++;return Buffer.from(raw);}
+ };
+ const trusted={attest:async value=>{
+  changed=true;
+  return {providerId:value.providerId,sourceUrl:value.sourceUrl,sourceSha256:require("node:crypto").createHash("sha256").update(value.artifactBytes).digest("hex"),sourceVersion:value.sourceVersion,sourceDate:value.sourceDate,ingestionId:value.ingestionId,authorityId:"trusted-test-authority",publicationReference:"pub-2026-11-29",attestedAtMs:NOW+1};
+ }};
+ const result=await ingestCapturedInstrumentMasterArtifact({...metadata,artifact:mutableArtifact,attestor:trusted});
+ assert.equal(result.capturedAtMs,NOW);
+ assert.equal(result.instruments.length,2);
+ assert.deepEqual(counts,{sourceUrl:1,sha256:1,byteLength:1,capturedAtMs:1,artifactBytes:1});
+});

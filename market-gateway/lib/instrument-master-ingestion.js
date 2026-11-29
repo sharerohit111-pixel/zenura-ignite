@@ -82,7 +82,7 @@ async function ingestCapturedInstrumentMasterArtifact({
     authorityId: verified.attestation.authorityId,
     publicationReference: verified.attestation.publicationReference,
     sourceUrl: verified.attestation.sourceUrl,
-    capturedAtMs: artifact.capturedAtMs,
+    capturedAtMs: verified.artifact.capturedAtMs,
     ingestedAtMs,
     instruments: Object.freeze(instruments),
   });

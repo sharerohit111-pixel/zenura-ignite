@@ -108,22 +108,20 @@ async function downloadInstrumentMasterArtifact(response,{
 async function attestDownloadedInstrumentMasterArtifact({
  artifact,attestor,providerId,sourceVersion,sourceDate,ingestionId
 }={}){
- if(!artifact||typeof artifact!=="object"||
-    typeof artifact.sourceUrl!=="string"||
-    typeof artifact.sha256!=="string"||!/^[a-f0-9]{64}$/.test(artifact.sha256)||
-    !Number.isSafeInteger(artifact.byteLength)||artifact.byteLength<=0||
-    typeof attestor?.attest!=="function"){
+ if(!artifact||typeof artifact!=="object"||typeof attestor?.attest!=="function"){
   throw new TypeError("A captured instrument-master artifact and trusted attestor are required.");
  }
- // Snapshot every field and the exact bytes before crossing the asynchronous
- // verifier boundary. Never re-read a caller-controlled artifact after await:
- // a mutable getter/object could otherwise swap the bytes before parsing.
+ // Snapshot every caller-controlled field exactly once before validation or
+ // the asynchronous verifier boundary. Never re-read the original artifact.
  const sourceUrl=artifact.sourceUrl;
  const sourceSha256=artifact.sha256;
  const byteLength=artifact.byteLength;
  const capturedAtMs=artifact.capturedAtMs;
  const bytes=Buffer.from(artifact.artifactBytes||[]);
- if(!Buffer.isBuffer(bytes)||bytes.byteLength!==byteLength||
+ if(typeof sourceUrl!=="string"||
+    typeof sourceSha256!=="string"||!/^[a-f0-9]{64}$/.test(sourceSha256)||
+    !Number.isSafeInteger(byteLength)||byteLength<=0||
+    !Buffer.isBuffer(bytes)||bytes.byteLength!==byteLength||
     !Number.isSafeInteger(capturedAtMs)||capturedAtMs<=0||
     createHash("sha256").update(bytes).digest("hex")!==sourceSha256){
   throw new Error("Captured instrument-master artifact bytes do not match their recorded digest.");
@@ -140,8 +138,8 @@ async function attestDownloadedInstrumentMasterArtifact({
   sourceVersion,sourceDate,ingestionId
  });
  if(!attestation||attestation.providerId!==providerId||
-    attestation.sourceUrl!==artifact.sourceUrl||
-    attestation.sourceSha256!==artifact.sha256||
+    attestation.sourceUrl!==sourceUrl||
+    attestation.sourceSha256!==sourceSha256||
     attestation.sourceVersion!==sourceVersion||
     attestation.sourceDate!==sourceDate||
     attestation.ingestionId!==ingestionId||
