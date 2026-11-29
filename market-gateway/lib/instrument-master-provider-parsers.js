@@ -28,7 +28,7 @@ function parseUpstoxInstrumentMaster(payload){
   const record=commonRecord("upstox",text(row.instrument_key),text(row.trading_symbol),text(row.exchange),text(row.segment),text(row.instrument_type),row);
   const lotSize=positiveNumber(row.lot_size);
   const tickSize=positiveNumber(row.tick_size);
-  if(lotSize===null||tickSize===null) fail("upstox","Upstox instrument has invalid lot_size or tick_size.");
+  if(record.instrumentType!=="INDEX"&&(lotSize===null||tickSize===null)) fail("upstox","Upstox tradable instrument has invalid lot_size or tick_size.");
   return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.name)||null,
    lotSize,tickSize,expiryMs:nonNegativeNumber(row.expiry),strikePrice:nonNegativeNumber(row.strike_price),
    underlyingSymbol:text(row.underlying_symbol)||null,underlyingKey:text(row.underlying_key)||null});
@@ -72,14 +72,14 @@ function parseFyersInstrumentMaster(payload){
   if(!ticker||ticker!==key) fail("fyers","FYERS symbol-master key does not match symTicker.");
   const exchange=text(row.exchangeName).toUpperCase();
   const segment=String(row.segment??"").trim();
-  const instrumentType=text(row.optType)||"UNKNOWN";
+  const instrumentType=String(row.exInstType??"UNKNOWN");
   const record=commonRecord("fyers",text(row.fyToken),ticker,exchange,segment,instrumentType,row);
   const lotSize=positiveNumber(row.minLotSize);
   const tickSize=positiveNumber(row.tickSize);
-  if(lotSize===null||tickSize===null) fail("fyers","FYERS instrument has invalid minLotSize or tickSize.");
+  if(row.exInstType!==0&&(lotSize===null||tickSize===null)) fail("fyers","FYERS tradable instrument has invalid minLotSize or tickSize.");
   return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.symDetails)||text(row.exSymName)||null,
    lotSize,tickSize,expiryMs:nonNegativeNumber(row.expiryDate),strikePrice:nonNegativeNumber(row.strikePrice),
-   tradeStatus:row.tradeStatus===undefined?null:Number(row.tradeStatus)});
+   tradeStatus:row.tradeStatus===undefined||row.tradeStatus===""?null:Number(row.tradeStatus),optionType:text(row.optType)||null});
  }));
 }
 
