@@ -49,10 +49,11 @@ function parseAngelOneInstrumentMaster(payload){
   const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,segment,text(row.instrumenttype)||"UNKNOWN",row);
   const lotSize=positiveNumber(row.lotsize);
   const rawTick=positiveNumber(row.tick_size);
-  const strike=nonNegativeNumber(row.strike);
-  if(lotSize===null||rawTick===null||strike===null) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
+  const rawStrike=text(row.strike);
+  const strike=rawStrike==="-1.000000"||rawStrike==="-1"?null:nonNegativeNumber(row.strike);
+  if(lotSize===null||rawTick===null||(rawStrike!== "-1.000000"&&rawStrike!=="-1"&&strike===null)) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
   return Object.freeze({...record,name:text(row.name)||null,expiry:text(row.expiry)||null,
-   lotSize,tickSize:rawTick/100,strikePrice:row.strike==="-1.000000"?null:strike/100});
+   lotSize,tickSize:rawTick/100,strikePrice:strike===null?null:strike/100});
  }));
 }
 
