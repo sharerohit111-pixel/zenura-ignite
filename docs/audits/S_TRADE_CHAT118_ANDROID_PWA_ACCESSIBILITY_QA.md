@@ -1,0 +1,82 @@
+# S-TRADE Chat 118 — Android/PWA & Accessibility QA
+
+Date: 2026-11-29  
+Repository: sharerohit111-pixel/zenura-ignite  
+Audit base: fix/s-trade-android-bottom-dock-viewport-2026-11-28  
+Scope: read-only runtime/source inspection and release-gate tracking. No production changes.
+
+## Safety boundaries
+
+- No merge or deployment.
+- No hosted Supabase writes/migrations, production data access, broker orders, or credential changes.
+- Crypto source/configuration is not part of this audit.
+- Existing Paper Trading, Demo, navigation, and account/session behavior must remain intact.
+
+## Source inspection
+
+### Manifest
+
+- `markets/manifest.webmanifest` parses as strict JSON in the inspected source.
+- `start_url` is `./stocks/`; `scope` is `./`, keeping the launch destination within the Markets app scope.
+- Standalone display and minimal-ui fallback are declared.
+- Manifest currently lists SVG app icons (`icon-192.svg`, `icon-512.svg`) only. Confirm actual Android launcher/install icon behavior on physical Chrome; provide raster PNG fallbacks if device evidence shows SVG-only icons are insufficient.
+- Shortcut points to `./stocks/`.
+
+### Service worker / cache
+
+- Inspected `markets/service-worker.js`: cache generation is `zenura-markets-shell-v28`.
+- Install pre-caches the declared Markets shell and four canonical Demo fixture JSON files, then calls `skipWaiting()`.
+- Activate deletes older `zenura-markets-*` caches and claims clients.
+- Static shell fetches are network-first with CacheStorage fallback; navigation is network-first with offline fallback only for explicitly allowlisted shell documents.
+- Non-GET and requests carrying an Authorization header are bypassed; token-query requests are also bypassed. This avoids intentionally caching authenticated API responses and POST stream traffic.
+- The shell includes Demo modules, shared Demo adapter/ledger modules, and the four fixture files. Verify every transitive local dependency remains in the allowlist whenever modules change.
+
+### Registration / update
+
+- `markets/pwa-register.js` registers `service-worker.js` with scope derived from its own script URL and `updateViaCache: "none"`.
+- It requests an update on load and when the document becomes visible.
+- A controller change after an existing controller triggers one page reload so the new shell is used.
+- Browser-level waiting-worker/update/reload behavior has not been executed in this audit environment.
+
+### Demo and session boundary
+
+- `markets/stocks/demo.html` exposes 15 labelled Demo destinations and an aria-live status region.
+- `markets/stocks/demo.js` loads the four canonical fixture files with `credentials: "omit"`, validates them through the existing shared Demo adapter, and displays a fail-closed unavailable state if fixtures cannot load. It does not fall back to live data.
+- Demo fixture and browser-memory simulation boundaries are retained; do not represent session-only Demo state as durable account persistence.
+- Full reload, tab close/reopen, offline reload, authenticated account-switch, and private-session leakage tests were not executed here.
+
+### Language / accessibility / mobile
+
+- The Hindi/English toggle script is loaded by the Markets landing page and Demo page. The Demo toggle has an accessible label and the screen navigation has an aria-label; dynamic fixture status uses `role="status"` and `aria-live="polite"`.
+- Static source inspection alone does not establish complete translation coverage, persisted language restoration, keyboard operability, contrast, screen-reader announcements, or touch target sizing.
+- The Android bottom-dock candidate includes a dedicated dock guard and responsive shell modules in the service-worker allowlist. Actual safe-area, dynamic viewport, scroll clipping, and device touch behavior remain physical-device checks.
+
+## Evidence and limitations
+
+- Earlier Draft QA work (Chat 60 / PR #243) defines Chromium desktop/mobile/small-mobile, 15-screen, offline-fixture, axe, keyboard and cache-lifecycle coverage. Its own description explicitly leaves physical Android install/update/offline/reconnect and TalkBack as external device blockers.
+- Earlier accessibility work (PR #221) records Chromium viewport and contrast checks, but does not replace device screen-reader testing.
+- PWA release preparation (PR #302) records that the preview remained SSO-protected and public unauthenticated manifest/service-worker/install verification was not established.
+- Android bottom-dock PR #310 explicitly requested exact-branch CI and physical Android verification.
+- This audit used GitHub source inspection only. No Playwright/browser execution, GitHub Actions run, physical Android install, TalkBack session, or cross-browser run is claimed as PASS.
+
+## Required exact-head regression gates
+
+1. Strict manifest parse; icon URL/status/dimensions and installability metadata.
+2. Service-worker registration scope, install failure behavior, activation, v28 cache cleanup, and update from prior cache.
+3. Every local shell dependency resolves; no duplicate/missing precache entries.
+4. Offline first install/reload and all four Demo fixtures; reconnect refresh and no stale shell after update.
+5. Authorization-bearing requests, POST/SSE, token query strings, and private navigation are never persisted in CacheStorage.
+6. Demo screen navigation (all 15), session watchlist behavior, fixture isolation, and no live-data fallback.
+7. Hindi/English translation and preference restoration across reload/navigation.
+8. Keyboard-only operation, visible focus, accessible names/roles, axe WCAG 2.1 A/AA, and contrast checks in both languages.
+9. Desktop, 390px Android-sized, and 360px small-mobile layouts; dock visibility, overflow, safe-area and dynamic viewport.
+10. Browser compatibility smoke on Chromium, Firefox and WebKit where CI runners support them.
+11. Physical Android Chrome: install, launch, update, offline/reconnect, portrait/landscape, safe-area, touch, and TalkBack.
+
+## Current result
+
+- Source review: completed for the files listed above.
+- Static concerns: SVG-only manifest icon declarations require physical Android install confirmation; translation/session and private-cache isolation need executable regression evidence on this exact head.
+- Automated exact-head regression: NOT RUN in this source-inspection environment; do not infer PASS from older PRs.
+- Physical Android/TalkBack and external public-host install: NOT RUN / BLOCKED pending a reachable non-SSO install URL and device.
+- Recommendation: keep this QA PR Draft. Do not merge or deploy until exact-head CI and physical-device release gates are independently recorded.
