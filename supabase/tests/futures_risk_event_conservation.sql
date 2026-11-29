@@ -1,9 +1,9 @@
 -- Disposable PostgreSQL conservation test for Futures daily MTM, margin refresh and square-off.
 -- All data is rolled back. No broker order or hosted database is involved.
 BEGIN;
-INSERT INTO auth.users(id) VALUES ('f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1f1')
+INSERT INTO auth.users(id) VALUES ('f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1f1f1')
 ON CONFLICT (id) DO NOTHING;
-SELECT public.initialize_paper_trading_account('f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1');
+SELECT public.initialize_paper_trading_account('f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1f1');
 
 INSERT INTO public.paper_exchange_sessions(
   exchange,session_date,is_trading_day,open_minute,close_minute,
@@ -20,7 +20,7 @@ ON CONFLICT(exchange,session_date) DO UPDATE SET
 
 DO $futures_risk_event_conservation$
 DECLARE
-  v_user uuid:='f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1f1';
+  v_user uuid:='f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1f1f1';
   v_key text:='NSE_FO|RISK_EVENT_CONSERVATION';
   v_now bigint;
   v_result jsonb;
