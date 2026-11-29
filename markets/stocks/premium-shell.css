@@ -640,7 +640,7 @@ body.stocks-page.touch-terminal nav#zenura-quick-actions.app-bottom-nav{
   min-height:calc(72px + env(safe-area-inset-bottom,0px))!important;
   max-height:none!important;
   margin:0!important;
-  padding:6px max(5px,env(safe-area-inset-left,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-right,0px))!important;
+  padding:6px max(5px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-left,0px))!important;
   box-sizing:border-box!important;
   background:var(--app-surface,#fff)!important;
   background-image:none!important;
