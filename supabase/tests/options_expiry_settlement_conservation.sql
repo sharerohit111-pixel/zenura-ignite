@@ -5,11 +5,11 @@
 BEGIN;
 INSERT INTO auth.users(id) VALUES ('e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1')
 ON CONFLICT (id) DO NOTHING;
-SELECT public.initialize_paper_trading_account('e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1');
+SELECT public.initialize_paper_trading_account('e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1');
 
 DO $option_expiry_settlement_conservation$
 DECLARE
-  v_user uuid:='e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1';
+  v_user uuid:='e1e1e1e1-e1e1-41e1-81e1-e1e1e1e1e1e1';
   v_expiry date:=current_date-1;
   v_now bigint;
   v_settlement_timestamp bigint;
