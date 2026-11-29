@@ -4,6 +4,7 @@ const dns = require("node:dns").promises;
 const https = require("node:https");
 const { BlockList, isIP } = require("node:net");
 const { Readable } = require("node:stream");
+const pinnedFetchImplementations=new WeakSet();
 
 const blocked = new BlockList();
 for (const [range, prefix] of [
@@ -116,8 +117,10 @@ function createPinnedHttpsFetch({lookupAll=dns.lookup,dnsTimeoutMs=5000,requestI
       request.end();
     });
   };
-  Object.defineProperty(fetchPinned,"networkGuardEnforced",{value:true});
+  pinnedFetchImplementations.add(fetchPinned);
   return fetchPinned;
 }
 
-module.exports={createPinnedHttpsFetch,resolvePublicAddress,isPublicAddress};
+function isPinnedHttpsFetch(value) { return typeof value==="function" && pinnedFetchImplementations.has(value); }
+
+module.exports={createPinnedHttpsFetch,isPinnedHttpsFetch,resolvePublicAddress,isPublicAddress};
