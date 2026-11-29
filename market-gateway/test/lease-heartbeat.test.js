@@ -27,3 +27,27 @@ test("overlapping renewal ticks are ignored",async()=>{
 test("heartbeat validates its configuration",()=>{
  assert.throws(()=>createLeaseHeartbeat({renew:null}),TypeError);
 });
+
+
+test("stopping during an in-flight renewal suppresses late renewal callbacks", async () => {
+  const timer = fakeTimer();
+  let finishRenewal;
+  let renewed = 0;
+  let lost = 0;
+  const pending = new Promise((resolve) => { finishRenewal = resolve; });
+  const heartbeat = createLeaseHeartbeat({
+    renew: () => pending,
+    onRenewed: () => { renewed += 1; },
+    onLost: () => { lost += 1; },
+    schedule: timer.schedule,
+    cancel: timer.cancel,
+  });
+  const ticking = timer.fire();
+  await Promise.resolve();
+  assert.equal(heartbeat.stop(), true);
+  finishRenewal(true);
+  await ticking;
+  assert.equal(timer.cleared, true);
+  assert.equal(renewed, 0);
+  assert.equal(lost, 0);
+});

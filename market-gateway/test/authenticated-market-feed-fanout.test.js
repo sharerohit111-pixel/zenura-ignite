@@ -171,3 +171,30 @@ test("fanout delivers a burst to 500 authorized connections without cross-instru
   for (const subscription of subscriptions) subscription.unsubscribe();
   assert.equal(fanout.getStatus().connectionCount, 0);
 });
+
+
+test("revocation during an awaited fanout send skips clients not yet dispatched", async () => {
+  let releaseFirst;
+  let firstStarted;
+  const started = new Promise((resolve) => { firstStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseFirst = resolve; });
+  const deliveredToRevoked = [];
+  const fanout = makeFanout();
+  await fanout.subscribe({
+    credential: { userId: "first-user", tenantId: "tenant" },
+    instruments: ["NSE:AAA"],
+    send: async () => { firstStarted(); await gate; },
+  });
+  await fanout.subscribe({
+    credential: { userId: "revoked-user", tenantId: "tenant" },
+    instruments: ["NSE:AAA"],
+    send: async (event) => deliveredToRevoked.push(event),
+  });
+
+  const dispatching = fanout.dispatch({ instrumentId: "NSE:AAA", sequence: 7 });
+  await started;
+  assert.equal(fanout.revokePrincipal({ userId: "revoked-user", tenantId: "tenant" }), 1);
+  releaseFirst();
+  assert.equal(await dispatching, 1);
+  assert.deepEqual(deliveredToRevoked, []);
+});
