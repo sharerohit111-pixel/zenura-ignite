@@ -15,7 +15,7 @@ for (const [range, prefix] of [
 ]) blocked.addSubnet(range,prefix,"ipv4");
 
 for (const [range,prefix] of [
-  ["2001:db8::",32],["2001:2::",48],["2001:10::",28],
+  ["2001::",23],["2001:db8::",32],["2001:2::",48],["2001:10::",28],
   ["2002::",16],["3fff::",20]
 ]) blocked.addSubnet(range,prefix,"ipv6");
 
