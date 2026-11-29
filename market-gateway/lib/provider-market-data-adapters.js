@@ -97,7 +97,10 @@ function requireNativeInstrument(native, providerId, args) {
       typeof native.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(native.sourceSha256) ||
       typeof native.sourceDate !== "string" || !/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.test(native.sourceDate) ||
       !hasAttestedNativeProvenance(native) || native.sourceAttestation.ingestionId !== native.ingestionId ||
-      native.sourceAttestation.sourceVersion !== native.sourceVersion || native.sourceAttestation.publicationReference !== native.publicationReference) {
+      native.sourceAttestation.sourceVersion !== native.sourceVersion ||
+      native.sourceAttestation.publicationReference !== native.publicationReference ||
+      native.sourceAttestation.authorityId !== native.authorityId ||
+      native.sourceAttestation.sourceUrl !== native.sourceUrl) {
     fail(providerId + " native instrument mapping does not match the canonical instrument and exchange.", "instrument_mismatch");
   }
   if (providerId === "upstox" &&
