@@ -89,7 +89,7 @@ function validateCandlesResult(result, nowMs) {
 
 function validateInstrumentMasterResult(result, nowMs) {
   const date = typeof result?.sourceDate === "string" ? result.sourceDate : "";
-  const parsedDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) ? new Date(date + "T00:00:00.000Z") : null;
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00.000Z") : null;
   const validDate = parsedDate && parsedDate.toISOString().slice(0, 10) === date;
   if (!Number.isSafeInteger(result.generatedAtMs) || result.generatedAtMs <= 0 ||
       result.generatedAtMs > nowMs || nowMs - result.generatedAtMs > MAX_INSTRUMENT_MASTER_AGE_MS ||
