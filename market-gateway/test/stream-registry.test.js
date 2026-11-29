@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {reserveUserStream,releaseUserStream}=require("../lib/stream-registry");
+const {reserveUserStream,registerUserStreamStop,stopUserStream,releaseUserStream}=require("../lib/stream-registry");
 test("reserves at most one active stream per account",()=>{
  const registry=new Map(),first=reserveUserStream(registry,"user-1");
  assert.ok(first);

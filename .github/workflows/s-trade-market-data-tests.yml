@@ -91,6 +91,9 @@ jobs:
           node --check lib/authenticated-market-feed-fanout.js
           node --check lib/lease-heartbeat.js
           node --check lib/stream-lease.js
+          node --check lib/stream-registry.js
+          node --check test/stream-registry.test.js
+          node --check supabase-server.js
           node --check test/redis-market-feed-subscriber.test.js
           node --check test/redis-subscriber-lifecycle.test.js
           node --check test/authenticated-market-feed-fanout.test.js
