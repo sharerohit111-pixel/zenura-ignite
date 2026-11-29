@@ -52,6 +52,7 @@ const {isUsableUpstoxTokenResponse}=require("../functions/lib/upstox-token-respo
 const {isUsableUpstoxOAuthCallback}=require("../functions/lib/upstox-oauth-callback-input");
 const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/market-data-rights-gate");
+const {assertUserBrokerFeedsEnabled,userBrokerFeedsEnabled}=require("./lib/user-broker-feed-gate");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
 
@@ -170,6 +171,8 @@ async function getUpstoxAccessToken(userId){
   return {token:decryptToken(connection.tokenCiphertext),connection};
 }
 async function getQuote(accessToken,instrumentKey){
+  assertUserBrokerFeedsEnabled(process.env);
+  assertMarketDataRightsApproved(process.env);
   const url="https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:instrumentKey});
   const response=await fetchProvider(url,{headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"}});
   if(!response.ok)throw upstoxHttpError(response);
@@ -194,7 +197,7 @@ app.use("/angel-one",createAngelOneRouter({
 }));
 app.get("/health",(_req,res)=>res.json({
   ok:true,service:"zenura-supabase-market-gateway",authProvider:"supabase",
-  feedProtocol:"upstox-v3",marketDataEnabled:!!marketDataRightsApproval(process.env),marketDataBlockReason:marketDataRightsApproval(process.env)?null:"written_provider_and_regulatory_approval_required",instrumentMasterLoaded:instrumentCache.length>0,
+  feedProtocol:"upstox-v3",userBrokerFeedsEnabled:userBrokerFeedsEnabled(process.env),marketDataEnabled:!!marketDataRightsApproval(process.env),marketDataBlockReason:marketDataRightsApproval(process.env)?null:"written_provider_and_regulatory_approval_required",instrumentMasterLoaded:instrumentCache.length>0,
   instrumentMasterUpdatedAt:instrumentCacheUpdatedAt||null,
   limitWorker:{...paperLimitWorkerStatus},intradayLimitWorker:{...paperIntradayLimitWorkerStatus},futuresLimitSubmissionEnabled:process.env.PAPER_FUTURES_LIMIT_ENABLED==="true",futuresLimitWorker:{...paperFuturesLimitWorkerStatus},optionsLimitSubmissionEnabled:process.env.PAPER_OPTIONS_LIMIT_ENABLED==="true",optionsLimitWorker:{...paperOptionLimitWorkerStatus},protectiveWorker:{...paperProtectiveWorkerStatus}
 }));
@@ -1109,6 +1112,8 @@ app.get("/paper/futures/portfolio",async(req,res)=>{
 // Paper Investing routes were retired under the approved Paper Trading-only product scope.
 
 app.post("/stream",async(req,res)=>{
+  try{assertUserBrokerFeedsEnabled(process.env);assertMarketDataRightsApproved(process.env);}
+  catch(error){return sendError(res,error,"User broker market feeds are disabled.");}
   let upstream,heartbeat,uid=null,reservation=null,leaseId=null,leaseAcquired=false;
   let reconnectTimer=null,reconnectInFlight=false,reconnectAttempts=0,socketGeneration=0;
   const lifecycle=createStreamLifecycle(()=>{
