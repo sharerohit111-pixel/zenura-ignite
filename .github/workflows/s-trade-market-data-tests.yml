@@ -16,6 +16,11 @@ on:
       - "market-gateway/lib/resilient-market-stream.js"
       - "market-gateway/lib/central-market-feed.js"
       - "market-gateway/lib/redis-market-feed-transport.js"
+      - "market-gateway/lib/redis-market-feed-subscriber.js"
+      - "market-gateway/lib/redis-subscriber-lifecycle.js"
+      - "market-gateway/lib/authenticated-market-feed-fanout.js"
+      - "market-gateway/lib/lease-heartbeat.js"
+      - "market-gateway/lib/stream-lease.js"
       - "market-gateway/test/*market*data*"
       - "market-gateway/test/instrument-master-artifact-attestation.test.js"
       - "market-gateway/test/instrument-master-download.test.js"
@@ -27,6 +32,11 @@ on:
       - "market-gateway/test/resilient-market-stream.test.js"
       - "market-gateway/test/central-market-feed.test.js"
       - "market-gateway/test/redis-market-feed-transport.test.js"
+      - "market-gateway/test/redis-market-feed-subscriber.test.js"
+      - "market-gateway/test/redis-subscriber-lifecycle.test.js"
+      - "market-gateway/test/authenticated-market-feed-fanout.test.js"
+      - "market-gateway/test/lease-heartbeat.test.js"
+      - "market-gateway/test/stream-lease.test.js"
       - ".github/workflows/s-trade-market-data-tests.yml"
   push:
     branches:
@@ -76,6 +86,16 @@ jobs:
           node --check lib/central-market-feed.js
           node --check lib/redis-market-feed-transport.js
           node --check lib/resilient-market-stream.js
+          node --check lib/redis-market-feed-subscriber.js
+          node --check lib/redis-subscriber-lifecycle.js
+          node --check lib/authenticated-market-feed-fanout.js
+          node --check lib/lease-heartbeat.js
+          node --check lib/stream-lease.js
+          node --check test/redis-market-feed-subscriber.test.js
+          node --check test/redis-subscriber-lifecycle.test.js
+          node --check test/authenticated-market-feed-fanout.test.js
+          node --check test/lease-heartbeat.test.js
+          node --check test/stream-lease.test.js
       - name: Run deterministic Workstream 5 and failover regression tests
         run: |
           node --test \
