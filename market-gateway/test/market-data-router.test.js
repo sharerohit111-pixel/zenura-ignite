@@ -67,6 +67,8 @@ test("instrument-master router accepts only per-row provenance bound to one atte
     instruments: [{
       providerId: "vendor-primary", instrumentId: "EQ:NSE:INE002A01018",
       exchange: "NSE", sourceSha256: digest, sourceDate: "2026-11-29",
+      ingestionId: "ingest-001", sourceVersion: "v2026-11-29",
+      publicationReference: "publication-2026-11-29",
       sourceAttestation: {
         authorityId: "trusted-authority",
         publicationReference: "publication-2026-11-29",
