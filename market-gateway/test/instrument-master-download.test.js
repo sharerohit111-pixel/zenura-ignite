@@ -20,7 +20,11 @@ test("downloads and parses a valid compressed instrument master",async()=>{
  const bytes=gzipSync(Buffer.from(JSON.stringify([{instrument_key:"NSE_EQ|INE000000000",segment:"NSE_EQ"}])));
  assert.deepEqual(await downloadInstrumentMaster(responseFor(bytes)),[{instrument_key:"NSE_EQ|INE000000000",segment:"NSE_EQ"}]);
 });
-test("parses provider JSON that is not gzip-compressed",()=>{\n const {parseInstrumentMaster}=require("../lib/instrument-master-download");\n assert.deepEqual(parseInstrumentMaster(Buffer.from(JSON.stringify({"NSE:SBIN-EQ":{symTicker:"NSE:SBIN-EQ"}}))),{"NSE:SBIN-EQ":{symTicker:"NSE:SBIN-EQ"}});\n});\ntest("captures exact raw bytes, digest, final URL and response metadata without parsing",async()=>{
+test("parses provider JSON that is not gzip-compressed",()=>{
+ const {parseInstrumentMaster}=require("../lib/instrument-master-download");
+ assert.deepEqual(parseInstrumentMaster(Buffer.from(JSON.stringify({"NSE:SBIN-EQ":{symTicker:"NSE:SBIN-EQ"}}))),{"NSE:SBIN-EQ":{symTicker:"NSE:SBIN-EQ"}});
+});
+test("captures exact raw bytes, digest, final URL and response metadata without parsing",async()=>{
  const bytes=gzipSync(Buffer.from(JSON.stringify([{instrument_key:"NSE_EQ|INE000000000"}])));
  const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes),{now:()=>1795910400000});
  assert.equal(artifact.sourceUrl,"https://data.example.test/master.gz");
@@ -180,6 +184,6 @@ test("captures malformed provider bytes without parsing them before trusted atte
  await assert.rejects(attestDownloadedInstrumentMasterArtifact({
   artifact,attestor,providerId:"upstox",sourceVersion:"v1",
   sourceDate:"2026-11-29",ingestionId:"ingest-000001"
- }),/gzip payload is invalid/);
+ }),/JSON payload is invalid/);
  assert.equal(attestorCalls,1);
 });
