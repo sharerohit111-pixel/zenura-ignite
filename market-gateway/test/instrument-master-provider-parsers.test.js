@@ -38,12 +38,14 @@ test("parses Angel One JSON scrip rows and converts paise-scaled prices",()=>{
   {token:"99999",symbol:"NIFTY01DEC2620850CE",name:"NIFTY",expiry:"01DEC2026",strike:"2085000.000000",lotsize:"65",instrumenttype:"OPTIDX",exch_seg:"nfo",tick_size:"5.000000"}
  ]);
  assert.equal(stock.exchange,"NSE");
- assert.equal(stock.segment,"NSE_CM");
+ assert.equal(stock.segment,"NSE_EQ");
+ assert.equal(stock.providerSegment,"NSE_CM");
  assert.equal(stock.providerInstrumentKey,"2885");
  assert.equal(stock.tickSize,0.05);
  assert.equal(stock.strikePrice,null);
  assert.equal(option.exchange,"NSE");
- assert.equal(option.segment,"NFO");
+ assert.equal(option.segment,"NSE_FO");
+ assert.equal(option.providerSegment,"NFO");
  assert.equal(option.strikePrice,20850);
  assert.equal(option.tickSize,0.05);
  assert.equal(option.lotSize,65);
@@ -63,8 +65,12 @@ test("parses FYERS keyed JSON and retains token, status, expiry and option type"
  assert.equal(stock.providerInstrumentKey,"1010000001");
  assert.equal(stock.providerSymbol,"NSE:SBIN-EQ");
  assert.equal(stock.instrumentType,"0");
+ assert.equal(stock.segment,"NSE_EQ");
+ assert.equal(stock.providerSegment,"10");
  assert.equal(stock.tradeStatus,1);
  assert.equal(option.optionType,"CE");
+ assert.equal(option.segment,"NSE_FO");
+ assert.equal(option.providerSegment,"11");
  assert.equal(option.strikePrice,25000);
  assert.equal(option.expiryTimestamp,1798243200);
 });
