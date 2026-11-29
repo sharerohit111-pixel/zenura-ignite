@@ -1,0 +1,77 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {
+ parseUpstoxInstrumentMaster,parseAngelOneInstrumentMaster,parseFyersInstrumentMaster
+}=require("../lib/instrument-master-provider-parsers");
+
+test("parses Upstox BOD array rows and preserves stable instrument keys",()=>{
+ const result=parseUpstoxInstrumentMaster([
+  {segment:"NSE_EQ",name:"STATE BANK OF INDIA",exchange:"NSE",isin:"INE062A01020",instrument_type:"EQ",instrument_key:"NSE_EQ|INE062A01020",lot_size:1,tick_size:0.05,exchange_token:"3045",trading_symbol:"SBIN"},
+  {segment:"MCX_FO",name:"GOLD",exchange:"MCX",instrument_type:"FUT",instrument_key:"MCX_FO|12345",lot_size:1,tick_size:1,exchange_token:"12345",trading_symbol:"GOLD FUT"}
+ ]);
+ assert.equal(result.length,2);
+ assert.equal(result[0].providerInstrumentKey,"NSE_EQ|INE062A01020");
+ assert.equal(result[0].exchange,"NSE");
+ assert.equal(result[0].lotSize,1);
+ assert.equal(result[0].tickSize,0.05);
+ assert.equal(result[1].exchange,"MCX");
+});
+
+test("allows Upstox index records whose official schema omits lot and tick metadata",()=>{
+ const [index]=parseUpstoxInstrumentMaster([
+  {segment:"NSE_INDEX",name:"NIFTY 50",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty 50",exchange_token:"99926000",trading_symbol:"Nifty 50"}
+ ]);
+ assert.equal(index.lotSize,null);
+ assert.equal(index.tickSize,null);
+});
+
+test("rejects malformed Upstox records and duplicate-free row bounds",()=>{
+ assert.throws(()=>parseUpstoxInstrumentMaster({data:[]}),/non-empty JSON array/);
+ assert.throws(()=>parseUpstoxInstrumentMaster([{segment:"NSE_EQ"}]),/stable key/);
+ assert.throws(()=>parseUpstoxInstrumentMaster([{segment:"NSE_EQ",name:"X",exchange:"NSE",instrument_type:"EQ",instrument_key:"NSE_EQ|1",trading_symbol:"X",lot_size:0,tick_size:0.05}]),/invalid lot_size/);
+});
+
+test("parses Angel One JSON scrip rows and converts paise-scaled prices",()=>{
+ const [stock,option]=parseAngelOneInstrumentMaster([
+  {token:"2885",symbol:"RELIANCE-EQ",name:"RELIANCE",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"",exch_seg:"nse_cm",tick_size:"5.000000"},
+  {token:"99999",symbol:"NIFTY01DEC2620850CE",name:"NIFTY",expiry:"01DEC2026",strike:"2085000.000000",lotsize:"65",instrumenttype:"OPTIDX",exch_seg:"nfo",tick_size:"5.000000"}
+ ]);
+ assert.equal(stock.exchange,"NSE");
+ assert.equal(stock.segment,"NSE_CM");
+ assert.equal(stock.providerInstrumentKey,"2885");
+ assert.equal(stock.tickSize,0.05);
+ assert.equal(stock.strikePrice,null);
+ assert.equal(option.exchange,"NSE");
+ assert.equal(option.segment,"NFO");
+ assert.equal(option.strikePrice,20850);
+ assert.equal(option.tickSize,0.05);
+ assert.equal(option.lotSize,65);
+});
+
+test("rejects malformed Angel One rows and unknown exchange segments",()=>{
+ assert.throws(()=>parseAngelOneInstrumentMaster({}),/non-empty JSON array/);
+ assert.throws(()=>parseAngelOneInstrumentMaster([{token:"1",symbol:"X",exch_seg:"unknown",lotsize:"1",tick_size:"5",strike:"-1"}]),/stable key/);
+ assert.throws(()=>parseAngelOneInstrumentMaster([{token:"1",symbol:"X",exch_seg:"nse_cm",lotsize:"0",tick_size:"5",strike:"-1"}]),/invalid lotsize/);
+});
+
+test("parses FYERS keyed JSON and retains token, status, expiry and option type",()=>{
+ const [stock,option]=parseFyersInstrumentMaster({
+  "NSE:SBIN-EQ":{fyToken:"1010000001",isin:"INE062A01020",exSymbol:"SBIN",symDetails:"STATE BANK OF INDIA",symTicker:"NSE:SBIN-EQ",exchange:10,segment:10,exSymName:"SBIN",exToken:3045,exSeries:"EQ",optType:"XX",underSym:"",underFyTok:"",exInstType:0,minLotSize:1,tickSize:0.05,expiryDate:"",strikePrice:-1,tradeStatus:1,exchangeName:"NSE"},
+  "NSE:NIFTY26DEC25000CE":{fyToken:"1010000002",symTicker:"NSE:NIFTY26DEC25000CE",exchange:10,segment:11,exInstType:2,minLotSize:65,tickSize:0.05,expiryDate:1798243200,strikePrice:25000,optType:"CE",tradeStatus:1,exchangeName:"NSE",symDetails:"NIFTY 25000 CE"}
+ });
+ assert.equal(stock.providerInstrumentKey,"1010000001");
+ assert.equal(stock.providerSymbol,"NSE:SBIN-EQ");
+ assert.equal(stock.instrumentType,"0");
+ assert.equal(stock.tradeStatus,1);
+ assert.equal(option.optionType,"CE");
+ assert.equal(option.strikePrice,25000);
+ assert.equal(option.expiryMs,1798243200);
+});
+
+test("rejects FYERS symbol-key mismatch, missing token and malformed metadata",()=>{
+ assert.throws(()=>parseFyersInstrumentMaster([]),/keyed JSON object/);
+ assert.throws(()=>parseFyersInstrumentMaster({"NSE:SBIN-EQ":{symTicker:"NSE:OTHER-EQ"}}),/key does not match/);
+ assert.throws(()=>parseFyersInstrumentMaster({"NSE:SBIN-EQ":{symTicker:"NSE:SBIN-EQ",exchangeName:"NSE",segment:10,exInstType:1,optType:"XX",minLotSize:1,tickSize:0.05}}),/stable key/);
+ assert.throws(()=>parseFyersInstrumentMaster({"NSE:SBIN-EQ":{fyToken:"1",symTicker:"NSE:SBIN-EQ",exchangeName:"NSE",segment:10,exInstType:1,optType:"XX",minLotSize:0,tickSize:0.05}}),/invalid minLotSize/);
+});
