@@ -1707,6 +1707,30 @@ jobs:
           INSERT INTO public.paper_watchlists(user_id,name,instrument_keys)
           VALUES ('22222222-2222-4222-8222-222222222222','NIFTY',ARRAY['NSE_EQ|TEST001'])
           ON CONFLICT (user_id,name) DO NOTHING;
+          INSERT INTO public.paper_futures_positions(
+            user_id,instrument_key,trading_symbol,exchange,segment,expiry,product,
+            lot_size,tick_size_paise,net_quantity,average_price_paise
+          ) VALUES (
+            '22222222-2222-4222-8222-222222222222','NSE_FO|FUT_RLS','FUT_RLS',
+            'NSE','NSE_FO',current_date+5,'INTRADAY',25,5,25,10000
+          ) ON CONFLICT (user_id,instrument_key) DO NOTHING;
+          INSERT INTO public.paper_futures_orders(
+            order_id,user_id,request_fingerprint,instrument_key,trading_symbol,
+            exchange,segment,expiry,lot_size,side,product,order_type,status,
+            quantity,limit_price_paise
+          ) VALUES (
+            repeat('a',64),'22222222-2222-4222-8222-222222222222',repeat('b',64),
+            'NSE_FO|FUT_RLS','FUT_RLS','NSE','NSE_FO',current_date+5,25,
+            'BUY','INTRADAY','LIMIT','PENDING',25,10000
+          ) ON CONFLICT (order_id) DO NOTHING;
+          INSERT INTO public.paper_protective_orders(
+            order_id,user_id,asset_class,instrument_key,product,side,
+            trigger_type,trigger_direction,trigger_price_paise,quantity,status
+          ) VALUES (
+            '33333333-3333-4333-8333-333333333333',
+            '22222222-2222-4222-8222-222222222222','EQUITY','NSE_EQ|RLS',
+            'DELIVERY','SELL','STOP_LOSS','AT_OR_BELOW',9500,1,'ACTIVE'
+          ) ON CONFLICT (order_id) DO NOTHING;
           SET ROLE authenticated;
           SELECT set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',false);
           DO $$
@@ -1716,7 +1740,10 @@ jobs:
                OR (SELECT count(*) FROM public.paper_derivative_positions) <> 0
                OR (SELECT count(*) FROM public.paper_orders) <> 0
                OR (SELECT count(*) FROM public.paper_derivative_orders) <> 0
-               OR (SELECT count(*) FROM public.paper_watchlists) <> 0 THEN
+               OR (SELECT count(*) FROM public.paper_watchlists) <> 0
+               OR (SELECT count(*) FROM public.paper_futures_positions) <> 0
+               OR (SELECT count(*) FROM public.paper_futures_orders) <> 0
+               OR (SELECT count(*) FROM public.paper_protective_orders) <> 0 THEN
               RAISE EXCEPTION 'User one can read another tenant row or cannot read own account';
             END IF;
             BEGIN
@@ -1735,14 +1762,20 @@ jobs:
                OR (SELECT count(*) FROM public.paper_derivative_positions) = 0
                OR (SELECT count(*) FROM public.paper_orders) = 0
                OR (SELECT count(*) FROM public.paper_derivative_orders) = 0
-               OR (SELECT count(*) FROM public.paper_watchlists) = 0 THEN
-              RAISE EXCEPTION 'User two own-row counts: accounts %, equity %, derivatives %, orders %, derivative_orders %, watchlists %',
+               OR (SELECT count(*) FROM public.paper_watchlists) = 0
+               OR (SELECT count(*) FROM public.paper_futures_positions) = 0
+               OR (SELECT count(*) FROM public.paper_futures_orders) = 0
+               OR (SELECT count(*) FROM public.paper_protective_orders) = 0 THEN
+              RAISE EXCEPTION 'User two own-row counts: accounts %, equity %, derivatives %, orders %, derivative_orders %, watchlists %, futures_positions %, futures_orders %, protective_orders %',
                 (SELECT count(*) FROM public.paper_accounts),
                 (SELECT count(*) FROM public.paper_equity_positions),
                 (SELECT count(*) FROM public.paper_derivative_positions),
                 (SELECT count(*) FROM public.paper_orders),
                 (SELECT count(*) FROM public.paper_derivative_orders),
-                (SELECT count(*) FROM public.paper_watchlists);
+                (SELECT count(*) FROM public.paper_watchlists),
+                (SELECT count(*) FROM public.paper_futures_positions),
+                (SELECT count(*) FROM public.paper_futures_orders),
+                (SELECT count(*) FROM public.paper_protective_orders);
             END IF;
           END
           $$;
