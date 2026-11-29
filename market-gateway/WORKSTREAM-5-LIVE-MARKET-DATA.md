@@ -103,7 +103,7 @@ Official references:
 ### FYERS — current official details
 - **Access / pricing:** FYERS says Trading API, Quotes and Market Data are free to FYERS clients; a FYERS account is required. FYERS Prime is paid and increases limits/history. Free API access is not permission to reuse or redistribute exchange data.
 - **Current published limits (effective 16-Oct-2026):** Standard Data APIs 5 req/sec, 50/min, 5,000/day; Prime 10/sec, 500/min, 500,000/day. Standard quotes up to 50 symbols/request and Data Socket up to 100 symbols; Prime quotes up to 1,000/request and Data Socket up to 5,000 symbols. Standard history is advertised as 5 years daily / 1 year intraday; Prime as 25+ years daily / 5+ years intraday, with expanded expired F&O/Greeks. These are account-plan access limits, not platform redistribution rights.
-- **OAuth:** API v3 uses the current app login/authorization flow and server-side token exchange; API v2 third-party login is disabled. Existing PR #345 records daily access-token expiry and separate refresh-token lifecycle. Do not infer automatic refresh unless the current official API contract and the account's actual response support it.
+- **OAuth:** API v3 third-party apps use OAuth 2.0 authorization-code flow, with a registered redirect URI, state validation and server-side code exchange. API v2 third-party login is disabled. Current FYERS v3 docs say access tokens expire daily at 06:30 IST. FYERS' 2026 mandatory-regulatory-change notice says daily 2FA login is required and refresh-token support is discontinued; therefore do not rely on the older 15-day refresh-token lifecycle or implement automatic refresh. The daily token must be re-authorized in the compliant user-in-the-loop flow.
 - **WebSocket / freshness:** official FYERS support recommends no more than five WebSocket connections per user. The published API product page specifies Data Socket symbol capacity by plan. A provider tick timestamp/freshness SLA was not established by the official pages reviewed here; S-TRADE's 15-second threshold remains an application safety policy, not a FYERS guarantee.
 - **Rights decision unchanged:** FYERS API Terms §11 prohibit using exchange data for charting/technical tools, paper trading, gaming and virtual trading. §12 requires prior written consent for copying, caching with redistribution intent, public display, distribution and derivative use. Public platform provisions in §§2/8 do not override the express §11 restriction. **Not approved for S-TRADE public paper-trading or chart display absent a written, use-specific exception and all required exchange/regulatory permissions.**
 
@@ -114,6 +114,8 @@ Official references:
 - https://support.fyers.in/portal/en/kb/articles/does-fyers-charge-any-subscription-fees-for-trading-api
 - https://support.fyers.in/portal/en/kb/articles/what-are-the-fyers-api-rate-limits-for-standard-and-prime-plans
 - https://fyers.in/notice-board/apiv2-login-access-disabled-for-third-party-applications
+- https://myapi.fyers.in/mandatory-regulatory-changes
+- https://fyers.in/api-docs/v3/api/authentication/third-party-app/oauth-2-0-flow/
 - https://fyers.in/api-docs/v3/api/websockets/
 - https://fyers.in/api-docs/v3/api/market-data/historical-data
 
