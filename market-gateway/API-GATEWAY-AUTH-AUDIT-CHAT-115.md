@@ -22,7 +22,7 @@
 ## Remaining release blockers / follow-up findings
 1. **P1 — Production entitlement enforcement is intentionally OFF.** The deployment workflow pins `MARKET_DATA_ENTITLEMENT_GATE_ENABLED=false`; therefore the shared Upstox entitlement check is a no-op in that deployment. Keep this fail-safe setting until the entitlement migration and provider/regulatory approvals are reviewed together, but do not represent Premium/Trial live-data enforcement as active in Production. A separate staged enablement and negative/positive entitlement integration run is required.
 2. **P1 — No gateway-wide distributed API rate limit.** Specific controls exist for margin preview, trial claims, and one active stream per account, but the inspected gateway does not apply a common per-user/IP policy to quote, candle, option-chain, portfolio, watchlist, and order routes. Provider quotas and expensive database operations remain exposed to request bursts. Design shared distributed limits with endpoint-specific budgets and Retry-After responses before public rollout.
-3. **P1 — Pagination contract is incomplete.** `GET /paper/orders` caps results at 100 but always returns `hasMore:false,nextCursor:null`; other history endpoints cap at 100 without a continuation cursor/hasMore contract. This can silently omit older orders/fills. Implement stable keyset pagination (created_at + immutable ID), tenant-scoped cursors, and mutation/version-barrier tests before claiming complete history.
+3. **P1 — Pagination is only partially addressed.** `GET /paper/orders` now uses a tenant-scoped, validated keyset cursor (`created_at` + immutable 64-hex order ID), fetches one lookahead row, and returns `hasMore`/`nextCursor`. Derivative, Futures, protective-order and Options history endpoints still cap results without a consistent continuation cursor. Cursor stability under concurrent inserts/deletes and database query-plan/index performance still require integration tests.
 4. **P2 — Error response normalization needs a route-wide audit.** `sendError` returns `error.message` for errors carrying an HTTP status. Confirm every status-bearing error is safe and does not contain provider payloads, SQL details, tokens, or internal identifiers; prefer stable public messages plus opaque correlation IDs.
 5. **P2 — Full API integration matrix remains incomplete.** The current tests cover runtime auth, entitlement policy and selected route contracts, but there is not yet a complete HTTP-level matrix for every route covering unauthenticated, expired session, User A/User B isolation, malformed payload, replay, throttling, pagination, and response redaction.
 
@@ -33,3 +33,12 @@
 
 ## Safety
 - Draft only; no merge, production deployment, hosted Supabase migration/write, live entitlement-gate enablement, broker order, or Crypto-folder change.
+
+
+## Continuation work (Chat 115 — follow-up)
+- Added `lib/history-cursor.js` with strict cursor shape/timestamp/order-ID validation and PostgREST keyset filter construction.
+- Updated `GET /paper/orders` to tenant-scope the query, order deterministically by `created_at DESC, order_id DESC`, fetch `limit + 1`, and return a next cursor only when another page exists.
+- Added unit coverage for cursor round-trip, malformed/injection-shaped cursor rejection, timestamp offsets, and route-contract assertions.
+- **Rate limiting remains PENDING.** Search found no existing distributed gateway rate-limit RPC or table. A process-local limiter would not protect a multi-instance deployment and would be misleading as a production security control. Do not add it as a substitute; design a database/Redis-backed atomic limiter with per-user and per-IP budgets, trusted proxy semantics, route tiers, and Retry-After before rollout.
+- Derivative/Futures/protective/Options history pagination remains PENDING.
+- These are authored tests only; no GitHub Actions run or local execution is yet available for the latest head.
