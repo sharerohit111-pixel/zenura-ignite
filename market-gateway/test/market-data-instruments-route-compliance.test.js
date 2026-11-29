@@ -26,6 +26,9 @@ global.fetch = async (input, init) => {
       email_confirmed_at: "2026-01-01T00:00:00.000Z"
     }), { status: 200, headers: { "content-type": "application/json" } });
   }
+  if (url.startsWith(process.env.SUPABASE_URL + "/rest/v1/rpc/consume_market_api_rate_limit")) {
+    return new Response(JSON.stringify({ allowed: true, retry_after_seconds: 0, remaining: 119 }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   if (url.startsWith(process.env.SUPABASE_URL + "/rest/v1/paper_watchlists")) {
     return new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
   }
