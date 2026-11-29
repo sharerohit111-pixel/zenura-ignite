@@ -15,7 +15,7 @@ wait_for_risk_event_sleep() {
   local pattern="$1"
   for _ in {1..100}; do
     local active
-    active="$(psql -Atqc "SELECT count(*) FROM pg_stat_activity WHERE query LIKE '%\${pattern}%' AND wait_event='PgSleep';")"
+    active="$(psql -Atqc "SELECT count(*) FROM pg_stat_activity WHERE query LIKE '%${pattern}%' AND wait_event='PgSleep';")"
     if [[ "$active" -ge 1 ]]; then return 0; fi
     sleep 0.05
   done
@@ -73,31 +73,35 @@ SQL
 
 # First MTM request holds the account lock during the event insert. A concurrent
 # duplicate must wait, then replay the committed event without a second cash delta.
+MTM_NOW1="$(psql -Atqc "SELECT floor(extract(epoch from clock_timestamp())*1000)::bigint")"
 psql -v ON_ERROR_STOP=1 -c "SET ROLE service_role; SELECT public.post_paper_futures_daily_mtm(
  '$USER_ID','$MTM_KEY',current_date,11000,'$MTM_EVENT','$MTM_HASH',
- '$SOURCE','$SOURCE_HASH',$NOW,$NOW
+ '$SOURCE','$SOURCE_HASH',$MTM_NOW1,$MTM_NOW1
 );" >/tmp/zenura-futures-mtm-race-1.log 2>&1 &
 MTM1_PID=$!
 wait_for_risk_event_sleep "post_paper_futures_daily_mtm"
+MTM_NOW2="$(psql -Atqc "SELECT floor(extract(epoch from clock_timestamp())*1000)::bigint")"
 psql -v ON_ERROR_STOP=1 -c "SET ROLE service_role; SELECT public.post_paper_futures_daily_mtm(
  '$USER_ID','$MTM_KEY',current_date,11000,'$MTM_EVENT','$MTM_HASH',
- '$SOURCE','$SOURCE_HASH',$NOW,$NOW
+ '$SOURCE','$SOURCE_HASH',$MTM_NOW2,$MTM_NOW2
 );" >/tmp/zenura-futures-mtm-race-2.log 2>&1
 wait "$MTM1_PID"
 
 # Repeat the same concurrency proof for final expiry settlement. The second
 # request must observe the immutable event and must not close/credit twice.
+EXPIRY_NOW1="$(psql -Atqc "SELECT floor(extract(epoch from clock_timestamp())*1000)::bigint")"
 psql -v ON_ERROR_STOP=1 -c "SET ROLE service_role; SELECT public.close_paper_futures_position(
  '$USER_ID','$EXPIRY_KEY','EXPIRY_SETTLEMENT',current_date,9000,1000,
  '$EXPIRY_EVENT','$EXPIRY_HASH','NSE_OFFICIAL_FINAL_SETTLEMENT',
- '$SOURCE','$SOURCE_HASH',$NOW,$NOW
+ '$SOURCE','$SOURCE_HASH',$EXPIRY_NOW1,$EXPIRY_NOW1
 );" >/tmp/zenura-futures-expiry-race-1.log 2>&1 &
 EXPIRY1_PID=$!
 wait_for_risk_event_sleep "close_paper_futures_position"
+EXPIRY_NOW2="$(psql -Atqc "SELECT floor(extract(epoch from clock_timestamp())*1000)::bigint")"
 psql -v ON_ERROR_STOP=1 -c "SET ROLE service_role; SELECT public.close_paper_futures_position(
  '$USER_ID','$EXPIRY_KEY','EXPIRY_SETTLEMENT',current_date,9000,1000,
  '$EXPIRY_EVENT','$EXPIRY_HASH','NSE_OFFICIAL_FINAL_SETTLEMENT',
- '$SOURCE','$SOURCE_HASH',$NOW,$NOW
+ '$SOURCE','$SOURCE_HASH',$EXPIRY_NOW2,$EXPIRY_NOW2
 );" >/tmp/zenura-futures-expiry-race-2.log 2>&1
 wait "$EXPIRY1_PID"
 
