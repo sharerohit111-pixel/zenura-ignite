@@ -144,6 +144,7 @@ function createCentralMarketFeed({
     try {
       assertRightsApproved();
       const health = await provider.getHealth();
+      if (runId !== generation || state === "stopped") return false;
       if (!health || health.healthy !== true) fail("Central feed provider health check failed.", "provider_unavailable");
       for (const item of selected) {
         assertRightsApproved();
@@ -152,10 +153,12 @@ function createCentralMarketFeed({
           instrumentId: item.instrumentId,
           exchange: item.exchange,
         });
+        if (runId !== generation || state === "stopped") return false;
         if (!validEntitlement(entitlement)) {
           fail("Central feed provider entitlement is missing for " + item.instrumentId + ".", "market_data_entitlement_denied", 403);
         }
       }
+      if (runId !== generation || state === "stopped") return false;
       stream = await provider.openStream({
         instruments: selected,
         onEvent: (event) => processEvent(event, runId),
@@ -180,6 +183,9 @@ function createCentralMarketFeed({
         try { await stream.close(); } catch (_) {}
       }
       stream = null;
+      // stop() owns the terminal state. A late health/entitlement/transport
+      // rejection from this generation must never resurrect the feed as blocked.
+      if (runId !== generation || state === "stopped") return false;
       status("blocked", error && typeof error.code === "string" ? error.code : "central_feed_start_failed");
       throw error;
     }
