@@ -36,6 +36,14 @@ test("captures exact raw bytes, digest, final URL and response metadata before p
  assert.deepEqual(artifact.payload,[{instrument_key:"NSE_EQ|INE000000000"}]);
  assert.equal(Object.isFrozen(artifact),true);
 });
+test("returns defensive copies of captured bytes",async()=>{
+ const bytes=gzipSync(Buffer.from("[]"));
+ const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes));
+ const exposed=artifact.artifactBytes;
+ exposed.fill(0);
+ assert.deepEqual(artifact.artifactBytes,bytes);
+ assert.equal(artifact.sha256,createHash("sha256").update(artifact.artifactBytes).digest("hex"));
+});
 test("does not label a locally hashed artifact as publisher-authenticated",async()=>{
  const bytes=gzipSync(Buffer.from("[]"));
  const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes));
