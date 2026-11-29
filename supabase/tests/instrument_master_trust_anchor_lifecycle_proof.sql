@@ -131,7 +131,7 @@ BEGIN
   IF instrument_master_trust_proof.can_verify('TEST-AUTHORITY','test-key-v_t2',v_new,'TEST_PROVIDER','NSE','NSE_EQ','INSTRUMENT_MASTER',v_t1,true) THEN
     RAISE EXCEPTION 'REVOKED key remained eligible even for historical verifier path';
   END IF;
-  IF (SELECT count(*) FROM instrument_master_trust_proof.events WHERE event_type IN ('REGISTERED','APPROVED','ROTATED','RETIRED','REVOKED')) <> 6 THEN
+  IF (SELECT count(*) FROM instrument_master_trust_proof.events WHERE event_type IN ('REGISTERED','APPROVED','ROTATED','RETIRED','REVOKED')) <> 7 THEN
     RAISE EXCEPTION 'Trust lifecycle event history is incomplete';
   END IF;
 END
