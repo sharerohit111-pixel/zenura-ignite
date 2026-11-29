@@ -117,7 +117,12 @@ function validateInstrumentMasterResult(result, nowMs) {
         evidence.publicationReference !== result.publicationReference ||
         evidence.sourceVersion !== result.sourceVersion ||
         evidence.ingestionId !== result.ingestionId ||
-        !sourceUrl || sourceUrl.protocol !== "https:") {
+        item.ingestionId !== result.ingestionId ||
+        item.sourceVersion !== result.sourceVersion ||
+        item.publicationReference !== result.publicationReference ||
+        !Number.isSafeInteger(evidence.attestedAtMs) || evidence.attestedAtMs <= 0 ||
+        evidence.attestedAtMs > nowMs ||
+        !sourceUrl || sourceUrl.protocol !== "https:" || !sourceUrl.hostname) {
       fail("Instrument master contains invalid identities or provenance not bound to its attested artifact.", "invalid_market_data", 409);
     }
     seen.add(item.instrumentId);
