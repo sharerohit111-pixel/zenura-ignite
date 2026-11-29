@@ -91,6 +91,11 @@ test("Equity protective create/list APIs validate user ownership and verified ca
  assert.match(server,/item\.instrument_type==="EQ"/);
  assert.match(server,/\["NSE_EQ","BSE_EQ"\]\.includes\(item\.segment\)/);
 });
+test("Equity LIMIT cancellation creates the authenticated user client before ownership lookup",()=>{
+ assert.match(server,/app\.post\("\/paper\/orders\/:orderId\/cancel",async\(req,res\)=>\{\s*try\{\s*const \{user,userDb\}=await auth\(req\)/);
+ assert.match(server,/userDb\.from\("paper_orders"\)[\s\S]*?\.eq\("user_id",user\.id\)/);
+});
+
 test("Protective-order cancellation API is authenticated and delegates to the owner-bound RPC",()=>{
  assert.match(server,/app\.post\("\/paper\/protective-orders\/:orderId\/cancel"/);
  assert.match(server,/userDb\.rpc\("cancel_paper_protective_order"/);
