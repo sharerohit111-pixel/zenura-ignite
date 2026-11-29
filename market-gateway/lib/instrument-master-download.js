@@ -159,14 +159,14 @@ async function attestDownloadedInstrumentMasterArtifact({
  * retains TLS hostname verification. No ordinary global fetch is accepted.
  */
 async function downloadApprovedInstrumentMasterArtifact(sourceUrl,{
- approvedSources,lookupAll,timeoutMs=15000,now=()=>Date.now(),
+ approvedSources,lookupAll,timeoutMs=15000,dnsTimeoutMs=5000,now=()=>Date.now(),
  maxCompressedBytes=MAX_COMPRESSED_BYTES,maxDecompressedBytes=MAX_DECOMPRESSED_BYTES
 }={}){
- const fetchPinned=createPinnedHttpsFetch(lookupAll?{lookupAll}:{});
+ const fetchPinned=createPinnedHttpsFetch(lookupAll?{lookupAll,dnsTimeoutMs}:{dnsTimeoutMs});
  const response=await fetchApprovedInstrumentMaster(fetchPinned,sourceUrl,{
   approvedSources,
-  validateTarget:({hostname})=>resolvePublicAddress(hostname,lookupAll),
-  timeoutSignal:AbortSignal.timeout,
+  validateTarget:({hostname})=>resolvePublicAddress(hostname,lookupAll,{dnsTimeoutMs}),
+  timeoutSignal:ms=>AbortSignal.timeout(ms),
   timeoutMs
  });
  return downloadInstrumentMasterArtifact(response,{maxCompressedBytes,maxDecompressedBytes,now});
