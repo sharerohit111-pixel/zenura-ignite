@@ -139,6 +139,7 @@ async function attestDownloadedInstrumentMasterArtifact({
 
 module.exports={
  downloadInstrumentMaster,
+ parseInstrumentMaster,
  downloadInstrumentMasterArtifact,
  attestDownloadedInstrumentMasterArtifact,
  MAX_COMPRESSED_BYTES,
