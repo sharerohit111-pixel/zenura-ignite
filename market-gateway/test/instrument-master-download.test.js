@@ -132,3 +132,16 @@ test("secure downloader rejects private DNS answers before opening an HTTPS sock
   approvedSources:[source],lookupAll:async()=>[{address:"10.0.0.8",family:4}]
  }),error=>error.code==="instrument_master_ssrf_blocked");
 });
+
+test("secure downloader rejects DNS rebinding between policy preflight and socket connection",async()=>{
+ const source="https://assets.example.test/master.json.gz";
+ let lookups=0;
+ await assert.rejects(downloadApprovedInstrumentMasterArtifact(source,{
+  approvedSources:[source],
+  lookupAll:async()=>{
+   lookups++;
+   return [{address:lookups===1?"8.8.8.8":"127.0.0.1",family:4}];
+  }
+ }),error=>error.code==="instrument_master_ssrf_blocked");
+ assert.equal(lookups,2);
+});
