@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {createHash}=require("node:crypto");
 const {gzipSync}=require("node:zlib");
-const {downloadInstrumentMaster,downloadInstrumentMasterArtifact,downloadApprovedInstrumentMasterArtifact,attestDownloadedInstrumentMasterArtifact}=require("../lib/instrument-master-download");
+const {downloadInstrumentMaster,downloadInstrumentMasterArtifact,downloadApprovedInstrumentMasterArtifact,downloadApprovedAngelOneInstrumentMasterArtifact,downloadApprovedFyersInstrumentMasterArtifact,attestDownloadedInstrumentMasterArtifact}=require("../lib/instrument-master-download");
 
 function responseFor(bytes,{ok=true,chunkSize=4,url="https://data.example.test/master.gz",status=200,headers={}}={}){
  const chunks=[];
@@ -186,4 +186,23 @@ test("captures malformed provider bytes without parsing them before trusted atte
   sourceDate:"2026-11-29",ingestionId:"ingest-000001"
  }),/JSON payload is invalid/);
  assert.equal(attestorCalls,1);
+});
+
+test("Angel One secure downloader enforces its exact official source allowlist",async()=>{
+ await assert.rejects(downloadApprovedAngelOneInstrumentMasterArtifact("https://attacker.example/OpenAPIScripMaster.json",{
+  lookupAll:async()=>{throw new Error("DNS must not be reached");}
+ }),/not an explicitly approved exact source/);
+});
+
+test("FYERS secure downloader enforces its exact segment URL allowlist",async()=>{
+ await assert.rejects(downloadApprovedFyersInstrumentMasterArtifact("https://public.fyers.in/sym_details/NSE_CM.csv",{
+  lookupAll:async()=>{throw new Error("DNS must not be reached");}
+ }),/not an explicitly approved exact source/);
+});
+
+test("FYERS secure downloader blocks private DNS before opening a socket",async()=>{
+ const source="https://public.fyers.in/sym_details/NSE_CM_sym_master.json";
+ await assert.rejects(downloadApprovedFyersInstrumentMasterArtifact(source,{
+  lookupAll:async()=>[{address:"10.0.0.10",family:4}]
+ }),error=>error.code==="instrument_master_ssrf_blocked");
 });
