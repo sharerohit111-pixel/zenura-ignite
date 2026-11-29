@@ -17,7 +17,7 @@ CREATE TABLE instrument_master_replay_proof.artifacts (
   first_seen_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   last_seen_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   UNIQUE (provider_id, ingestion_id),
-  UNIQUE (publisher_id, exchange_code, segment_code, artifact_kind, publication_reference)
+  UNIQUE (provider_id, publisher_id, exchange_code, segment_code, artifact_kind, publication_reference)
 );
 
 CREATE TABLE instrument_master_replay_proof.attempts (
@@ -146,7 +146,7 @@ BEGIN
   v_result := instrument_master_replay_proof.register_artifact(
     'FYERS','ingest-fyers-001','UPSTOX','NSE','NSE_EQ','INSTRUMENT_MASTER','pub-2026-11-29',v_digest_a
   );
-  IF v_result <> 'DUPLICATE_PUBLICATION' THEN RAISE EXCEPTION 'Cross-provider same publisher publication was not deduplicated: %',v_result; END IF;
+  IF v_result <> 'ACCEPTED' THEN RAISE EXCEPTION 'Different provider scope was incorrectly deduplicated: %',v_result; END IF;
 
   v_result := instrument_master_replay_proof.register_artifact(
     'UPSTOX','ingest-004','UPSTOX','NSE','NSE_EQ','INSTRUMENT_MASTER','pub-2026-11-29',v_digest_b
@@ -158,13 +158,13 @@ BEGIN
   );
   IF v_result <> 'ACCEPTED' THEN RAISE EXCEPTION 'Independent publication was not accepted: %',v_result; END IF;
 
-  IF (SELECT count(*) FROM instrument_master_replay_proof.artifacts) <> 2 THEN
+  IF (SELECT count(*) FROM instrument_master_replay_proof.artifacts) <> 3 THEN
     RAISE EXCEPTION 'Unexpected canonical artifact row count';
   END IF;
   IF (SELECT count(*) FROM instrument_master_replay_proof.attempts WHERE outcome='IDEMPOTENT_REPLAY') <> 1 THEN
     RAISE EXCEPTION 'Exact replay attempt was not recorded exactly once';
   END IF;
-  IF (SELECT count(*) FROM instrument_master_replay_proof.attempts WHERE outcome='DUPLICATE_PUBLICATION') <> 2 THEN
+  IF (SELECT count(*) FROM instrument_master_replay_proof.attempts WHERE outcome='DUPLICATE_PUBLICATION') <> 1 THEN
     RAISE EXCEPTION 'Duplicate publication attempts were not both recorded';
   END IF;
   IF (SELECT count(*) FROM instrument_master_replay_proof.attempts WHERE outcome='CONFLICT_REJECTED') <> 2 THEN
