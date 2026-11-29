@@ -20,6 +20,7 @@ on:
       - "market-gateway/lib/redis-subscriber-lifecycle.js"
       - "market-gateway/lib/authenticated-market-feed-fanout.js"
       - "market-gateway/lib/lease-heartbeat.js"
+      - "market-gateway/lib/redis-subscriber-lifecycle.js"
       - "market-gateway/lib/stream-lease.js"
       - "market-gateway/test/*market*data*"
       - "market-gateway/test/instrument-master-artifact-attestation.test.js"
@@ -36,6 +37,7 @@ on:
       - "market-gateway/test/redis-subscriber-lifecycle.test.js"
       - "market-gateway/test/authenticated-market-feed-fanout.test.js"
       - "market-gateway/test/lease-heartbeat.test.js"
+      - "market-gateway/test/redis-subscriber-lifecycle.test.js"
       - "market-gateway/test/stream-lease.test.js"
       - ".github/workflows/s-trade-market-data-tests.yml"
   push:
