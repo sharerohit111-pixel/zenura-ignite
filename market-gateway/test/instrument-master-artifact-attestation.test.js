@@ -68,6 +68,8 @@ test("rejects invalid source URL, date and ingestion identity", async () => {
     verifySourceArtifact: async () => ({ verified: true, authorityId: "a", publicationReference: "p" }),
   });
   await assert.rejects(attestor.attest({ ...base, sourceUrl: "file:///tmp/master.csv" }), { code: "instrument_master_unverified" });
+  await assert.rejects(attestor.attest({ ...base, sourceUrl: "https://" }), { code: "instrument_master_unverified" });
+  await assert.rejects(attestor.attest({ ...base, sourceUrl: "http://provider.example/master.csv" }), { code: "instrument_master_unverified" });
   await assert.rejects(attestor.attest({ ...base, sourceDate: "2026-02-31" }), { code: "instrument_master_unverified" });
   await assert.rejects(attestor.attest({ ...base, ingestionId: "x" }), { code: "instrument_master_unverified" });
   await assert.rejects(attestor.attest({ ...base, artifactBytes: Buffer.alloc(0) }), { code: "instrument_master_unverified" });
