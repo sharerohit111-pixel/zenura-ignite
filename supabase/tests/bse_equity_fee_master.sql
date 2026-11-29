@@ -111,6 +111,20 @@ BEGIN
      OR (v_result->'charges_breakdown'->>'exchange_rate_paise_per_crore')::integer<>37500 THEN
     RAISE EXCEPTION 'BSE MARKET BUY did not use the imported Group A fee master: %',v_result;
   END IF;
+
+  -- A retry of the exact BSE MARKET request must not append another fill or cash event.
+  v_result:=public.execute_paper_market_order(
+    '66666666-6666-4666-8666-666666666666',repeat('d',64),
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',repeat('e',64),
+    'BSE_EQ|INE002A01018','RELIANCE','BSE','BUY','INTRADAY',100,100000,
+    floor(extract(epoch from clock_timestamp())*1000)::bigint,0
+  );
+  IF (v_result->>'idempotent_replay')::boolean IS NOT TRUE
+     OR (SELECT count(*) FROM public.paper_equity_fills WHERE order_id=repeat('d',64))<>1
+     OR (SELECT count(*) FROM public.paper_equity_cash_ledger
+          WHERE order_id=repeat('d',64) AND event_type='TRADE_DEBIT')<>1 THEN
+    RAISE EXCEPTION 'BSE MARKET retry duplicated the fill or cash-ledger event: %',v_result;
+  END IF;
   v_result:=public.execute_paper_market_order(
     '66666666-6666-4666-8666-666666666666',repeat('f',64),
     'ffffffff-ffff-4fff-8fff-ffffffffffff',repeat('1',64),
@@ -146,6 +160,18 @@ BEGIN
      OR (v_result->>'charges_paise')::bigint<>3544
      OR v_result->'charges_breakdown'->>'scrip_group'<>'A' THEN
     RAISE EXCEPTION 'BSE Delivery LIMIT fill did not settle with the imported fee master: %',v_result;
+  END IF;
+
+  -- Replaying the completed LIMIT execution is a no-op for both immutable records.
+  v_result:=public.execute_paper_limit_fill(
+    repeat('2',64),99000,floor(extract(epoch from clock_timestamp())*1000)::bigint,0,
+    floor(extract(epoch from clock_timestamp())*1000)::bigint
+  );
+  IF (v_result->>'already_filled')::boolean IS NOT TRUE
+     OR (SELECT count(*) FROM public.paper_equity_fills WHERE order_id=repeat('2',64))<>1
+     OR (SELECT count(*) FROM public.paper_equity_cash_ledger
+          WHERE order_id=repeat('2',64) AND event_type='TRADE_DEBIT')<>1 THEN
+    RAISE EXCEPTION 'BSE LIMIT fill replay duplicated execution or ledger evidence: %',v_result;
   END IF;
 
   -- BSE LIMIT SELL credits net proceeds and realizes P&L after group fees and statutory charges.
@@ -191,6 +217,27 @@ BEGIN
     RAISE EXCEPTION 'BSE Intraday LIMIT fill did not settle from the verified BSE fee master: %',v_result;
   END IF;
 
+  -- Intraday LIMIT SELL closes the previously acquired intraday shares and
+  -- credits net proceeds after the same BSE Group A fee schedule.
+  v_result:=public.submit_paper_intraday_limit_order(
+    '66666666-6666-4666-8666-666666666666',repeat('8',64),
+    '66666666-6666-4666-8666-666666666668',repeat('9',64),
+    'BSE_EQ|INE002A01018','RELIANCE','BSE','SELL',2,120000
+  );
+  v_result:=public.execute_paper_intraday_limit_fill(
+    repeat('8',64),120000,floor(extract(epoch from clock_timestamp())*1000)::bigint,0,
+    floor(extract(epoch from clock_timestamp())*1000)::bigint
+  );
+  SELECT reserved_cash_paise,cash_paise INTO v_reserved,v_cash FROM public.paper_accounts
+   WHERE user_id='66666666-6666-4666-8666-666666666666';
+  IF v_result->>'status'<>'FILLED' OR v_reserved<>0
+     OR (v_result->>'charges_paise')::bigint<=0
+     OR (v_result->>'cash_delta_paise')::bigint<=0
+     OR v_cash<=101393844
+     OR v_result->'charges_breakdown'->>'scrip_group'<>'A' THEN
+    RAISE EXCEPTION 'BSE Intraday LIMIT SELL did not credit fee-adjusted net proceeds: %',v_result;
+  END IF;
+
   v_rejected:=false;
   BEGIN
     PERFORM public.import_bse_equity_fee_master(
@@ -211,4 +258,56 @@ BEGIN
   IF NOT v_rejected THEN RAISE EXCEPTION 'Null BSE exclusive flag was accepted'; END IF;
 END
 $bse_fee_master$;
+
+-- Cross-check every completed BSE execution against exactly one append-only fill
+-- and one cash-ledger trade event, with identical signed cash movement.
+DO $bse_equity_ledger_parity$
+DECLARE
+  v_order_id text;
+  v_fill_count integer;
+  v_trade_count integer;
+  v_mismatch_count integer;
+BEGIN
+  FOREACH v_order_id IN ARRAY ARRAY[
+    repeat('d',64),repeat('f',64),repeat('2',64),repeat('4',64),repeat('6',64),repeat('8',64)
+  ] LOOP
+    SELECT count(*) INTO v_fill_count
+      FROM public.paper_equity_fills
+     WHERE user_id='66666666-6666-4666-8666-666666666666'
+       AND order_id=v_order_id;
+    SELECT count(*) INTO v_trade_count
+      FROM public.paper_equity_cash_ledger l
+     WHERE l.user_id='66666666-6666-4666-8666-666666666666'
+       AND l.order_id=v_order_id
+       AND l.event_type IN ('TRADE_DEBIT','TRADE_CREDIT');
+    SELECT count(*) INTO v_mismatch_count
+      FROM public.paper_equity_fills f
+      LEFT JOIN public.paper_equity_cash_ledger l
+        ON l.fill_id=f.fill_id
+       AND l.user_id=f.user_id
+       AND l.order_id=f.order_id
+       AND l.event_type IN ('TRADE_DEBIT','TRADE_CREDIT')
+       AND l.cash_delta_paise=f.cash_delta_paise
+     WHERE f.user_id='66666666-6666-4666-8666-666666666666'
+       AND f.order_id=v_order_id
+       AND l.ledger_id IS NULL;
+    IF v_fill_count<>1 OR v_trade_count<>1 OR v_mismatch_count<>0 THEN
+      RAISE EXCEPTION 'BSE order % fill/ledger parity failed: fills %, trade events %, mismatches %',
+        v_order_id,v_fill_count,v_trade_count,v_mismatch_count;
+    END IF;
+  END LOOP;
+
+  -- BUY LIMITs must also have exactly one reservation create and consume pair.
+  FOREACH v_order_id IN ARRAY ARRAY[repeat('2',64),repeat('6',64)] LOOP
+    IF (SELECT count(*) FROM public.paper_equity_cash_ledger
+         WHERE user_id='66666666-6666-4666-8666-666666666666'
+           AND order_id=v_order_id AND event_type='RESERVATION_CREATE')<>1
+       OR (SELECT count(*) FROM public.paper_equity_cash_ledger
+            WHERE user_id='66666666-6666-4666-8666-666666666666'
+              AND order_id=v_order_id AND event_type='RESERVATION_CONSUME')<>1 THEN
+      RAISE EXCEPTION 'BSE BUY LIMIT reservation ledger is not conserved for order %',v_order_id;
+    END IF;
+  END LOOP;
+END
+$bse_equity_ledger_parity$;
 ROLLBACK;

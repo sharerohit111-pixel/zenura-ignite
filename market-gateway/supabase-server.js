@@ -428,7 +428,9 @@ app.post("/paper/orders",async(req,res)=>{
     }
     const {token}=await getUpstoxAccessToken(user.id);
     const {quote}=await getQuote(token,instrumentKey);
-    const normalized=normalizeProviderQuote(quote,instrumentKey);
+    const marketTickSizePaise=normalizeTickSizePaise(Number(instrument.tick_size));
+    if(!marketTickSizePaise)throw Object.assign(new Error("Official instrument tick size is missing or invalid; MARKET order rejected."),{status:409});
+    const normalized=normalizeProviderQuote(quote,instrumentKey,{tickSizePaise:marketTickSizePaise});
     const result=await runtime.callUserRpc(user,"execute_paper_market_order",{
       p_order_id:orderId,p_idempotency_key:idempotencyKey,p_request_fingerprint:requestFingerprint,
       p_instrument_key:instrumentKey,p_trading_symbol:instrument.trading_symbol||instrument.name,
