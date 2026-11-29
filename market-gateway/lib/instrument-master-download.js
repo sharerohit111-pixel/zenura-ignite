@@ -91,15 +91,15 @@ async function downloadInstrumentMasterArtifact(response,{
  if(!Number.isSafeInteger(capturedAtMs)||capturedAtMs<=0)
   throw new Error("Instrument master capture clock is invalid.");
  const sha256=createHash("sha256").update(artifactBytes).digest("hex");
- const payload=parseInstrumentMaster(artifactBytes,{maxDecompressedBytes});
+ // Capture bytes only. Do not decompress or parse provider-controlled content
+ // until a separately trusted attestor has accepted this exact byte snapshot.
  const capturedBytes=Buffer.from(artifactBytes);
  return Object.freeze({
   ...metadata,
   capturedAtMs,
   byteLength:capturedBytes.byteLength,
   sha256,
-  get artifactBytes(){return Buffer.from(capturedBytes);},
-  payload
+  get artifactBytes(){return Buffer.from(capturedBytes);}
  });
 }
 
