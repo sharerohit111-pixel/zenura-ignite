@@ -197,10 +197,10 @@ test("FYERS cash masters are independently attested before canonical F&O underly
   bseDerivatives:"https://public.fyers.in/sym_details/BSE_FO_sym_master.json"
  };
  const rows={
-  nseEquity:[{fyToken:"NSE101",isin:"INE002A01018",symTicker:"NSE:RELIANCE-EQ",exchangeName:"NSE",segment:10,exInstType:0,minLotSize:1,tickSize:0.05,tradeStatus:1}],
-  bseEquity:[{fyToken:"BSE101",isin:"INE002A01018",symTicker:"BSE:RELIANCE",exchangeName:"BSE",segment:10,exInstType:0,minLotSize:1,tickSize:0.05,tradeStatus:1}],
-  nseDerivatives:[{fyToken:"NSEF1",symTicker:"NSE:RELIANCE26DEC26FUT",exchangeName:"NSE",segment:11,exInstType:1,minLotSize:250,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:0,optType:"XX",tradeStatus:1,underSym:"RELIANCE",underFyTok:"NSE101"}],
-  bseDerivatives:[{fyToken:"BSEF1",symTicker:"BSE:RELIANCE26DEC26CE",exchangeName:"BSE",segment:11,exInstType:2,minLotSize:250,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:1500,optType:"CE",tradeStatus:1,underSym:"RELIANCE",underFyTok:"BSE101"}]
+  nseEquity:{"NSE:RELIANCE-EQ":{fyToken:"NSE101",isin:"INE002A01018",symTicker:"NSE:RELIANCE-EQ",exchangeName:"NSE",segment:10,exInstType:0,minLotSize:1,tickSize:0.05,tradeStatus:1}},
+  bseEquity:{"BSE:RELIANCE":{fyToken:"BSE101",isin:"INE002A01018",symTicker:"BSE:RELIANCE",exchangeName:"BSE",segment:10,exInstType:0,minLotSize:1,tickSize:0.05,tradeStatus:1}},
+  nseDerivatives:{"NSE:RELIANCE26DEC26FUT":{fyToken:"NSEF1",symTicker:"NSE:RELIANCE26DEC26FUT",exchangeName:"NSE",segment:11,exInstType:1,minLotSize:250,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:0,optType:"XX",tradeStatus:1,underSym:"RELIANCE",underFyTok:"NSE101"}},
+  bseDerivatives:{"BSE:RELIANCE26DEC26CE":{fyToken:"BSEF1",symTicker:"BSE:RELIANCE26DEC26CE",exchangeName:"BSE",segment:11,exInstType:2,minLotSize:250,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:1500,optType:"CE",tradeStatus:1,underSym:"RELIANCE",underFyTok:"BSE101"}}
  };
  const artifacts={};
  for(const [key,url] of Object.entries(sources)){
