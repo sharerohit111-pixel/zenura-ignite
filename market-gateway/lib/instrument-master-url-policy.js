@@ -1,4 +1,5 @@
 "use strict";
+const {isPinnedHttpsFetch}=require("./instrument-master-pinned-https");
 function fail(message, code = "instrument_master_source_rejected") {
   throw Object.assign(new Error(message), { status: 502, code });
 }
@@ -26,7 +27,7 @@ async function fetchApprovedInstrumentMaster(fetchImpl, sourceUrl, {
   approvedSources, validateTarget, timeoutSignal = AbortSignal.timeout, timeoutMs = 15000
 } = {}) {
   if (typeof fetchImpl !== "function") throw new TypeError("Instrument master fetch implementation is required.");
-  if (fetchImpl.networkGuardEnforced !== true) fail("Instrument master fetch implementation must enforce DNS-pinned public-address networking.");
+  if (!isPinnedHttpsFetch(fetchImpl)) fail("Instrument master fetch implementation must enforce DNS-pinned public-address networking.");
   if (typeof validateTarget !== "function") fail("Instrument master outbound network guard is not configured.");
   if (typeof timeoutSignal !== "function" || !Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) throw new TypeError("Instrument master timeout configuration is invalid.");
   const url = canonicalHttpsUrl(sourceUrl);
