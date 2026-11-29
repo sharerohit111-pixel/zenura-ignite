@@ -1716,11 +1716,11 @@ jobs:
           ) ON CONFLICT (user_id,instrument_key) DO NOTHING;
           INSERT INTO public.paper_futures_orders(
             order_id,user_id,request_fingerprint,instrument_key,trading_symbol,
-            exchange,segment,expiry,lot_size,side,product,order_type,status,
+            exchange,segment,expiry,lot_size,tick_size_paise,side,product,order_type,status,
             quantity,limit_price_paise
           ) VALUES (
             repeat('a',64),'22222222-2222-4222-8222-222222222222',repeat('b',64),
-            'NSE_FO|FUT_RLS','FUT_RLS','NSE','NSE_FO',current_date+5,25,
+            'NSE_FO|FUT_RLS','FUT_RLS','NSE','NSE_FO',current_date+5,25,5,
             'BUY','INTRADAY','LIMIT','PENDING',25,10000
           ) ON CONFLICT (order_id) DO NOTHING;
           INSERT INTO public.paper_protective_orders(
