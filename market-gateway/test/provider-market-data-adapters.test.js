@@ -31,7 +31,7 @@ test("Upstox adapter normalizes V3 quote, candles, depth and stream handle",asyn
  const adapter=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>upNative,attestor,now:()=>NOW});
  const q=await adapter.getQuote(args);assert.equal(q.lastPricePaise,12345);assert.equal(q.providerId,"upstox");assert.equal(q.exchange,args.exchange);
  assert.equal(normalizeMarketDataSnapshot(q,{expectedProviderId:"upstox",expectedInstrumentId:args.instrumentId,nowMs:NOW,maxAgeMs:15000}).exchange,args.exchange);
- const master=await adapter.getInstrumentMaster(args);assert.equal(master.instruments.length,1);assert.equal(master.authorityId,"test-authority");assert.equal(master.instruments[0].sourceSha256,master.sourceSha256);
+ const master=await adapter.getInstrumentMaster(args);assert.equal(master.instruments.length,1);assert.equal(master.authorityId,"test-authority");assert.equal(master.sourceUrl,"https://provider.example/instruments.gz");assert.equal(master.instruments[0].sourceAttestation.sourceUrl,master.sourceUrl);assert.equal(master.instruments[0].sourceSha256,master.sourceSha256);
  const d=await adapter.getDepth(args);assert.equal(d.bids[0].pricePaise,12340);assert.equal(d.asks[0].quantity,12);
  const c=await adapter.getCandles(args);assert.equal(c.candles[0].closePaise,12400);
  assert.equal((await adapter.getHealth()).healthy,true);
@@ -54,6 +54,8 @@ test("attested instrument-master ingestion feeds the native resolver before Upst
    ?createUpstoxMarketDataAdapter({client,resolveInstrument:async()=>resolved,attestor,now:()=>NOW})
    :createAngelOneMarketDataAdapter({client,resolveInstrument:async()=>resolved,attestor,now:()=>NOW});
   const master=await adapter.getInstrumentMaster(args);
+  assert.equal(master.sourceUrl,"https://provider.example/instruments.gz");
+  assert.equal(master.instruments[0].sourceAttestation.sourceUrl,master.sourceUrl);
   resolved=master.instruments[0];
   assert.equal(resolved.sourceSha256,master.sourceSha256);
   assert.equal(resolved.sourceDate,master.sourceDate);
