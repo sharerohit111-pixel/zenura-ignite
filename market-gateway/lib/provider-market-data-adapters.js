@@ -94,7 +94,7 @@ function requireNativeInstrument(native, providerId, args) {
        typeof native.exchange !== "string" || !native.exchange.trim())) fail("Angel One instrument mapping is missing.");
   return native;
 }
-function makeBase(providerId, client, resolveInstrument, now) {
+function makeBase(providerId, client, resolveInstrument, now, attestor) {
   assertDependencies(client, resolveInstrument, now);
   return {
     providerId,
@@ -103,22 +103,15 @@ function makeBase(providerId, client, resolveInstrument, now) {
       return { healthy: !!(result && result.healthy === true), checkedAtMs:now() };
     },
     async getInstrumentMaster(args) {
-      const native=await client.getInstrumentMaster(args);
-      const rows=Array.isArray(native) ? native : native?.data;
-      if (!Array.isArray(rows) || !rows.length || rows.length > 200000) fail("Provider instrument master is unavailable.");
-      const instruments=rows.map(row => {
-        const mapped=client.normalizeInstrument ? client.normalizeInstrument(row) : null;
-        if (!mapped || typeof mapped.instrumentId !== "string" || !["NSE","BSE"].includes(mapped.exchange)) fail("Provider instrument master mapping is incomplete.");
-        return mapped;
-      });
-      const seen=new Set();
-      for (const item of instruments) {
-        if (seen.has(item.instrumentId)) fail("Provider instrument master contains duplicate identities.");
-        seen.add(item.instrumentId);
-      }
+      const { getAttestedInstrumentMaster } = require("./provider-instrument-master-attestation");
+      const attested = await getAttestedInstrumentMaster({ providerId, client, attestor, args, now });
       return { providerId, instrumentId:args.instrumentId, exchange:args.exchange,
         entitlementReference:args.entitlementReference, attribution:{displayName:providerId},
-        generatedAtMs:now(), sourceReference:providerId+"-instrument-master", instruments };
+        generatedAtMs:attested.generatedAtMs, sourceReference:attested.sourceReference,
+        sourceSha256:attested.sourceSha256, sourceDate:attested.sourceDate,
+        sourceVersion:attested.sourceVersion, ingestionId:attested.ingestionId,
+        authorityId:attested.authorityId, publicationReference:attested.publicationReference,
+        instruments:attested.instruments };
     },
     async openStream(args) {
       const nativeInstrument=requireNativeInstrument(await resolveInstrument(args),providerId,args);
