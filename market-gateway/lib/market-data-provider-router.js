@@ -102,7 +102,7 @@ function validateInstrumentMasterResult(result, nowMs) {
       result.sourceReference !== result.publicationReference ||
       !Array.isArray(result.instruments) || result.instruments.length === 0 ||
       result.instruments.length > MAX_INSTRUMENTS) {
-    fail("Instrument master is missing, stale, unattested or outside safe bounds.", "invalid_market_data", 409);
+    fail("Instrument master is missing, stale, unprovenanced, unattested or outside safe bounds.", "invalid_market_data", 409);
   }
   const seen = new Set();
   for (const item of result.instruments) {
