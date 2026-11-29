@@ -85,3 +85,25 @@ The existing implementation has useful, tested per-engine atomic accounting and 
 | `ledgerReconciled` | **FALSE — DO NOT CHANGE** |
 
 No code path in this audit sets `ledgerReconciled=true`.
+
+
+## 7. Integration follow-up — PR #359 exact-head validation
+
+This section supersedes the earlier pending integration statements in Sections 3–6 for the Workstream 9 privilege/version fences.
+
+- Integrated Draft PR: [#359](https://github.com/sharerohit111-pixel/zenura-ignite/pull/359).
+- Exact integrated head: `ec86e083f7de395f2aabfba34384fc02aa045fdb`.
+- Exact-head GitHub Actions run [46217477058](https://github.com/sharerohit111-pixel/zenura-ignite/actions/runs/46217477058): **success; all 68 workflow steps passed**.
+- Ordered draft migrations applied to disposable PostgreSQL.
+- Portfolio snapshot RPC, service-role ACL fence, worker least-privilege test, Futures append-only receipt guard, Equity protective reservation version fence, RLS/tenant isolation, Futures/Options accounting and race tests passed.
+- Full market-gateway regression suite: **627 tests, 590 passed, 0 failed, 37 skipped**.
+- Therefore, Workstream 9 privilege fences and the protective account-version fix are integrated and exact-head CI-verified on the common Wallet base. The earlier statement that these fences still need integration is superseded.
+
+### Reconciliation boundary remains unchanged
+
+The successful CI run validates the tested disposable-database implementation and test vectors. It does **not** establish complete historical event-source coverage, independently authoritative cash/fee/reservation/margin/settlement/reversal/refund reconciliation, or a zero-difference report for every account. Hosted Supabase effective grants/RLS are also not verified by this disposable CI run.
+
+Accordingly:
+- Historical cross-asset reconciliation: **NOT PROVEN / PENDING**.
+- `ledgerReconciled`: **FALSE — DO NOT CHANGE**.
+- PR #357 and PR #359 remain Draft; no merge or deployment.
