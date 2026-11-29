@@ -60,6 +60,8 @@ function createOptionalMarketFeedRuntime({
 
   const memory = createMemoryTransport();
   const subscriptions = new Map();
+  const memoryHandles = new Map();
+  const redisSubscribed = new Set();
   let publisher = null;
   let subscriber = null;
   let mode = "memory";
@@ -71,18 +73,29 @@ function createOptionalMarketFeedRuntime({
     try { logger(event, Object.freeze({ ...details })); } catch (_) {}
   }
 
-  function switchToMemory(reason) {
-    if (closed || mode === "memory") {
-      fallbackReason = reason || fallbackReason;
-      return;
+  function deliverLocal(channel, event) {
+    for (const handler of [...(subscriptions.get(channel) || [])]) {
+      Promise.resolve().then(() => handler(event)).catch(() => {});
     }
+  }
+
+  function bindMemory(channel, handler) {
+    if (memoryHandles.has(handler)) return;
+    memory.subscribe(channel, handler).then(handle => {
+      if (closed || mode !== "memory" || !subscriptions.get(channel)?.has(handler)) {
+        return handle.unsubscribe();
+      }
+      memoryHandles.set(handler, handle);
+    }).catch(() => {});
+  }
+
+  function switchToMemory(reason) {
+    if (closed) return;
     mode = "memory";
     fallbackReason = reason || "redis_unavailable";
+    redisSubscribed.clear();
     for (const [channel, handlers] of subscriptions) {
-      for (const handler of handlers) {
-        // Existing listeners remain registered in the process-local fallback.
-        void memory.subscribe(channel, handler).catch(() => {});
-      }
+      for (const handler of handlers) bindMemory(channel, handler);
     }
     log("market_feed_transport_fallback", { reason: fallbackReason });
     for (const client of [publisher, subscriber]) {
@@ -96,8 +109,19 @@ function createOptionalMarketFeedRuntime({
     subscriber = null;
   }
 
+  async function subscribeRedisChannel(channel) {
+    if (mode !== "redis" || !subscriber?.isReady || redisSubscribed.has(channel)) return;
+    await subscriber.subscribe(channel, message => {
+      let event;
+      try { event = JSON.parse(message); } catch (_) { return; }
+      deliverLocal(channel, event);
+    });
+    redisSubscribed.add(channel);
+  }
+
   async function connectRedis() {
     if (!redisUrl || !String(redisUrl).trim()) return;
+    let timer;
     try {
       const factory = createRedisClient || require("redis").createClient;
       publisher = factory({
@@ -120,7 +144,7 @@ function createOptionalMarketFeedRuntime({
       await Promise.race([
         Promise.all([publisher.connect(), subscriber.connect()]),
         new Promise((_, reject) => {
-          const timer = setTimeout(() => reject(Object.assign(
+          timer = setTimeout(() => reject(Object.assign(
             new Error("Redis connection timed out."), { code: "redis_connect_timeout" }
           )), connectTimeoutMs);
           timer.unref?.();
@@ -129,18 +153,12 @@ function createOptionalMarketFeedRuntime({
       if (closed) return;
       mode = "redis";
       fallbackReason = null;
-      for (const [channel, handlers] of subscriptions) {
-        for (const handler of handlers) {
-          await subscriber.subscribe(channel, message => {
-            let event;
-            try { event = JSON.parse(message); } catch (_) { return; }
-            Promise.resolve(handler(event)).catch(() => {});
-          });
-        }
-      }
+      for (const channel of subscriptions.keys()) await subscribeRedisChannel(channel);
       log("market_feed_redis_ready");
     } catch (error) {
       switchToMemory(error?.code || "redis_unavailable");
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -170,20 +188,14 @@ function createOptionalMarketFeedRuntime({
     let group = subscriptions.get(channel);
     if (!group) subscriptions.set(channel, group = new Set());
     group.add(handler);
-    if (mode === "redis" && subscriber?.isReady) {
+    if (mode === "redis") {
       try {
-        await subscriber.subscribe(channel, message => {
-          let event;
-          try { event = JSON.parse(message); } catch (_) { return; }
-          for (const listener of [...(subscriptions.get(channel) || [])]) {
-            Promise.resolve(listener(event)).catch(() => {});
-          }
-        });
+        await subscribeRedisChannel(channel);
       } catch (error) {
         switchToMemory(error?.code || "redis_subscribe_failed");
       }
     }
-    if (mode === "memory") await memory.subscribe(channel, handler);
+    if (mode === "memory") bindMemory(channel, handler);
     let active = true;
     return Object.freeze({
       async unsubscribe() {
@@ -191,10 +203,16 @@ function createOptionalMarketFeedRuntime({
         active = false;
         const current = subscriptions.get(channel);
         current?.delete(handler);
+        const memoryHandle = memoryHandles.get(handler);
+        if (memoryHandle) {
+          memoryHandles.delete(handler);
+          await memoryHandle.unsubscribe();
+        }
         if (current?.size === 0) {
           subscriptions.delete(channel);
-          if (mode === "redis" && subscriber?.isReady) {
+          if (mode === "redis" && subscriber?.isReady && redisSubscribed.has(channel)) {
             try { await subscriber.unsubscribe(channel); } catch (_) { switchToMemory("redis_unsubscribe_failed"); }
+            redisSubscribed.delete(channel);
           }
         }
         return true;
@@ -216,6 +234,8 @@ function createOptionalMarketFeedRuntime({
     publisher = null;
     subscriber = null;
     subscriptions.clear();
+    memoryHandles.clear();
+    redisSubscribed.clear();
     return true;
   }
 
