@@ -10,6 +10,7 @@ function createUserIsolatedMarketFeedWebSocketProxy({
   server,
   ticketStore,
   fanout,
+  eventBridge = null,
   allowedOrigins,
   isEnabled = () => userBrokerFeedsEnabled(process.env),
   path = DEFAULT_PATH,
@@ -19,6 +20,7 @@ function createUserIsolatedMarketFeedWebSocketProxy({
   if (!server || typeof server.on !== "function" ||
       !ticketStore || typeof ticketStore.consume !== "function" ||
       !fanout || typeof fanout.subscribe !== "function" ||
+      (eventBridge !== null && (!eventBridge || typeof eventBridge.acquire !== "function")) ||
       !Array.isArray(allowedOrigins) || !allowedOrigins.length ||
       allowedOrigins.some(origin => typeof origin !== "string" || !/^https:\/\//.test(origin)) ||
       typeof isEnabled !== "function" ||
@@ -83,11 +85,21 @@ function createUserIsolatedMarketFeedWebSocketProxy({
 
   wss.on("connection", (ws, _request, ticket, principalKey) => {
     let subscription = null;
+    let eventBridgeLease = null;
+    let eventBridgePromise = null;
     let closedConnection = false;
     const cleanup = () => {
       if (closedConnection) return;
       closedConnection = true;
       if (subscription) subscription.unsubscribe();
+      if (eventBridgeLease) {
+        const lease = eventBridgeLease;
+        eventBridgeLease = null;
+        Promise.resolve(lease.release()).catch(() => {});
+      } else if (eventBridgePromise) {
+        eventBridgePromise.then(lease => lease.release()).catch(() => {});
+        eventBridgePromise = null;
+      }
       if (active.get(principalKey) === ws) active.delete(principalKey);
     };
     ws.on("close", cleanup);
@@ -126,8 +138,23 @@ function createUserIsolatedMarketFeedWebSocketProxy({
           ws.send(payload);
         },
       });
+      if (eventBridge) {
+        eventBridgePromise = eventBridge.acquire(ticket.instruments);
+        const lease = await eventBridgePromise;
+        eventBridgePromise = null;
+        if (closedConnection || ws.readyState !== WebSocket.OPEN) {
+          await lease.release();
+          subscription.unsubscribe();
+          return;
+        }
+        eventBridgeLease = lease;
+      }
       if (closedConnection || ws.readyState !== WebSocket.OPEN) {
         subscription.unsubscribe();
+        if (eventBridgeLease) {
+          await eventBridgeLease.release();
+          eventBridgeLease = null;
+        }
         return;
       }
       ws.send(JSON.stringify({
