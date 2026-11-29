@@ -41,7 +41,7 @@ function istTimestamp(value) {
 function assertDependencies(client, resolveInstrument, now) {
   if (!client || typeof client !== "object" || typeof resolveInstrument !== "function" ||
       typeof now !== "function" ||
-      !["getQuote","getCandles","getDepth","downloadInstrumentMasterArtifact","openStream","getHealth"].every(k => typeof client[k] === "function")) {
+      !["getQuote","getCandles","getDepth","openStream","getHealth"].every(k => typeof client[k] === "function")) {
     throw new TypeError("Provider adapter requires a complete injected client, instrument resolver and clock.");
   }
 }
