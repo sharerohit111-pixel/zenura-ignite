@@ -128,13 +128,6 @@ async function attestDownloadedInstrumentMasterArtifact({
     createHash("sha256").update(bytes).digest("hex")!==sourceSha256){
   throw new Error("Captured instrument-master artifact bytes do not match their recorded digest.");
  }
- const verifiedArtifact=Object.freeze({
-  sourceUrl,sha256:sourceSha256,byteLength,capturedAtMs,
-  // Preserve the historical parsed-payload view, but derive it from the
-  // verified snapshot rather than the caller-controlled original object.
-  payload:parseInstrumentMaster(bytes),
-  get artifactBytes(){return Buffer.from(bytes);}
- });
  const attestation=await attestor.attest({
   providerId,artifactBytes:Buffer.from(bytes),sourceUrl,
   sourceVersion,sourceDate,ingestionId
@@ -149,6 +142,13 @@ async function attestDownloadedInstrumentMasterArtifact({
     typeof attestation.publicationReference!=="string"||!attestation.publicationReference.trim()){
   throw new Error("Trusted attestation does not bind to the captured instrument-master artifact.");
  }
+ const verifiedArtifact=Object.freeze({
+  sourceUrl,sha256:sourceSha256,byteLength,capturedAtMs,
+  // Parse only after trusted attestation succeeds; malformed or hostile bytes
+  // never reach a provider parser before the authenticity boundary.
+  payload:parseInstrumentMaster(bytes),
+  get artifactBytes(){return Buffer.from(bytes);}
+ });
  return Object.freeze({artifact:verifiedArtifact,attestation});
 }
 
