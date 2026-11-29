@@ -21,7 +21,13 @@ BEGIN
   IF has_table_privilege('anon','public.paper_futures_fills','SELECT')
      OR has_table_privilege('authenticated','public.paper_futures_fills','SELECT')
      OR has_table_privilege('anon','public.paper_futures_fills','INSERT')
-     OR has_table_privilege('authenticated','public.paper_futures_fills','INSERT') THEN
+     OR has_table_privilege('authenticated','public.paper_futures_fills','INSERT')
+     OR has_table_privilege('anon','public.paper_futures_fills','UPDATE')
+     OR has_table_privilege('authenticated','public.paper_futures_fills','UPDATE')
+     OR has_table_privilege('anon','public.paper_futures_fills','DELETE')
+     OR has_table_privilege('authenticated','public.paper_futures_fills','DELETE')
+     OR has_table_privilege('anon','public.paper_futures_fills','TRUNCATE')
+     OR has_table_privilege('authenticated','public.paper_futures_fills','TRUNCATE') THEN
     RAISE EXCEPTION 'A client role has direct access to private Futures fills';
   END IF;
 
