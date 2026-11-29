@@ -8,6 +8,11 @@ const sumSafe = values => values.reduce((sum, value) => {
   return next;
 }, 0);
 const dateMs = value => typeof value === "string" ? Date.parse(value) : NaN;
+const isIsoCalendarDate = value => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+};
 
 function uniqueRows(rows, idKey, sourceKeys) {
   if (!Array.isArray(rows)) fail("INVALID_PORTFOLIO_ROWS");
@@ -45,7 +50,7 @@ export function buildPortfolioWorkspace(snapshot, filters = {}) {
   }
   if (snapshot.ledgerReconciled !== false) fail("UNSUPPORTED_RECONCILIATION_ASSERTION");
   if (filters.asset && !ASSETS.has(filters.asset)) fail("INVALID_PORTFOLIO_ASSET_FILTER");
-  for (const key of ["from", "to"]) if (filters[key] && !/^\d{4}-\d{2}-\d{2}$/.test(filters[key])) fail("INVALID_PORTFOLIO_DATE_FILTER");
+  for (const key of ["from", "to"]) if (filters[key] && !isIsoCalendarDate(filters[key])) fail("INVALID_PORTFOLIO_DATE_FILTER");
   if (filters.from && filters.to && filters.from > filters.to) fail("INVALID_PORTFOLIO_DATE_RANGE");
   const account = snapshot.account;
   for (const key of ["cashPaise", "reservedCashPaise", "reservedMarginPaise"]) validateMoney(account[key]);
