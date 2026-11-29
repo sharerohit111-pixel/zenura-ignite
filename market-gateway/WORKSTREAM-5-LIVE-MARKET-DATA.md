@@ -149,3 +149,11 @@ Official references:
 - Upstox/Angel One shared `normalizeCandles` now rejects duplicate or reverse-ordered timestamps instead of passing malformed sequences downstream. Added a deterministic reverse-order Upstox regression case. FYERS already enforced strict candle chronology.
 - **Still blocked:** instrument-master ingestion authenticity is not implemented. Static source labels and resolver mapping hashes are not independent proof of provider/exchange source authenticity. Requires a trusted ingestion verifier and immutable artifact metadata; do not invent a provider signature or trust claim.
 - No production router composition, distributed quota activation, provider credentials, provider connections, live feeds, paid data, hosted writes, real orders, deployment, merge or Crypto changes.
+
+
+## Chat 117 follow-up — source-artifact attestation boundary (2026-11-29)
+
+- Added `lib/instrument-master-artifact-attestation.js` as an isolated fail-closed attestation boundary. It accepts original artifact bytes plus HTTPS source URL, version, publication date and ingestion ID; computes SHA-256 locally; and requires an injected trusted verifier to return an explicit authority ID and publication reference.
+- Added deterministic tests for successful fixture attestation, missing/negative verifier approval, verifier exceptions, malformed source metadata and empty artifacts.
+- **Important limitation:** this helper does not itself establish trust, fetch an exchange/provider artifact, validate a provider signature, persist immutable records, or wire attestations into the Upstox/FYERS/Angel One instrument resolvers. The injected verifier must be configured against a genuinely trusted publication channel and independently validated. Until that integration and persistence exist, instrument-master provenance remains BLOCKED and native mappings must not be treated as authenticated.
+- No provider credentials/connections, live feed, paid data, production composition, hosted DB write/migration, real orders, deployment, merge or Crypto changes.
