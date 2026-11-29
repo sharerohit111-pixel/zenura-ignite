@@ -71,7 +71,7 @@ test("instrument-master router accepts only per-row provenance bound to one atte
         authorityId: "trusted-authority",
         publicationReference: "publication-2026-11-29",
         sourceUrl: "https://provider.example/instruments.gz",
-        sourceVersion: "v2026-11-29", ingestionId: "ingest-001",
+        sourceVersion: "v2026-11-29", ingestionId: "ingest-001", attestedAtMs: NOW - 50,
       },
     }],
   };
@@ -81,6 +81,19 @@ test("instrument-master router accepts only per-row provenance bound to one atte
   }, NOW), { code: "invalid_market_data" });
   assert.throws(() => validateInstrumentMasterResult({
     ...result, instruments: [{ ...result.instruments[0], sourceAttestation: undefined }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, attestedAtMs: NOW + 1 },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, attestedAtMs: undefined },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0], ingestionId: "different-ingestion" }],
   }, NOW), { code: "invalid_market_data" });
   assert.throws(() => validateInstrumentMasterResult({
     ...result, instruments: [{ ...result.instruments[0],
