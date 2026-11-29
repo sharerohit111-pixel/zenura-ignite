@@ -1,0 +1,9 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# S-TRADE review preview: publish only the isolated static Paper Trading PWA.
+[build]
+  command = "node scripts/build-markets-pwa-artifact.mjs"
+  publish = "dist/markets-pwa/site"
+
+[build.environment]
+  NODE_VERSION = "22"
