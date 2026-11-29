@@ -11,7 +11,13 @@ async function acquireStreamLease(db,uid,leaseId,{now=Date.now(),leaseMs=60000,c
  const ref=db.collection(collection).doc(uid);
  return db.runTransaction(async tx=>{
   const snap=await tx.get(ref),current=snap.exists?snap.data():null;
-  if(current&&Number.isSafeInteger(current.expiresAtMs)&&current.expiresAtMs>now&&current.leaseId!==leaseId&&current.revoked!==true)return false;
+  // Lease IDs identify one connection generation and must never resurrect a
+  // revoked or expired generation. Retries for the same still-active owner are
+  // idempotent; lease extension belongs exclusively to renewStreamLease().
+  if(current&&current.leaseId===leaseId){
+   return current.revoked!==true&&isActiveLease(current,uid,leaseId,now);
+  }
+  if(current&&Number.isSafeInteger(current.expiresAtMs)&&current.expiresAtMs>now&&current.revoked!==true)return false;
   tx.set(ref,{uid,leaseId,expiresAtMs:now+leaseMs,updatedAtMs:now});
   return true;
  });
