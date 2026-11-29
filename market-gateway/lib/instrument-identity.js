@@ -119,6 +119,12 @@ function buildProviderSymbolMap(masters) {
         instrumentId: item.instrumentId,
         sourceSha256: master.sourceSha256,
         sourceDate: master.sourceDate,
+        sourceUrl: master.sourceUrl,
+        sourceVersion: master.sourceVersion,
+        ingestionId: master.ingestionId,
+        authorityId: master.authorityId,
+        publicationReference: master.publicationReference,
+        sourceAttestation: item.sourceAttestation,
       });
       const prior = mappings.get(key);
       if (prior && prior.instrumentId !== mapping.instrumentId) fail("Provider symbol mapping collision detected.");
