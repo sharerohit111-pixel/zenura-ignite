@@ -149,3 +149,33 @@ Official references:
 - Upstox/Angel One shared `normalizeCandles` now rejects duplicate or reverse-ordered timestamps instead of passing malformed sequences downstream. Added a deterministic reverse-order Upstox regression case. FYERS already enforced strict candle chronology.
 - **Still blocked:** instrument-master ingestion authenticity is not implemented. Static source labels and resolver mapping hashes are not independent proof of provider/exchange source authenticity. Requires a trusted ingestion verifier and immutable artifact metadata; do not invent a provider signature or trust claim.
 - No production router composition, distributed quota activation, provider credentials, provider connections, live feeds, paid data, hosted writes, real orders, deployment, merge or Crypto changes.
+
+
+## Chat 117 follow-up — source-artifact attestation boundary (2026-11-29)
+
+- Added `lib/instrument-master-artifact-attestation.js` as an isolated fail-closed attestation boundary. It accepts original artifact bytes plus HTTPS source URL, version, publication date and ingestion ID; computes SHA-256 locally; and requires an injected trusted verifier to return an explicit authority ID and publication reference.
+- Added deterministic tests for successful fixture attestation, missing/negative verifier approval, verifier exceptions, malformed source metadata and empty artifacts.
+- **Important limitation:** this helper does not itself establish trust, fetch an exchange/provider artifact, validate a provider signature, persist immutable records, or wire attestations into the Upstox/FYERS/Angel One instrument resolvers. The injected verifier must be configured against a genuinely trusted publication channel and independently validated. Until that integration and persistence exist, instrument-master provenance remains BLOCKED and native mappings must not be treated as authenticated.
+- No provider credentials/connections, live feed, paid data, production composition, hosted DB write/migration, real orders, deployment, merge or Crypto changes.
+
+
+## Chat 117 follow-up — official instrument-master publication evidence (2026-11-29)
+
+A targeted review of official publication documentation found documented download sources for all three broker masters and an exchange-origin NSE MII publication path. This narrows the provenance question but does **not** establish cryptographic authenticity:
+
+- **FYERS:** official v3 documentation publishes segment-specific CSV and JSON Symbol Master download URLs (including NSE_CM, NSE_FO, BSE_CM and MCX_COM). The JSON documentation describes fields such as `fyToken`, `isin`, lot/tick size, expiry, trade status and `lastUpdate`. A daily update field and HTTPS download URL are useful provenance metadata, not a digital signature or independently authenticated digest.
+  - https://fyers.in/api-docs/v3/api/market-information/symbol-master/symbol-master-json/
+  - https://fyers.in/api-docs/v3/api/market-information/symbol-master/symbol-master-file/
+- **Upstox:** official Instruments documentation lists BOD instrument files, recommends JSON over deprecated CSV, documents daily refresh around 06:00, and recommends the stable `instrument_key` over potentially reused `exchange_token`. The reviewed page does not document a provider-signed manifest or checksum trust chain.
+  - https://upstox.com/developer/api-documentation/instruments/
+  - https://upstox.com/developer/api-documentation/announcements/instruments-csv-deprecation-notice/
+- **Angel One:** official SmartAPI instrument documentation publishes the daily `OpenAPIScripMaster.json` download URL and its instrument fields. The reviewed documentation does not document a signed manifest or independent checksum authority.
+  - https://smartapi.angelone.in/docs/Instruments
+- **NSE-origin publication:** NSE circular NSE/MSD/60315 (19-Jan-2024) says MII security/contract master files are disseminated daily on NSE's official reports pages, with dated CM/FO/CD/CO filenames. The official NSE reports page exposes these dated files. This is stronger source-location evidence for NSE-published artifacts, but the reviewed circular/page does not itself establish a cryptographic signature or published trusted checksum for each file.
+  - https://nsearchives.nseindia.com/content/circulars/MSD60315.pdf
+  - https://www.nseindia.com/all-reports
+  - https://www.nseindia.com/all-reports-derivatives
+
+**Disposition:** do not equate a broker-hosted public HTTPS URL, a `lastUpdate` field, a dated filename, or a locally computed SHA-256 with publisher authenticity. No provider/exchange signature scheme, trusted digest channel, or verifiable signed manifest was identified in the reviewed official documentation. The attestation helper in this PR therefore remains only a fail-closed interface; no real verifier can be enabled from these findings alone. A future verifier must independently pin an approved authority/channel, validate the exact downloaded bytes and publication identity, and persist immutable evidence before any resolver accepts the master. Instrument-master authenticity remains **BLOCKED**.
+
+No files were downloaded into the product, no live/provider endpoint was called, and no data or credentials were added. No provider rights or regulatory approvals changed; Demo remains synthetic-only.
