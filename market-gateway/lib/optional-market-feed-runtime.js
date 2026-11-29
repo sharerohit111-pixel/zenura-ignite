@@ -59,6 +59,8 @@ function createOptionalMarketFeedRuntime({
   }
 
   const memory = createMemoryTransport();
+  const memoryValues = new Map();
+  const memorySets = new Map();
   const subscriptions = new Map();
   const memoryHandles = new Map();
   const redisSubscribed = new Set();
@@ -226,10 +228,116 @@ function createOptionalMarketFeedRuntime({
     });
   }
 
+  async function withStore(command, fallback) {
+    await ready();
+    if (closed) throw Object.assign(new Error("Market-feed runtime is closed."), { code: "market_feed_transport_closed" });
+    if (mode === "redis" && (!publisher?.isReady || !subscriber?.isReady)) {
+      switchToMemory("redis_not_ready");
+    }
+    if (mode === "redis" && publisher?.isReady) {
+      try { return await command(); }
+      catch (error) { switchToMemory(error?.code || "redis_store_failed"); }
+    }
+    return fallback();
+  }
+
+  async function set(key, value, ttlMs) {
+    if (typeof key !== "string" || !key || typeof value !== "string" ||
+        !Number.isSafeInteger(ttlMs) || ttlMs < 1) throw new TypeError("Runtime store key, value or TTL is invalid.");
+    return withStore(
+      () => publisher.set(key, value, { PX: ttlMs }),
+      () => { memoryValues.set(key, { value, expiresAtMs: Date.now() + ttlMs }); return "OK"; },
+    );
+  }
+
+  async function getDel(key) {
+    if (typeof key !== "string" || !key) throw new TypeError("Runtime store key is invalid.");
+    return withStore(
+      () => publisher.getDel(key),
+      () => {
+        const entry = memoryValues.get(key);
+        memoryValues.delete(key);
+        return entry && entry.expiresAtMs > Date.now() ? entry.value : null;
+      },
+    );
+  }
+
+  async function del(key) {
+    if (typeof key !== "string" || !key) throw new TypeError("Runtime store key is invalid.");
+    return withStore(
+      () => publisher.del(key),
+      () => Number(memoryValues.delete(key) || memorySets.delete(key)),
+    );
+  }
+
+  async function sAdd(key, member) {
+    if (typeof key !== "string" || !key || typeof member !== "string" || !member) {
+      throw new TypeError("Runtime set key and member are invalid.");
+    }
+    return withStore(
+      () => publisher.sAdd(key, member),
+      () => {
+        let entry = memorySets.get(key);
+        if (!entry || entry.expiresAtMs <= Date.now()) {
+          entry = { members: new Set(), expiresAtMs: Infinity };
+          memorySets.set(key, entry);
+        }
+        const before = entry.members.size;
+        entry.members.add(member);
+        return entry.members.size - before;
+      },
+    );
+  }
+
+  async function sMembers(key) {
+    if (typeof key !== "string" || !key) throw new TypeError("Runtime set key is invalid.");
+    return withStore(
+      () => publisher.sMembers(key),
+      () => {
+        const entry = memorySets.get(key);
+        if (!entry || entry.expiresAtMs <= Date.now()) { memorySets.delete(key); return []; }
+        return [...entry.members];
+      },
+    );
+  }
+
+  async function sRem(key, member) {
+    if (typeof key !== "string" || !key || typeof member !== "string" || !member) {
+      throw new TypeError("Runtime set key and member are invalid.");
+    }
+    return withStore(
+      () => publisher.sRem(key, member),
+      () => {
+        const entry = memorySets.get(key);
+        if (!entry) return 0;
+        const removed = entry.members.delete(member) ? 1 : 0;
+        if (!entry.members.size) memorySets.delete(key);
+        return removed;
+      },
+    );
+  }
+
+  async function pExpire(key, ttlMs) {
+    if (typeof key !== "string" || !key || !Number.isSafeInteger(ttlMs) || ttlMs < 1) {
+      throw new TypeError("Runtime set key and TTL are invalid.");
+    }
+    return withStore(
+      () => publisher.pExpire(key, ttlMs),
+      () => {
+        const entry = memorySets.get(key);
+        if (!entry) return false;
+        entry.expiresAtMs = Date.now() + ttlMs;
+        return true;
+      },
+    );
+  }
+
   async function close() {
     if (closed) return false;
     closed = true;
     await memory.close();
+    memoryValues.clear();
+    memorySets.clear();
     for (const client of [publisher, subscriber]) {
       if (!client) continue;
       try {
@@ -255,7 +363,7 @@ function createOptionalMarketFeedRuntime({
     });
   }
 
-  return Object.freeze({ ready, publish, subscribe, close, getStatus });
+  return Object.freeze({ ready, publish, subscribe, set, getDel, del, sAdd, sMembers, sRem, pExpire, close, getStatus });
 }
 
 module.exports = {
