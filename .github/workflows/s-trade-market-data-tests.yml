@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - feature/s-trade-affiliate-premium-entitlements-2026-11-29
+      - feature/s-trade-chat117-market-data-contract-verification-2026-11-29
     paths:
       - "market-gateway/lib/*market*data*"
       - "market-gateway/lib/provider-*"
@@ -12,6 +13,7 @@ on:
       - "market-gateway/lib/central-market-feed.js"
       - "market-gateway/lib/redis-market-feed-transport.js"
       - "market-gateway/test/*market*data*"
+      - "market-gateway/test/instrument-master-artifact-attestation.test.js"
       - "market-gateway/test/provider-*"
       - "market-gateway/test/fyers-*"
       - "market-gateway/test/resilient-market-stream.test.js"
