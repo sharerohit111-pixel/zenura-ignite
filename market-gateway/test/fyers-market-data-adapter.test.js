@@ -7,6 +7,22 @@ const now=Date.parse("2026-11-29T04:00:00Z"),args={userId:"u1",instrumentId:"EQ:
 const native={providerId:"fyers",symbol:"NSE:RELIANCE-EQ",providerSymbol:"NSE:RELIANCE-EQ",providerInstrumentKey:"NSE:RELIANCE-EQ",instrumentId:args.instrumentId,exchange:"NSE",sourceDate:"2026-11-24",sourceSha256:"c".repeat(64),sourceVersion:"v1",ingestionId:"fyers-test-1",publicationReference:"test-publication",sourceAttestation:{authorityId:"test-authority",publicationReference:"test-publication",sourceUrl:"https://fyers.example/instruments.gz",sourceVersion:"v1",ingestionId:"fyers-test-1",attestedAtMs:now-400}};
 function client(){return {getHealth:async()=>({healthy:true}),getQuote:async()=>({s:"ok",d:[{n:native.symbol,s:"ok",v:{lp:123.45,tt:Math.floor((now-1000)/1000)}}]}),getDepth:async()=>({tt:Math.floor((now-1000)/1000),bids:[{price:123.4,qty:10}],asks:[{price:123.5,qty:12}]}),getCandles:async()=>({s:"ok",candles:[[Math.floor((now-60000)/1000),123,125,122,124,100]]}),downloadInstrumentMasterArtifact:async()=>{const artifactBytes=Buffer.from("fyers-captured-master");return {sourceUrl:"https://fyers.example/instruments.gz",capturedAtMs:now-500,byteLength:artifactBytes.length,sha256:createHash("sha256").update(artifactBytes).digest("hex"),artifactBytes,payload:[{instrumentId:args.instrumentId,exchange:"NSE"}]};},normalizeInstrument:x=>x,openStream:async()=>({close(){},subscribe(){}})};}
 test("FYERS adapter normalizes quotes, depth, candles, instruments and stream contract",async()=>{const a=createFyersMarketDataAdapter({client:client(),resolveInstrument:async()=>native,attestor,now:()=>now});const q=await a.getQuote(args);assert.equal(q.lastPricePaise,12345);assert.equal(q.exchange,args.exchange);assert.equal(normalizeMarketDataSnapshot(q,{expectedProviderId:"fyers",expectedInstrumentId:args.instrumentId,nowMs:now,maxAgeMs:15000}).exchange,args.exchange);assert.equal((await a.getDepth(args)).bids[0].pricePaise,12340);assert.equal((await a.getCandles(args)).candles[0].closePaise,12400);assert.equal((await a.getInstrumentMaster(args)).instruments.length,1);assert.equal(typeof (await a.openStream(args)).stream.close,"function");});
+test("FYERS attested master ingestion preserves provenance through native resolver into quote",async()=>{
+ const c=client();
+ c.normalizeInstrument=()=>native;
+ let resolved;
+ const a=createFyersMarketDataAdapter({client:c,resolveInstrument:async()=>resolved,attestor,now:()=>now});
+ const master=await a.getInstrumentMaster(args);
+ resolved=master.instruments[0];
+ assert.equal(resolved.sourceSha256,master.sourceSha256);
+ assert.equal(resolved.sourceDate,master.sourceDate);
+ assert.equal(resolved.sourceVersion,master.sourceVersion);
+ assert.equal(resolved.ingestionId,master.ingestionId);
+ assert.equal(resolved.publicationReference,master.publicationReference);
+ assert.equal(resolved.sourceAttestation.authorityId,master.authorityId);
+ const q=await a.getQuote(args);
+ assert.equal(q.providerId,"fyers");
+});
 test("FYERS adapter rejects stale quotes and invalid provider envelopes",async()=>{const c=client();c.getQuote=async()=>({s:"ok",d:[{n:native.symbol,s:"ok",v:{lp:123.45,tt:Math.floor((now-20000)/1000)}}]});const a=createFyersMarketDataAdapter({client:c,resolveInstrument:async()=>native,now:()=>now});await assert.rejects(a.getQuote(args),{code:"stale_market_data"});});
 test("FYERS adapter rejects invalid symbol mapping",async()=>{const a=createFyersMarketDataAdapter({client:client(),resolveInstrument:async()=>null,now:()=>now});await assert.rejects(a.getQuote(args),/symbol mapping is missing/);});
 
