@@ -39,6 +39,7 @@ on:
       - "market-gateway/test/lease-heartbeat.test.js"
       - "market-gateway/test/redis-subscriber-lifecycle.test.js"
       - "market-gateway/test/stream-lease.test.js"
+      - "market-gateway/test/stream-lease-cross-instance.integration.test.js"
       - ".github/workflows/s-trade-market-data-tests.yml"
   push:
     branches:
@@ -101,6 +102,7 @@ jobs:
           node --check test/authenticated-market-feed-fanout.test.js
           node --check test/lease-heartbeat.test.js
           node --check test/stream-lease.test.js
+          node --check test/stream-lease-cross-instance.integration.test.js
       - name: Run deterministic Workstream 5 and failover regression tests
         run: |
           node --test \
@@ -135,6 +137,7 @@ jobs:
             test/stream-auth-reconnect.integration.test.js \
             test/stream-backpressure.test.js \
             test/stream-lease.test.js \
+            test/stream-lease-cross-instance.integration.test.js \
             test/stream-lifecycle.test.js \
             test/stream-reconnect-policy.test.js \
             test/stream-registry.test.js \
