@@ -8,7 +8,7 @@ const { createAuthenticatedMarketFeedFanout } = require("../lib/authenticated-ma
 const { createMarketFeedWebSocketTicketStore } = require("../lib/market-feed-websocket-ticket-store");
 const { createUserIsolatedMarketFeedWebSocketProxy } = require("../lib/user-isolated-market-feed-websocket");
 
-async function setup({ enabled = true, authorizeInstrument = async () => ({ allowed: true, entitlementReference: "entitlement" }) } = {}) {
+async function setup({ enabled = true, authorizeInstrument = async () => ({ allowed: true, entitlementReference: "entitlement" }), eventBridge = null } = {}) {
   const server = http.createServer((_req, res) => { res.writeHead(404); res.end(); });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const tickets = createMarketFeedWebSocketTicketStore();
@@ -17,7 +17,7 @@ async function setup({ enabled = true, authorizeInstrument = async () => ({ allo
     authorizeInstrument,
   });
   const proxy = createUserIsolatedMarketFeedWebSocketProxy({
-    server, ticketStore: tickets, fanout,
+    server, ticketStore: tickets, fanout, eventBridge,
     allowedOrigins: ["https://app.example"],
     isEnabled: () => enabled,
   });
@@ -116,4 +116,30 @@ test("proxy rejects disabled feeds, disallowed origins, reused tickets and denie
   await new Promise(resolve => reused.once("unexpected-response", (_req, res) => {
     assert.equal(res.statusCode, 401); res.resume(); res.once("end", resolve);
   }));
+});
+
+test("WebSocket session acquires and releases shared transport subscriptions", async t => {
+  let acquired = 0;
+  let released = 0;
+  const ctx = await setup({
+    eventBridge: {
+      async acquire(instruments) {
+        acquired += 1;
+        assert.deepEqual(instruments, ["NSE:AAA", "NSE:BBB"]);
+        return { async release() { released += 1; } };
+      },
+    },
+  });
+  t.after(() => ctx.close());
+  const issued = ctx.tickets.issue({
+    userId: "user-a", tenantId: "tenant-a", providerId: "fyers",
+    instruments: ["NSE:AAA", "NSE:BBB"],
+  });
+  const ws = connect(ctx.url, issued.ticket);
+  await waitForMessage(ws, value => value.type === "status");
+  assert.equal(acquired, 1);
+  ws.close();
+  await waitForClose(ws);
+  for (let i = 0; i < 10 && released === 0; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(released, 1);
 });
