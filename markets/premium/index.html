@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08111f"><meta name="market-gateway-url" content="">
+<title>ZENURA IGNITE — Premium</title>
+<link rel="stylesheet" href="./premium.css">
+<script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
+</head>
+<body>
+<main class="premium-shell">
+<header><a class="brand" href="../stocks/">ZENURA <span>IGNITE</span></a><span class="mode">ONE-TIME · NO AUTO-RENEW</span></header>
+<section class="hero"><p class="eyebrow">S-TRADE MEMBERSHIP</p><h1>Upgrade to <em>Premium</em></h1><p>Choose a plan to extend your Premium access. Demo Trading and Market Replay remain available even when Premium expires.</p></section>
+<section class="plan-grid" id="premium-plans" aria-label="Premium plans">
+<article class="plan"><p>1 MONTH</p><h2>₹99</h2><small>30 days</small><button data-plan="month_1">Choose plan</button></article>
+<article class="plan featured"><p>3 MONTHS</p><h2>₹199</h2><small>90 days</small><button data-plan="month_3">Choose plan</button></article>
+<article class="plan"><p>6 MONTHS</p><h2>₹399</h2><small>180 days</small><button data-plan="month_6">Choose plan</button></article>
+<article class="plan"><p>1 YEAR</p><h2>₹799</h2><small>365 days</small><button data-plan="year_1">Choose plan</button></article>
+</section>
+<p class="notice" id="premium-status" role="status" aria-live="polite">Sign in to your ZENURA IGNITE account to view subscription history and start a test checkout.</p>
+<section class="history"><div class="history-head"><h2>Subscription history</h2><button id="refresh-history" type="button">Refresh</button></div><div id="premium-history"><p>Sign in to load your private subscription history.</p></div></section>
+<footer><span>Powered by ZENURA IGNITE Technologies</span><span>Founder &amp; Developer · Rohit Kumar</span><small>Checkout is test-mode only. No live payment collection, recurring mandate or auto-renewal is enabled.</small></footer>
+</main>
+<button type="button" id="paper-language-toggle" class="paper-language-toggle" aria-label="Switch to Hindi">हिन्दी</button>
+<script src="../language-toggle.js"></script>
+<script type="module" src="./premium.js"></script>
+</body></html>

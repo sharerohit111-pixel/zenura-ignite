@@ -76,7 +76,23 @@
     "Protective order history could not be loaded.":"सुरक्षात्मक ऑर्डर इतिहास लोड नहीं हो सका।","Protective execution is disabled on this gateway. No new protective exits can be created.":"इस गेटवे पर सुरक्षात्मक निष्पादन बंद है। नया सुरक्षात्मक ऑर्डर नहीं बनाया जा सकता।",
     "Equity protective worker is enabled. Orders are simulated; share quantity is rechecked at execution and is not reserved.":"इक्विटी सुरक्षात्मक वर्कर सक्षम है। ऑर्डर सिमुलेटेड हैं; निष्पादन के समय शेयर मात्रा दोबारा जाँची जाती है और रिज़र्व नहीं होती।",
     "NSE/BSE cash equities only · SELL-to-close · Simulated execution.":"केवल NSE/BSE कैश इक्विटी · SELL-to-close · सिमुलेटेड निष्पादन।","CANCEL":"रद्द करें",
-    "Protective order cancelled.":"सुरक्षात्मक ऑर्डर रद्द कर दिया गया।","Protective cancellation failed.":"सुरक्षात्मक ऑर्डर रद्द नहीं हो सका।","Protective order rejected.":"सुरक्षात्मक ऑर्डर अस्वीकार हुआ।"
+    "Protective order cancelled.":"सुरक्षात्मक ऑर्डर रद्द कर दिया गया।","Protective cancellation failed.":"सुरक्षात्मक ऑर्डर रद्द नहीं हो सका।","Protective order rejected.":"सुरक्षात्मक ऑर्डर अस्वीकार हुआ।",
+    "ZENURA IGNITE — Premium":"ZENURA IGNITE — प्रीमियम",
+    "S-TRADE MEMBERSHIP":"S-TRADE सदस्यता",
+    "Upgrade to":"अपग्रेड करें",
+    "Premium":"प्रीमियम",
+    "Choose a plan to extend your Premium access. Demo Trading and Market Replay remain available even when Premium expires.":"प्रीमियम एक्सेस बढ़ाने के लिए प्लान चुनें। प्रीमियम समाप्त होने पर भी डेमो ट्रेडिंग और मार्केट रीप्ले उपलब्ध रहेंगे।",
+    "1 MONTH":"1 महीना","3 MONTHS":"3 महीने","6 MONTHS":"6 महीने","1 YEAR":"1 वर्ष",
+    "30 days":"30 दिन","90 days":"90 दिन","180 days":"180 दिन","365 days":"365 दिन",
+    "Choose plan":"प्लान चुनें",
+    "ONE-TIME · NO AUTO-RENEW":"एक बार भुगतान · ऑटो-रिन्यू नहीं",
+    "Sign in to your ZENURA IGNITE account to view subscription history and start a test checkout.":"सब्सक्रिप्शन इतिहास देखने और टेस्ट चेकआउट शुरू करने के लिए ZENURA IGNITE खाते में साइन इन करें।",
+    "Subscription history":"सब्सक्रिप्शन इतिहास","Refresh":"रिफ्रेश करें",
+    "Sign in to load your private subscription history.":"निजी सब्सक्रिप्शन इतिहास लोड करने के लिए साइन इन करें।",
+    "No subscription payments yet.":"अभी तक कोई सब्सक्रिप्शन भुगतान नहीं हुआ।",
+    "Checkout is test-mode only. No live payment collection, recurring mandate or auto-renewal is enabled.":"चेकआउट केवल टेस्ट मोड में है। लाइव भुगतान, रिकरिंग मैंडेट या ऑटो-रिन्यू सक्षम नहीं है।",
+    "Founder & Developer · Rohit Kumar":"संस्थापक एवं डेवलपर · Rohit Kumar",
+    "Cancel":"रद्द करें"
   });
   const textState=new WeakMap(),attrState=new WeakMap();
   const originalTitle=document.title;
