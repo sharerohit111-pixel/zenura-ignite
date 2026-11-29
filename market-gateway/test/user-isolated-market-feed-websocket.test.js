@@ -27,6 +27,7 @@ async function setup({ enabled = true, authorizeInstrument = async () => ({ allo
     url: "ws://127.0.0.1:" + address.port + "/market-feed/ws",
     async close() {
       proxy.close(); fanout.close();
+      server.closeAllConnections?.();
       await new Promise(resolve => server.close(resolve));
     },
   };
