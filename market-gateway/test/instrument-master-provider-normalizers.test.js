@@ -13,15 +13,15 @@ const isin="INE002A01018";
 
 test("normalizes Upstox equity, futures and options into stable canonical identities",()=>{
  const [equity]=parseUpstoxInstrumentMaster([
-  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:0.05,exchange_token:"2885",trading_symbol:"RELIANCE"}
+  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:5,exchange_token:"2885",trading_symbol:"RELIANCE"}
  ]);
  const canonicalEquity=normalizeUpstoxInstrument(equity);
  assert.equal(canonicalEquity.instrumentId,"EQ:NSE:"+isin);
  assert.equal(canonicalEquity.tickSizePaise,5);
  const underlyingByProviderKey=new Map([[equity.providerInstrumentKey,canonicalEquity.instrumentId]]);
  const [future,option]=parseUpstoxInstrumentMaster([
-  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|10001",lot_size:250,tick_size:0.05,exchange_token:"10001",trading_symbol:"RELIANCE FUT 31 DEC 26",expiry:expiryMs,underlying_key:equity.providerInstrumentKey,underlying_symbol:"RELIANCE"},
-  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|10002",lot_size:250,tick_size:0.05,exchange_token:"10002",trading_symbol:"RELIANCE 1500 CE 31 DEC 26",expiry:expiryMs,strike_price:1500,underlying_key:equity.providerInstrumentKey,underlying_symbol:"RELIANCE"}
+  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|10001",lot_size:250,tick_size:5,exchange_token:"10001",trading_symbol:"RELIANCE FUT 31 DEC 26",expiry:expiryMs,underlying_key:equity.providerInstrumentKey,underlying_symbol:"RELIANCE"},
+  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|10002",lot_size:250,tick_size:5,exchange_token:"10002",trading_symbol:"RELIANCE 1500 CE 31 DEC 26",expiry:expiryMs,strike_price:1500,underlying_key:equity.providerInstrumentKey,underlying_symbol:"RELIANCE"}
  ]);
  const normalizedFuture=normalizeUpstoxInstrument(future,{underlyingByProviderKey});
  const normalizedOption=normalizeUpstoxInstrument(option,{underlyingByProviderKey});
@@ -81,9 +81,9 @@ test("underlying index rejects conflicting provider-key collisions",()=>{
 
 test("normalizes a complete Upstox BOD master in two passes even when derivatives precede equities",()=>{
  const [future,option,equity]=parseUpstoxInstrumentMaster([
-  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|10001",lot_size:250,tick_size:0.05,trading_symbol:"RELIANCE FUT 31 DEC 26",expiry:expiryMs,underlying_key:"NSE_EQ|"+isin,underlying_symbol:"RELIANCE"},
-  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|10002",lot_size:250,tick_size:0.05,trading_symbol:"RELIANCE 1500 CE 31 DEC 26",expiry:expiryMs,strike_price:1500,underlying_key:"NSE_EQ|"+isin,underlying_symbol:"RELIANCE"},
-  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:0.05,trading_symbol:"RELIANCE"}
+  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|10001",lot_size:250,tick_size:5,trading_symbol:"RELIANCE FUT 31 DEC 26",expiry:expiryMs,underlying_key:"NSE_EQ|"+isin,underlying_symbol:"RELIANCE"},
+  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|10002",lot_size:250,tick_size:5,trading_symbol:"RELIANCE 1500 CE 31 DEC 26",expiry:expiryMs,strike_price:1500,underlying_key:"NSE_EQ|"+isin,underlying_symbol:"RELIANCE"},
+  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:5,trading_symbol:"RELIANCE"}
  ]);
  const normalized=normalizeUpstoxInstrumentMaster([future,option,equity]);
  assert.equal(normalized.length,3);
@@ -96,8 +96,8 @@ test("normalizes a complete Upstox BOD master in two passes even when derivative
 
 test("Upstox complete-master normalizer fails closed when a derivative underlying is absent",()=>{
  const [equity,option]=parseUpstoxInstrumentMaster([
-  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:0.05,trading_symbol:"RELIANCE"},
-  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|10002",lot_size:250,tick_size:0.05,trading_symbol:"RELIANCE 1500 CE 31 DEC 26",expiry:expiryMs,strike_price:1500,underlying_key:"missing"}
+  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:5,trading_symbol:"RELIANCE"},
+  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|10002",lot_size:250,tick_size:5,trading_symbol:"RELIANCE 1500 CE 31 DEC 26",expiry:expiryMs,strike_price:1500,underlying_key:"missing"}
  ]);
  assert.throws(()=>normalizeUpstoxInstrumentMaster([equity,option]),/no verified canonical instrument mapping/);
 });
