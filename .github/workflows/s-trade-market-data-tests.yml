@@ -58,8 +58,11 @@ jobs:
         run: |
           node --check lib/instrument-master-artifact-attestation.js
           node --check lib/instrument-master-download.js
-          node --check lib/instrument-master-ingestion.js\n          node --check lib/provider-instrument-master-attestation.js
-          node --check test/instrument-master-ingestion.test.js\n          node --check test/provider-market-data-adapters.test.js\n          node --check test/fyers-market-data-adapter.test.js
+          node --check lib/instrument-master-ingestion.js
+          node --check lib/provider-instrument-master-attestation.js
+          node --check test/instrument-master-ingestion.test.js
+          node --check test/provider-market-data-adapters.test.js
+          node --check test/fyers-market-data-adapter.test.js
           node --check test/instrument-master-download-attestor.integration.test.js
           node --check lib/provider-market-data-adapters.js
           node --check lib/fyers-market-data-adapter.js
