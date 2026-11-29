@@ -16,6 +16,18 @@ function equity(overrides = {}) {
     tickSizePaise: 5, lotSize: 1, ...overrides,
   };
 }
+function attestMaster(master, { sourceUrl = "https://provider.example/master.gz", sourceVersion = "v2", ingestionId = "ingestion-test-0001", authorityId = "trusted-test-authority", publicationReference = "pub-2026-11-24" } = {}) {
+  const metadata = { sourceUrl, sourceVersion, ingestionId, authorityId, publicationReference };
+  return {
+    ...master, ...metadata,
+    instruments: master.instruments.map(item => Object.freeze({
+      ...item,
+      sourceSha256: master.sourceSha256,
+      sourceDate: master.sourceDate,
+      sourceAttestation: Object.freeze({ ...metadata, attestedAtMs: NOW - 500 }),
+    })),
+  };
+}
 function future(overrides = {}) {
   return {
     segment: "NSE_FO", instrumentType: "FUTURE", providerInstrumentKey: "NSE_FO|ABC-FUT",
@@ -56,26 +68,8 @@ test("builds a provenance-bound master and rejects stale, future or duplicate id
 });
 test("preserves captured-artifact attestation through native symbol mapping", () => {
   const base = buildInstrumentMaster({ ...META, records: [equity()] });
-  const evidence = Object.freeze({
-    authorityId: "trusted-test-authority",
-    publicationReference: "pub-2026-11-24",
-    sourceUrl: "https://provider.example/master.gz",
-    sourceVersion: "v2",
-    ingestionId: "ingestion-test-0001",
-    attestedAtMs: NOW - 500,
-  });
-  const attested = {
-    ...base,
-    sourceUrl: evidence.sourceUrl,
-    sourceVersion: evidence.sourceVersion,
-    ingestionId: evidence.ingestionId,
-    authorityId: evidence.authorityId,
-    publicationReference: evidence.publicationReference,
-    instruments: [Object.freeze({
-      ...base.instruments[0],
-      sourceAttestation: evidence,
-    })],
-  };
+  const attested = attestMaster(base);
+  const evidence = attested.instruments[0].sourceAttestation;
   const [mapping] = buildProviderSymbolMap([attested]);
   assert.equal(mapping.sourceUrl, evidence.sourceUrl);
   assert.equal(mapping.sourceVersion, evidence.sourceVersion);
@@ -84,12 +78,25 @@ test("preserves captured-artifact attestation through native symbol mapping", ()
   assert.equal(mapping.publicationReference, evidence.publicationReference);
   assert.equal(mapping.sourceAttestation, evidence);
 });
+test("rejects symbol mapping from a structurally valid but unattested master", () => {
+  const raw = buildInstrumentMaster({ ...META, records: [equity()] });
+  assert.throws(() => buildProviderSymbolMap([raw]), { code: "instrument_master_unverified" });
+  const tampered = attestMaster(raw);
+  const bad = {
+    ...tampered,
+    instruments: [Object.freeze({
+      ...tampered.instruments[0],
+      sourceAttestation: Object.freeze({ ...tampered.instruments[0].sourceAttestation, sourceUrl: "https://other.example/master.gz" }),
+    })],
+  };
+  assert.throws(() => buildProviderSymbolMap([bad]), { code: "instrument_master_unverified" });
+});
 test("maps provider-specific symbols to the same canonical identity", () => {
-  const upstox = buildInstrumentMaster({ ...META, records: [equity()] });
-  const kite = buildInstrumentMaster({
+  const upstox = attestMaster(buildInstrumentMaster({ ...META, records: [equity()] }));
+  const kite = attestMaster(buildInstrumentMaster({
     ...META, providerId: "kite",
     records: [equity({ providerInstrumentKey: "NSE|12345", providerSymbol: "ABC" })],
-  });
+  }), { sourceUrl: "https://kite.example/master.gz", ingestionId: "kite-ingestion-1", publicationReference: "kite-publication" });
   const mappings = buildProviderSymbolMap([upstox, kite]);
   assert.equal(mappings.length, 2);
   assert.equal(mappings[0].instrumentId, mappings[1].instrumentId);
