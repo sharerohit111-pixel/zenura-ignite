@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {createHash}=require("node:crypto");
 const {gzipSync}=require("node:zlib");
-const {downloadInstrumentMaster,downloadInstrumentMasterArtifact}=require("../lib/instrument-master-download");
+const {downloadInstrumentMaster,downloadInstrumentMasterArtifact,attestDownloadedInstrumentMasterArtifact}=require("../lib/instrument-master-download");
 
 function responseFor(bytes,{ok=true,chunkSize=4,url="https://data.example.test/master.gz",status=200,headers={}}={}){
  const chunks=[];
@@ -43,6 +43,48 @@ test("returns defensive copies of captured bytes",async()=>{
  exposed.fill(0);
  assert.deepEqual(artifact.artifactBytes,bytes);
  assert.equal(artifact.sha256,createHash("sha256").update(artifact.artifactBytes).digest("hex"));
+});
+
+test("binds a captured artifact to the trusted attestor result",async()=>{
+ const bytes=gzipSync(Buffer.from("[]"));
+ const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes));
+ let seen;
+ const attestor={async attest(input){
+  seen=input;
+  return {providerId:input.providerId,sourceUrl:input.sourceUrl,
+   sourceSha256:createHash("sha256").update(input.artifactBytes).digest("hex"),
+   sourceVersion:input.sourceVersion,sourceDate:input.sourceDate,
+   ingestionId:input.ingestionId,authorityId:"trusted-anchor",
+   publicationReference:"official-publication-v1"};
+ }};
+ const result=await attestDownloadedInstrumentMasterArtifact({
+  artifact,attestor,providerId:"upstox",sourceVersion:"v1",
+  sourceDate:"2026-11-29",ingestionId:"ingest-000001"
+ });
+ assert.deepEqual(seen.artifactBytes,bytes);
+ assert.equal(result.attestation.sourceSha256,artifact.sha256);
+ assert.equal(result.attestation.authorityId,"trusted-anchor");
+ assert.equal(Object.isFrozen(result),true);
+});
+test("rejects attestor output that does not bind to the captured bytes",async()=>{
+ const artifact=await downloadInstrumentMasterArtifact(responseFor(gzipSync(Buffer.from("[]"))));
+ const attestor={async attest(input){return {
+  providerId:input.providerId,sourceUrl:input.sourceUrl,
+  sourceSha256:"0".repeat(64),sourceVersion:input.sourceVersion,
+  sourceDate:input.sourceDate,ingestionId:input.ingestionId,
+  authorityId:"trusted-anchor",publicationReference:"publication"
+ };}};
+ await assert.rejects(attestDownloadedInstrumentMasterArtifact({
+  artifact,attestor,providerId:"upstox",sourceVersion:"v1",
+  sourceDate:"2026-11-29",ingestionId:"ingest-000001"
+ }),/does not bind/);
+});
+test("requires a trusted attestor rather than promoting a local hash",async()=>{
+ const artifact=await downloadInstrumentMasterArtifact(responseFor(gzipSync(Buffer.from("[]"))));
+ await assert.rejects(attestDownloadedInstrumentMasterArtifact({
+  artifact,providerId:"upstox",sourceVersion:"v1",
+  sourceDate:"2026-11-29",ingestionId:"ingest-000001"
+ }),/trusted attestor are required/);
 });
 test("does not label a locally hashed artifact as publisher-authenticated",async()=>{
  const bytes=gzipSync(Buffer.from("[]"));
