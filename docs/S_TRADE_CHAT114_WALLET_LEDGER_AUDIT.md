@@ -248,3 +248,29 @@ Reviewed the existing Equity ledger foundation/hardening and atomic wrappers, Fu
 5. The legacy transformer still omits these event streams, so no historical source-to-destination event reconciliation can be run from its current outputs.
 
 **Disposition:** SQL source contracts now have more precise field-level semantics documented. No new runtime logic or tests were added because authoritative event coverage and complete source/destination datasets are absent. Keep `ledgerReconciled=false`.
+
+
+## 12. Existing disposable-PostgreSQL test coverage matrix
+
+Reviewed the named SQL/shell regression files present in the related accounting workstream PRs and the common integration-head PR #359. This is a source/test-inventory review, not a claim that every historical workstream test was re-run at the PR #359 head. The exact integrated-head CI evidence remains PR #359 run `46217477058`.
+
+| Area | Existing regression evidence located | What it covers | Remaining limitation |
+|---|---|---|---|
+| Equity MARKET | `equity_market_fee_settlement.sql` | Delivery/Intraday BUY/SELL fee snapshots, cash delta, basis, realized P&L, exact replay, reject invalid BSE classification / negative net proceeds | Does not by itself prove every historical cash mutation has a matching event or full lifetime ledger replay |
+| Equity LIMIT | `equity_delivery_limit_ledger.sql`, `equity_limit_reservation_ledger.sql`, `intraday_limit_reservations.sql` | Reservation creation/release/consume, fill, fees, idempotency, cancellation/session expiry and balance effects | Reversal/adjustment full-history conservation and all legacy account paths are not proven by these focused tests |
+| Equity concurrency | `intraday_limit_fill_cancel_race.sh`, `protective_fill_cancel_race.sh` | Fill/cancel race behavior and reservation fencing in disposable PostgreSQL | Not a historical multi-event reconciliation test |
+| Futures MARKET receipt | `futures_market_receipt_immutability.sql` | Filled MARKET receipt rejects UPDATE/DELETE while pending LIMIT lifecycle remains mutable | Does not prove all Futures cash/margin/MTM events reconcile to the wallet over time |
+| Futures LIMIT | `futures_limit_fill_cancel_race.sh` | Fill/cancel race and lock/fencing behavior | Does not establish full daily MTM, margin refresh, expiry or square-off conservation |
+| Options LIMIT | `options_limit_schema.sql`, `options_limit_submit_release.sql`, `options_limit_atomic_fill.sql`, `options_limit_fill_cancel_race.sh` | Schema, BUY reservation, SELL close reservation, partial/multiple fills, charges, replay, cancel/expiry release and fill/cancel race | Tests focus on LIMIT lifecycle; they do not prove full Options expiry settlement or lifetime linkage of entry receipts to settlement |
+| Options expiry settlement | No dedicated expiry-settlement conservation test was found in the reviewed PR changed-file inventories | Migration contains payout/STT/P&L conservation constraints and an atomic settlement RPC | Need a dedicated disposable-DB test for CE/PE intrinsic value, zero intrinsic, STT rounding, payout, realized P&L, duplicate replay, wrong source/hash, rejected contract classes, rollback and account/position post-state |
+| Futures risk settlement | No dedicated test covering the complete `DAILY_MTM`, `MARGIN_REFRESH`, `EXPIRY_SETTLEMENT`, `SIMULATED_SQUARE_OFF` event matrix was found in the reviewed PR changed-file inventories | Migration defines immutable risk events and settlement/close RPCs with provenance fields | Need event-type-specific signed cash/margin/P&L/charges conservation, replay, stale/missing provenance, rollback and multi-day basis roll-forward tests |
+
+### Test execution boundary
+
+- PR #359 exact-head CI run `46217477058` succeeded (68 workflow steps; market-gateway 627 tests, 590 passed, 0 failed, 37 skipped).
+- The SQL/shell files above are evidence of existing regression coverage in the reviewed workstream source. Unless explicitly included in the exact-head run log, do not claim an individual legacy test file was executed by that run.
+- No hosted database tests, no Firebase export, no production data access, and no production migration were performed.
+
+### Next safe test work
+
+The highest-value missing tests are isolated disposable-PostgreSQL tests for Futures risk-event conservation and Options expiry settlement. Add tests only after confirming the complete disposable migration chain and current RPC signatures; do not alter the production accounting behavior merely to make a test pass. Keep `ledgerReconciled=false` until authoritative historical event coverage and account-level reconciliation are independently proven.
