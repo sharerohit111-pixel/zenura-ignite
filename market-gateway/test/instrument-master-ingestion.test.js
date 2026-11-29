@@ -6,6 +6,8 @@ const { gzipSync } = require("node:zlib");
 const { downloadInstrumentMasterArtifact } = require("../lib/instrument-master-download");
 const { createInstrumentMasterArtifactAttestor } = require("../lib/instrument-master-artifact-attestation");
 const { ingestCapturedInstrumentMasterArtifact, downloadAndIngestUpstoxInstrumentMaster } = require("../lib/instrument-master-ingestion");
+const { parseUpstoxInstrumentMaster } = require("../lib/instrument-master-provider-parsers");
+const { normalizeUpstoxInstrumentMaster } = require("../lib/instrument-master-provider-normalizers");
 
 const NOW = Date.parse("2026-11-29T05:00:00Z");
 const payload = [
@@ -209,4 +211,29 @@ test("Upstox end-to-end path rejects private DNS before attestation",async()=>{
   ingestionId:"ingest-test",normalizeInstrument:metadata.normalizeInstrument
  }),error=>error.code==="instrument_master_ssrf_blocked");
  assert.equal(attestCalls,0);
+});
+
+test("Upstox ingestion parses and canonicalizes the exact attested BOD JSON before emitting mappings",async()=>{
+ const isin="INE002A01018";
+ const bodyRows=[
+  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|10001",lot_size:250,tick_size:0.05,trading_symbol:"RELIANCE FUT 31 DEC 26",expiry:Date.parse("2026-12-31T23:59:59Z"),underlying_key:"NSE_EQ|"+isin,underlying_symbol:"RELIANCE"},
+  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:0.05,trading_symbol:"RELIANCE"}
+ ];
+ const compressed=gzipSync(Buffer.from(JSON.stringify(bodyRows)));
+ const body=new ReadableStream({start(controller){controller.enqueue(new Uint8Array(compressed));controller.close();}});
+ const artifact=await downloadInstrumentMasterArtifact({
+  ok:true,status:200,url:"https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
+  headers:new Headers({"content-type":"application/gzip"}),body
+ },{now:()=>NOW});
+ const result=await ingestCapturedInstrumentMasterArtifact({
+  artifact,attestor:attestor(),providerId:"upstox",sourceVersion:"bod-2026-11-29",
+  sourceDate:"2026-11-29",ingestionId:"upstox-bod-2026-11-29",
+  normalizeInstruments:payload=>normalizeUpstoxInstrumentMaster(parseUpstoxInstrumentMaster(payload)),
+  now:()=>NOW+2
+ });
+ assert.equal(result.instruments.length,2);
+ assert.equal(result.instruments[0].instrumentId,"EQ:NSE:"+isin);
+ assert.match(result.instruments[1].instrumentId,/^FUT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31$/);
+ assert.equal(result.instruments[0].sourceSha256,artifact.sha256);
+ assert.equal(result.instruments[1].sourceAttestation.authorityId,"trusted-test-authority");
 });
