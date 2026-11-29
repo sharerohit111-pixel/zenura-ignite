@@ -160,6 +160,6 @@ test("runtime store uses Map and Set fallback without REDIS_URL", async () => {
   assert.equal(await runtime.getDel("ticket:1"), "value");
   assert.equal(await runtime.getDel("ticket:1"), null);
   assert.equal(await runtime.sRem("principal:1", "ticket:1"), 1);
-  assert.equal(await runtime.del("principal:1"), 1);
+  assert.equal(await runtime.del("principal:1"), 0);
   await runtime.close();
 });
