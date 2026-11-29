@@ -1,7 +1,9 @@
 "use strict";
 
 const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster, downloadApprovedInstrumentMasterArtifact } = require("./instrument-master-download");
-const { UPSTOX_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
+const { downloadApprovedUpstoxInstrumentMasterArtifact } = require("./instrument-master-download");
+const { parseUpstoxInstrumentMaster } = require("./instrument-master-provider-parsers");
+const { normalizeUpstoxInstrumentMaster } = require("./instrument-master-provider-normalizers");
 
 function fail(message) {
   throw Object.assign(new Error(message), { code: "instrument_master_unverified", status: 409 });
@@ -14,9 +16,9 @@ function fail(message) {
  */
 async function ingestCapturedInstrumentMasterArtifact({
   artifact, attestor, providerId, sourceVersion, sourceDate, ingestionId,
-  normalizeInstrument, now = () => Date.now(),
+  normalizeInstrument, normalizeInstruments, now = () => Date.now(),
 } = {}) {
-  if (typeof normalizeInstrument !== "function" || typeof now !== "function") {
+  if ((typeof normalizeInstrument !== "function" && typeof normalizeInstruments !== "function") || typeof now !== "function") {
     throw new TypeError("Instrument normalizer and ingestion clock are required.");
   }
 
@@ -28,12 +30,18 @@ async function ingestCapturedInstrumentMasterArtifact({
   // diverge from the exact captured bytes whose digest and attestation passed.
   const capturedPayload = parseInstrumentMaster(verified.artifact.artifactBytes);
   const rows = Array.isArray(capturedPayload) ? capturedPayload : capturedPayload?.data;
-  if (!Array.isArray(rows) || rows.length === 0 || rows.length > 200000) {
+  if ((!Array.isArray(rows) || rows.length === 0 || rows.length > 500000) &&
+      typeof normalizeInstruments !== "function") {
     fail("Attested instrument-master payload is empty or exceeds the row limit.");
   }
+  const normalized = typeof normalizeInstruments === "function"
+    ? normalizeInstruments(capturedPayload)
+    : rows.map(normalizeInstrument);
+  if (!Array.isArray(normalized) || normalized.length === 0 || normalized.length > 200000) {
+    fail("Provider normalizer returned an empty or oversized canonical instrument set.");
+  }
 
-  const instruments = rows.map((row) => {
-    const mapped = normalizeInstrument(row);
+  const instruments = normalized.map((mapped) => {
     if (!mapped || typeof mapped.instrumentId !== "string" || !mapped.instrumentId.trim() ||
         !["NSE", "BSE"].includes(mapped.exchange) ||
         typeof mapped.providerInstrumentKey !== "string" || !mapped.providerInstrumentKey.trim() ||
@@ -100,12 +108,12 @@ async function downloadAndIngestUpstoxInstrumentMaster({
   ingestionId,normalizeInstrument,now=()=>Date.now(),
   maxCompressedBytes,maxDecompressedBytes,timeoutMs
 }={}) {
-  const artifact=await downloadApprovedInstrumentMasterArtifact(sourceUrl,{
-    approvedSources:UPSTOX_INSTRUMENT_MASTER_URLS,lookupAll,now,maxCompressedBytes,maxDecompressedBytes,timeoutMs
+  const artifact=await downloadApprovedUpstoxInstrumentMasterArtifact(sourceUrl,{
+    lookupAll,now,maxCompressedBytes,maxDecompressedBytes,timeoutMs
   });
   return ingestCapturedInstrumentMasterArtifact({
     artifact,attestor,providerId:"upstox",sourceVersion,sourceDate,
-    ingestionId,normalizeInstrument,now
+    ingestionId,normalizeInstruments:payload=>normalizeUpstoxInstrumentMaster(parseUpstoxInstrumentMaster(payload)),now
   });
 }
 
