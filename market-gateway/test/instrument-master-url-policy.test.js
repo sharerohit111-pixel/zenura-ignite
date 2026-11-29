@@ -6,9 +6,11 @@ const SOURCE="https://assets.example.test/path/master.json.gz";
 function deps(overrides={}) {
  const calls={target:[],fetch:[]};
  const fetchImpl=async(url,options)=>{calls.fetch.push({url,options});return {ok:true,url,status:200,body:{cancel:async()=>{}}};};
- Object.defineProperty(fetchImpl,"networkGuardEnforced",{value:true});
- return {calls,approvedSources:[SOURCE],validateTarget:async target=>{calls.target.push(target);},
+ const result={calls,approvedSources:[SOURCE],validateTarget:async target=>{calls.target.push(target);},
   timeoutSignal:ms=>({timeoutMs:ms}),fetchImpl,...overrides};
+ // Mark only the deterministic test transports as enforcing the network boundary.
+ Object.defineProperty(result.fetchImpl,"networkGuardEnforced",{value:true,configurable:true});
+ return result;
 }
 test("canonicalizes credential-free HTTPS source",()=>{
  assert.equal(canonicalHttpsUrl("https://ASSETS.example.test/path/master.json.gz").href,SOURCE);
