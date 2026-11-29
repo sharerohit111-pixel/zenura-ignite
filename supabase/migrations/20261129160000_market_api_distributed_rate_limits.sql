@@ -16,6 +16,7 @@ create table if not exists public.market_api_rate_limit_buckets (
   primary key (user_id, route_class, window_start)
 );
 create index if not exists market_api_rate_limit_buckets_updated_idx on public.market_api_rate_limit_buckets(updated_at);
+create index if not exists market_api_rate_limit_buckets_window_idx on public.market_api_rate_limit_buckets(window_start);
 alter table public.market_api_rate_limit_policies enable row level security;
 alter table public.market_api_rate_limit_buckets enable row level security;
 alter table public.market_api_rate_limit_policies force row level security;
@@ -40,6 +41,8 @@ begin
   if not found then raise exception 'API rate-limit policy is unavailable.' using errcode='55000'; end if;
   v_now := floor(extract(epoch from clock_timestamp()))::bigint;
   v_window := (v_now / v_policy.window_seconds) * v_policy.window_seconds;
+  -- Bound storage growth; expired buckets are not needed for fixed-window decisions.
+  delete from public.market_api_rate_limit_buckets where user_id=p_user_id and window_start < v_now-172800;
   perform pg_advisory_xact_lock(hashtextextended(p_user_id::text || ':' || p_route_class,0));
   insert into public.market_api_rate_limit_buckets(user_id,route_class,window_start,used)
     values(p_user_id,p_route_class,v_window,0) on conflict do nothing;
