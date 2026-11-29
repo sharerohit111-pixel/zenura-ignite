@@ -157,6 +157,7 @@ jobs:
       - name: Run deterministic Workstream 5 and failover regression tests
         run: |
           node --test \
+            test/official-origin-and-payload-verifier.test.js \
             test/instrument-master-artifact-attestation.test.js \
             test/instrument-master-ingestion.test.js \
             test/instrument-identity.test.js \
