@@ -21,11 +21,16 @@ test("requires exact full URL allowlist and network guard before fetching",async
  assert.equal(d.calls.fetch.length,1);assert.equal(d.calls.fetch[0].options.redirect,"error");
  assert.equal(d.calls.fetch[0].options.signal.timeoutMs,15000);
 });
-test("rejects unlisted host, path, query and port before network access",async()=>{
- for(const url of ["https://evil.example.test/path/master.json.gz","https://assets.example.test/other/master.json.gz","https://assets.example.test/path/master.json.gz?download=1","https://assets.example.test:444/path/master.json.gz"]) {
+test("rejects unlisted host, path and query before network access",async()=>{
+ for(const url of ["https://evil.example.test/path/master.json.gz","https://assets.example.test/other/master.json.gz","https://assets.example.test/path/master.json.gz?download=1"]) {
   const d=deps();await assert.rejects(fetchApprovedInstrumentMaster(d.fetchImpl,url,d),/not an explicitly approved exact source/);
   assert.equal(d.calls.fetch.length,0);assert.equal(d.calls.target.length,0);
  }
+});
+test("rejects a non-default HTTPS port before network access",async()=>{
+ const d=deps();
+ await assert.rejects(fetchApprovedInstrumentMaster(d.fetchImpl,"https://assets.example.test:444/path/master.json.gz",d),/default port/);
+ assert.equal(d.calls.fetch.length,0);assert.equal(d.calls.target.length,0);
 });
 test("fails closed when allowlist or network guard is missing",async()=>{
  const d=deps({approvedSources:[]});await assert.rejects(fetchApprovedInstrumentMaster(d.fetchImpl,SOURCE,d),/allowlist is not configured/);
