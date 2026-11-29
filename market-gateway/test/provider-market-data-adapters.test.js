@@ -113,6 +113,11 @@ test("rejects provider-native mappings without validated master provenance",asyn
  await assert.rejects(missingEvidence.getQuote(args),{code:"instrument_mismatch"});
  const mismatchedEvidence=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,sourceAttestation:{...angelNative.sourceAttestation,ingestionId:"different-ingestion"}}),now:()=>NOW});
  await assert.rejects(mismatchedEvidence.getQuote(args),{code:"instrument_mismatch"});
+ const mismatchedDigest=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>({...upNative,sourceAttestation:{...upNative.sourceAttestation,sourceSha256:"f".repeat(64)}}),now:()=>NOW});
+ await assert.rejects(mismatchedDigest.getQuote(args),{code:"instrument_mismatch"});
+ const mismatchedDate=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,sourceAttestation:{...angelNative.sourceAttestation,sourceDate:"2026-11-23"}}),now:()=>NOW});
+ await assert.rejects(mismatchedDate.getQuote(args),{code:"instrument_mismatch"});
+
  const wrongProvider=createAngelOneMarketDataAdapter({client:clientFor("angelone",angelQuote),resolveInstrument:async()=>({...angelNative,providerId:"upstox"}),now:()=>NOW});
  await assert.rejects(wrongProvider.getQuote(args),{code:"instrument_mismatch"});
 });
