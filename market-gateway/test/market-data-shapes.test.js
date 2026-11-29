@@ -57,10 +57,31 @@ test("rejects malformed, non-chronological and future candles", () => {
 });
 
 test("rejects stale or duplicate instrument master identities", () => {
+  const digest = "a".repeat(64);
   const valid = {
+    providerId: "upstox",
     generatedAtMs: NOW - 1000,
     sourceReference: "official-master-2026-11-24",
-    instruments: [{ instrumentId: "NSE_EQ|AAA", exchange: "NSE" }],
+    sourceSha256: digest,
+    sourceDate: "2026-11-24",
+    sourceVersion: "v2026-11-24",
+    ingestionId: "ingest-shapes-1",
+    authorityId: "trusted-authority",
+    publicationReference: "official-master-2026-11-24",
+    instruments: [{
+      providerId: "upstox",
+      instrumentId: "NSE_EQ|AAA",
+      exchange: "NSE",
+      sourceSha256: digest,
+      sourceDate: "2026-11-24",
+      sourceAttestation: {
+        authorityId: "trusted-authority",
+        publicationReference: "official-master-2026-11-24",
+        sourceUrl: "https://provider.example/instruments.json",
+        sourceVersion: "v2026-11-24",
+        ingestionId: "ingest-shapes-1",
+      },
+    }],
   };
   assert.doesNotThrow(() => validateInstrumentMasterResult(valid, NOW));
   assert.throws(() => validateInstrumentMasterResult({ ...valid, generatedAtMs: NOW + 1 }, NOW), { code: "invalid_market_data" });
