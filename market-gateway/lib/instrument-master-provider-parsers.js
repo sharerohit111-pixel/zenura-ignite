@@ -57,7 +57,7 @@ function parseAngelOneInstrumentMaster(payload){
   const noStrike=row.strike===-1||rawStrike==="-1.000000"||rawStrike==="-1";
   const strike=noStrike?null:nonNegativeNumber(row.strike);
   if(lotSize===null||rawTick===null||(!noStrike&&strike===null)) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
-  return Object.freeze({...record,name:text(row.name)||null,expiry:text(row.expiry)||null,
+  return Object.freeze({...record,name:text(row.name)||null,underlyingSymbol:text(row.name)||null,expiry:text(row.expiry)||null,
    lotSize,tickSize:rawTick/100,strikePrice:strike===null?null:strike/100});
  }));
 }
@@ -93,7 +93,7 @@ function parseFyersInstrumentMaster(payload){
   if(tradeStatus!==null&&![0,1].includes(tradeStatus)) fail("fyers","FYERS tradeStatus must be 0, 1 or absent.");
   return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.symDetails)||text(row.exSymName)||null,
    lotSize,tickSize,expiryTimestamp:nonNegativeNumber(row.expiryDate),strikePrice:nonNegativeNumber(row.strikePrice),
-   tradeStatus,optionType:text(row.optType)||null});
+   tradeStatus,optionType:text(row.optType)||null,underlyingSymbol:text(row.underSym)||null,underlyingProviderKey:text(row.underFyTok)||null});
  }));
 }
 
