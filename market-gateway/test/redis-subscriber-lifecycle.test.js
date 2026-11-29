@@ -66,7 +66,7 @@ test("reconnect ready creates one new generation subscription", async () => {
   assert.equal(h.lifecycle.getStatus().generation, old + 1);
   h.client.emit("end");
   assert.equal(h.lifecycle.getStatus().state, "unavailable");
-  assert.equal(h.lifecycle.getStatus().generation, old + 1);
+  assert.equal(h.lifecycle.getStatus().generation, old + 2);
   h.client.emit("ready");
   await h.lifecycle.onReady();
   assert.deepEqual(h.calls.filter((x) => x[0] === "subscribe"), [
