@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { gzipSync } = require("node:zlib");
 const { downloadInstrumentMasterArtifact } = require("../lib/instrument-master-download");
 const { createInstrumentMasterArtifactAttestor } = require("../lib/instrument-master-artifact-attestation");
-const { ingestCapturedInstrumentMasterArtifact, downloadAndIngestUpstoxInstrumentMaster } = require("../lib/instrument-master-ingestion");
+const { ingestCapturedInstrumentMasterArtifact, downloadAndIngestUpstoxInstrumentMaster, ingestCapturedFyersInstrumentMasterArtifacts } = require("../lib/instrument-master-ingestion");
 const { parseUpstoxInstrumentMaster } = require("../lib/instrument-master-provider-parsers");
 const { normalizeUpstoxInstrumentMaster } = require("../lib/instrument-master-provider-normalizers");
 
@@ -186,6 +186,54 @@ test("returns capture timestamp from the verified snapshot rather than mutable s
  assert.equal(result.capturedAtMs,NOW);
  assert.equal(result.instruments.length,2);
  assert.deepEqual(counts,{sourceUrl:1,sha256:1,byteLength:1,capturedAtMs:1,artifactBytes:1});
+});
+
+
+test("FYERS cash masters are independently attested before canonical F&O underlying joins",async()=>{
+ const sources={
+  nseEquity:"https://public.fyers.in/sym_details/NSE_CM_sym_master.json",
+  bseEquity:"https://public.fyers.in/sym_details/BSE_CM_sym_master.json",
+  nseDerivatives:"https://public.fyers.in/sym_details/NSE_FO_sym_master.json",
+  bseDerivatives:"https://public.fyers.in/sym_details/BSE_FO_sym_master.json"
+ };
+ const rows={
+  nseEquity:[{fyToken:"NSE101",isin:"INE002A01018",symTicker:"NSE:RELIANCE-EQ",exchangeName:"NSE",segment:10,exInstType:0,minLotSize:1,tickSize:0.05,tradeStatus:1}],
+  bseEquity:[{fyToken:"BSE101",isin:"INE002A01018",symTicker:"BSE:RELIANCE",exchangeName:"BSE",segment:10,exInstType:0,minLotSize:1,tickSize:0.05,tradeStatus:1}],
+  nseDerivatives:[{fyToken:"NSEF1",symTicker:"NSE:RELIANCE26DEC26FUT",exchangeName:"NSE",segment:11,exInstType:1,minLotSize:250,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:0,optType:"XX",tradeStatus:1,underSym:"RELIANCE",underFyTok:"NSE101"}],
+  bseDerivatives:[{fyToken:"BSEF1",symTicker:"BSE:RELIANCE26DEC26CE",exchangeName:"BSE",segment:11,exInstType:2,minLotSize:250,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:1500,optType:"CE",tradeStatus:1,underSym:"RELIANCE",underFyTok:"BSE101"}]
+ };
+ const artifacts={};
+ for(const [key,url] of Object.entries(sources)){
+  const compressed=gzipSync(Buffer.from(JSON.stringify(rows[key])));
+  const body=new ReadableStream({start(controller){controller.enqueue(new Uint8Array(compressed));controller.close();}});
+  artifacts[key]=await downloadInstrumentMasterArtifact({
+   ok:true,status:200,url,headers:new Headers({"content-type":"application/gzip"}),body
+  },{now:()=>NOW});
+ }
+ let attested=0;
+ const trusted=attestor(async input=>{
+  attested++;
+  return {verified:true,authorityId:"fyers-test-authority",publicationReference:"fyers-pub-"+input.sourceVersion};
+ });
+ const result=await ingestCapturedFyersInstrumentMasterArtifacts({
+  artifacts,attestor:trusted,sourceVersion:"2026-11-29",sourceDate:"2026-11-29",
+  ingestionId:"fyers-ingest-001",now:()=>NOW+5
+ });
+ assert.equal(attested,4);
+ assert.equal(result.instruments.length,4);
+ assert.equal(result.instruments[0].instrumentId,"EQ:NSE:INE002A01018");
+ assert.equal(result.instruments[1].instrumentId,"EQ:BSE:INE002A01018");
+ assert.match(result.instruments[2].instrumentId,/^FUT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31$/);
+ assert.match(result.instruments[3].instrumentId,/^OPT:BSE:BSE_FO:EQ:BSE:INE002A01018:2026-12-31:CE:150000$/);
+ assert.equal(result.instruments[2].sourceAttestation.authorityId,"fyers-test-authority");
+ assert.equal(result.instruments[2].sourceUrl,sources.nseDerivatives);
+});
+
+test("FYERS ingestion refuses a source artifact whose URL does not match its exact provider master",async()=>{
+ const artifacts={nseEquity:{sourceUrl:"https://attacker.example/master.json"}};
+ await assert.rejects(ingestCapturedFyersInstrumentMasterArtifacts({
+  artifacts,attestor:attestor(),sourceVersion:"v1",sourceDate:"2026-11-29",ingestionId:"fyers-test"
+ }),error=>error.code==="instrument_master_source_mismatch");
 });
 
 test("Upstox end-to-end path rejects an unapproved URL before attestation",async()=>{
