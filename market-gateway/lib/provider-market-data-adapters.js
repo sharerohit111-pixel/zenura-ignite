@@ -144,6 +144,9 @@ function makeBase(providerId, client, resolveInstrument, now, attestor) {
       const stream=await client.openStream({ ...args, nativeInstrument });
       if (!stream || typeof stream.close !== "function" ||
           (typeof stream.subscribe !== "function" && typeof stream[Symbol.asyncIterator] !== "function")) {
+        if (stream && typeof stream.close === "function") {
+          try { await stream.close(); } catch {}
+        }
         fail("Provider stream transport did not return a closable stream.");
       }
       return { providerId, instrumentId:args.instrumentId, exchange:args.exchange,
