@@ -179,6 +179,16 @@ BEGIN
   SELECT count(*) INTO v_count FROM public.paper_chart_drawings;
   IF v_count<>1 THEN RAISE EXCEPTION 'User A chart drawing SELECT leaked or hid rows: %',v_count; END IF;
 
+  UPDATE public.paper_watchlists SET instrument_keys=ARRAY['NSE_EQ|A_OWN_UPDATED']
+   WHERE user_id=auth.uid() AND name='My Stocks';
+  GET DIAGNOSTICS v_rows=ROW_COUNT;
+  IF v_rows<>1 THEN RAISE EXCEPTION 'User A could not update own watchlist'; END IF;
+
+  UPDATE public.paper_chart_drawings SET is_visible=false
+   WHERE user_id=auth.uid();
+  GET DIAGNOSTICS v_rows=ROW_COUNT;
+  IF v_rows<>1 THEN RAISE EXCEPTION 'User A could not update own chart drawing'; END IF;
+
   UPDATE public.paper_watchlists SET instrument_keys=ARRAY['NSE_EQ|A_UPDATED']
    WHERE user_id='22222222-2222-4222-8222-222222222222';
   GET DIAGNOSTICS v_rows=ROW_COUNT;
@@ -218,6 +228,16 @@ BEGIN
   IF v_count<>1 THEN RAISE EXCEPTION 'User B watchlist SELECT leaked or hid rows: %',v_count; END IF;
   SELECT count(*) INTO v_count FROM public.paper_chart_drawings;
   IF v_count<>1 THEN RAISE EXCEPTION 'User B chart drawing SELECT leaked or hid rows: %',v_count; END IF;
+
+  UPDATE public.paper_watchlists SET instrument_keys=ARRAY['NSE_EQ|B_OWN_UPDATED']
+   WHERE user_id=auth.uid() AND name='My Stocks';
+  GET DIAGNOSTICS v_rows=ROW_COUNT;
+  IF v_rows<>1 THEN RAISE EXCEPTION 'User B could not update own watchlist'; END IF;
+
+  UPDATE public.paper_chart_drawings SET is_visible=true
+   WHERE user_id=auth.uid();
+  GET DIAGNOSTICS v_rows=ROW_COUNT;
+  IF v_rows<>1 THEN RAISE EXCEPTION 'User B could not update own chart drawing'; END IF;
 
   UPDATE public.paper_watchlists SET instrument_keys=ARRAY['NSE_EQ|B_UPDATED']
    WHERE user_id='11111111-1111-4111-8111-111111111111';
