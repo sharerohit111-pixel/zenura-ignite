@@ -58,7 +58,8 @@ function parseAngelOneInstrumentMaster(payload){
   const strike=noStrike?null:nonNegativeNumber(row.strike);
   if(lotSize===null||rawTick===null||(!noStrike&&strike===null)) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
   return Object.freeze({...record,name:text(row.name)||null,underlyingSymbol:text(row.name)||null,expiry:text(row.expiry)||null,
-   lotSize,tickSize:rawTick/100,strikePrice:strike===null?null:strike/100});
+   lotSize,tickSize:rawTick/100,strikePrice:strike===null?null:strike/100,
+   optionType:/((?:CE|PE))$/.exec(text(row.symbol))?.[1]||null});
  }));
 }
 
