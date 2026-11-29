@@ -56,7 +56,7 @@ const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/m
 const {assertUserBrokerFeedsEnabled,userBrokerFeedsEnabled}=require("./lib/user-broker-feed-gate");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
-const {createMarketFeedWebSocketTicketStore}=require("./lib/market-feed-websocket-ticket-store");
+const {createRuntimeMarketFeedWebSocketTicketStore}=require("./lib/market-feed-websocket-ticket-store");
 const {createAuthenticatedMarketFeedFanout}=require("./lib/authenticated-market-feed-fanout");
 const {createUserIsolatedMarketFeedWebSocketProxy}=require("./lib/user-isolated-market-feed-websocket");
 const {createOptionalMarketFeedRuntime}=require("./lib/optional-market-feed-runtime");
@@ -1431,7 +1431,7 @@ async function start(){
   });
   await marketFeedRuntime.ready();
 
-  marketFeedTicketStore=createMarketFeedWebSocketTicketStore();
+  marketFeedTicketStore=createRuntimeMarketFeedWebSocketTicketStore({runtime:marketFeedRuntime});
   marketFeedFanout=createAuthenticatedMarketFeedFanout({
     authenticate:async credential=>{
       if(!credential||typeof credential.userId!=="string"||typeof credential.tenantId!=="string"||
