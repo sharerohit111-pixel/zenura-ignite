@@ -95,6 +95,11 @@ test("rejects symbol mapping from a structurally valid but unattested master", (
     instruments: [Object.freeze({ ...tampered.instruments[0], providerId: "angelone" })],
   };
   assert.throws(() => buildProviderSymbolMap([wrongProvider]), { code: "instrument_master_unverified" });
+  const wrongExchange = {
+    ...tampered,
+    instruments: [Object.freeze({ ...tampered.instruments[0], exchange: "BSE" })],
+  };
+  assert.throws(() => buildProviderSymbolMap([wrongExchange]), { code: "instrument_master_unverified" });
   const missingNativeKey = {
     ...tampered,
     instruments: [Object.freeze({ ...tampered.instruments[0], providerInstrumentKey: "" })],
