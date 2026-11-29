@@ -22,6 +22,7 @@ function attestMaster(master, { sourceUrl = "https://provider.example/master.gz"
     ...master, ...metadata,
     instruments: master.instruments.map(item => Object.freeze({
       ...item,
+      ...metadata,
       sourceSha256: master.sourceSha256,
       sourceDate: master.sourceDate,
       sourceAttestation: Object.freeze({ ...metadata, attestedAtMs: NOW - 500 }),
