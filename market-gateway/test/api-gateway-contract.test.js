@@ -83,3 +83,35 @@ test("gateway error responses redact arbitrary internal messages and constrain m
   assert.match(helpers, /\^\[a-z\]\[a-z0-9_\]\{0,63\}\$/i);
   assert.match(helpers, /Math\.min\(error\.retryAfterSeconds,86400\)/);
 });
+
+
+test("every authenticated async HTTP route uses verified auth and a normalized error boundary", () => {
+  const declarations = [...source.matchAll(/^app\\.(get|post|put|delete|patch)\\("([^"]+)".*$/gm)];
+  assert.ok(declarations.length >= 30, "expected the complete gateway route inventory");
+  for (let index = 0; index < declarations.length; index += 1) {
+    const match = declarations[index];
+    const route = match[2];
+    const start = match.index;
+    const end = declarations[index + 1]?.index ?? source.length;
+    const body = source.slice(start, end);
+    if (route === "/health") continue; // deliberately public liveness endpoint
+    if (route === "/upstox/oauth/callback") {
+      // OAuth callback is intentionally unauthenticated; its one-time state/nonce
+      // validation and fixed redirect result are its authorization boundary.
+      assert.match(body, /consumeUpstoxOAuthCallback|consumeOAuthState|stateStore/);
+      assert.match(body, /finish\\("error"\\)/);
+      continue;
+    }
+    assert.match(body, /await auth\\(req\\)/, route + " must authenticate and consume the verified-user quota");
+    assert.match(body, /sendError\\(res,error,/, route + " must route thrown errors through the redacting response helper");
+  }
+});
+
+test("central error responses never echo arbitrary exception message or stack values", () => {
+  const helperStart = source.indexOf("function sendError(res,error,fallback)");
+  const helperEnd = source.indexOf("function decryptToken", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helper = source.slice(helperStart, helperEnd);
+  assert.doesNotMatch(helper, /error\\.(?:message|stack)/);
+  assert.match(helper, /status===401\\?"Sign in required":fallback/);
+});
