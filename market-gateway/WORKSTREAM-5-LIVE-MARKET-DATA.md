@@ -138,7 +138,7 @@ Official references:
 - **Free API access:** FYERS and Angel One explicitly state free access for their own eligible clients; Upstox Standard is currently no-cost. FYERS Prime and Upstox Plus are paid higher-tier plans. None of these pricing statements establishes S-TRADE's right to display or redistribute the data.
 - **Public S-TRADE use:** all three remain DENY/BLOCKED on current official evidence. Do not enable a provider merely because the endpoint, account or WebSocket works.
 - **Dhan and Zerodha:** excluded and not evaluated.
-- **Engineering status:** existing PR #332 records the uncomposed production router/quota adapter, quote adapter missing-exchange contract mismatch, and unauthenticated instrument-master ingestion provenance. These remain open. Provider-specific heartbeat, auth expiry, 429 behavior, exact freshness and failover need authorized-account integration tests; no such test is claimed here.
+- **Engineering status:** existing PR #332 records the uncomposed production router/quota adapter and unauthenticated instrument-master ingestion provenance. The quote adapter exchange mismatch finding was superseded by source inspection and Chat 117 contract tests. Provider-specific heartbeat, auth expiry, 429 behavior, exact freshness and failover need authorized-account integration tests; no such test is claimed here.
 - **Demo remains synthetic-only:** no live, delayed, cached, historical provider feed or provider-derived fallback may populate Demo. Keep `MARKET_DATA_RIGHTS_APPROVED` and `MARKET_DATA_REGULATORY_APPROVED` false/unset.
 - **Safety:** no paid data purchase, provider credentials, provider connection, real orders, production live-data enablement, hosted writes, deployment, merge, or Crypto changes. This PR remains Draft.
 
