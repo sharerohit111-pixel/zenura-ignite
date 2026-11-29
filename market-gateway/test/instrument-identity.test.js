@@ -25,7 +25,7 @@ function attestMaster(master, { sourceUrl = "https://provider.example/master.gz"
       ...metadata,
       sourceSha256: master.sourceSha256,
       sourceDate: master.sourceDate,
-      sourceAttestation: Object.freeze({ ...metadata, attestedAtMs: NOW - 500 }),
+      sourceAttestation: Object.freeze({ ...metadata, sourceSha256: master.sourceSha256, sourceDate: master.sourceDate, attestedAtMs: NOW - 500 }),
     })),
   };
 }
