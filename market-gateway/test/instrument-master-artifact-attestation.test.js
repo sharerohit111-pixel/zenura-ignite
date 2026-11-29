@@ -47,7 +47,23 @@ test("fails closed when trusted verifier throws", async () => {
   await assert.rejects(attestor.attest(base), { code: "instrument_master_unverified" });
 });
 
-test("rejects caller-provided digest, invalid source URL, date and ingestion identity", async () => {
+test("computes the digest from original bytes and ignores caller-supplied digest metadata", async () => {
+  let verifiedInput;
+  const attestor = createInstrumentMasterArtifactAttestor({
+    verifySourceArtifact: async input => {
+      verifiedInput = input;
+      return { verified: true, authorityId: "a", publicationReference: "p" };
+    },
+  });
+  const forgedDigest = "0".repeat(64);
+  const result = await attestor.attest({ ...base, sourceSha256: forgedDigest, sha256: forgedDigest });
+  const expected = createHash("sha256").update(bytes).digest("hex");
+  assert.notEqual(expected, forgedDigest);
+  assert.equal(verifiedInput.sha256, expected);
+  assert.equal(result.sourceSha256, expected);
+});
+
+test("rejects invalid source URL, date and ingestion identity", async () => {
   const attestor = createInstrumentMasterArtifactAttestor({
     verifySourceArtifact: async () => ({ verified: true, authorityId: "a", publicationReference: "p" }),
   });
@@ -55,4 +71,20 @@ test("rejects caller-provided digest, invalid source URL, date and ingestion ide
   await assert.rejects(attestor.attest({ ...base, sourceDate: "2026-02-31" }), { code: "instrument_master_unverified" });
   await assert.rejects(attestor.attest({ ...base, ingestionId: "x" }), { code: "instrument_master_unverified" });
   await assert.rejects(attestor.attest({ ...base, artifactBytes: Buffer.alloc(0) }), { code: "instrument_master_unverified" });
+});
+
+
+test("fails closed when the attestation clock is invalid", async () => {
+  const attestor = createInstrumentMasterArtifactAttestor({
+    now: () => Number.MAX_SAFE_INTEGER + 1,
+    verifySourceArtifact: async () => ({ verified: true, authorityId: "a", publicationReference: "p" }),
+  });
+  await assert.rejects(attestor.attest(base), { code: "instrument_master_unverified" });
+});
+
+test("fails closed when verifier omits authority or publication evidence", async () => {
+  const attestor = createInstrumentMasterArtifactAttestor({
+    verifySourceArtifact: async () => ({ verified: true, authorityId: " ", publicationReference: "" }),
+  });
+  await assert.rejects(attestor.attest(base), { code: "instrument_master_unverified" });
 });
