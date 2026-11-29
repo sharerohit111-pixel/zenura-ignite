@@ -102,8 +102,8 @@ test("every authenticated async HTTP route uses verified auth and a normalized e
       assert.match(body, /finish\("error"\)/);
       continue;
     }
-    assert.match(body, /await auth\\(req\\)/, route + " must authenticate and consume the verified-user quota");
-    assert.match(body, /sendError\\(res,error,/, route + " must route thrown errors through the redacting response helper");
+    assert.match(body, /await auth\(req\)/, route + " must authenticate and consume the verified-user quota");
+    assert.match(body, /sendError\(res,error,/, route + " must route thrown errors through the redacting response helper");
   }
 });
 
