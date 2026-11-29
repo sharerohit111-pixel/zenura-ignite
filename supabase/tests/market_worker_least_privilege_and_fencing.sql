@@ -1,8 +1,7 @@
 -- Draft regression contract for the direct serviceDb worker ACLs and lease fencing.
 -- Run only in disposable PostgreSQL after the complete canonical migration set.
--- This test is intentionally not wired into CI until the draft ACL migrations are reconciled.
--- It is expected to fail against current draft grants until Futures/Options privileges
--- are narrowed and paper_futures_orders receives the missing worker SELECT grant.
+-- The canonical migrations must grant worker reads only and keep receipt/accounting
+-- mutations behind SECURITY DEFINER RPCs so every write participates in version fencing.
 
 DO $worker_acl_contract$
 DECLARE
@@ -44,7 +43,8 @@ BEGIN
     'paper_option_limit_orders','paper_option_limit_fills'
   ] LOOP
     IF has_table_privilege('service_role','public.'||v_table,'INSERT')
-       OR has_table_privilege('service_role','public.'||v_table,'UPDATE') THEN
+       OR has_table_privilege('service_role','public.'||v_table,'UPDATE')
+       OR has_table_privilege('service_role','public.'||v_table,'TRUNCATE') THEN
       RAISE EXCEPTION 'service_role has unnecessary direct INSERT/UPDATE on %',v_table;
     END IF;
   END LOOP;
@@ -54,17 +54,64 @@ BEGIN
     RAISE EXCEPTION 'service_role has unnecessary direct INSERT on worker state/protective orders';
   END IF;
 
+  -- Accounts and non-worker position/order projections are RPC-only.
+  FOREACH v_table IN ARRAY ARRAY[
+    'paper_accounts','paper_derivative_positions',
+    'paper_derivative_orders','paper_futures_positions'
+  ] LOOP
+    IF has_table_privilege('service_role','public.'||v_table,'SELECT')
+       OR has_table_privilege('service_role','public.'||v_table,'INSERT')
+       OR has_table_privilege('service_role','public.'||v_table,'UPDATE')
+       OR has_table_privilege('service_role','public.'||v_table,'DELETE')
+       OR has_table_privilege('service_role','public.'||v_table,'TRUNCATE') THEN
+      RAISE EXCEPTION 'service_role has direct table access to RPC-only portfolio table %',v_table;
+    END IF;
+  END LOOP;
+
   IF has_table_privilege('anon','public.paper_market_worker_state','UPDATE')
      OR has_table_privilege('authenticated','public.paper_market_worker_state','UPDATE')
      OR has_table_privilege('anon','public.paper_protective_orders','UPDATE')
      OR has_table_privilege('authenticated','public.paper_protective_orders','UPDATE') THEN
     RAISE EXCEPTION 'A client role has private worker UPDATE privileges';
   END IF;
+
+  -- Append-only receipt tables are read-only to the gateway service role.
+  -- SECURITY DEFINER transaction/settlement RPCs retain owner privileges.
+  FOREACH v_table IN ARRAY ARRAY[
+    'paper_equity_fills','paper_equity_cash_ledger',
+    'paper_futures_fills','paper_option_limit_fills',
+    'paper_option_expiry_settlements'
+  ] LOOP
+    IF has_table_privilege('service_role','public.'||v_table,'INSERT')
+       OR has_table_privilege('service_role','public.'||v_table,'UPDATE')
+       OR has_table_privilege('service_role','public.'||v_table,'DELETE')
+       OR has_table_privilege('service_role','public.'||v_table,'TRUNCATE') THEN
+      RAISE EXCEPTION 'service_role can bypass the atomic writer for receipt table %',v_table;
+    END IF;
+  END LOOP;
+
+  -- Futures risk/settlement state and events are only mutated through guarded RPCs.
+  FOREACH v_table IN ARRAY ARRAY[
+    'paper_futures_settlement_state','paper_futures_risk_state','paper_futures_risk_events'
+  ] LOOP
+    IF has_table_privilege('service_role','public.'||v_table,'INSERT')
+       OR has_table_privilege('service_role','public.'||v_table,'UPDATE')
+       OR has_table_privilege('service_role','public.'||v_table,'DELETE')
+       OR has_table_privilege('service_role','public.'||v_table,'TRUNCATE') THEN
+      RAISE EXCEPTION 'service_role can bypass the guarded Futures accounting writer for %',v_table;
+    END IF;
+  END LOOP;
+
+  IF has_sequence_privilege('service_role','public.paper_option_limit_fills_fill_id_seq','USAGE')
+     OR has_sequence_privilege('service_role','public.paper_option_limit_fills_fill_id_seq','UPDATE') THEN
+    RAISE EXCEPTION 'service_role has direct Options fill sequence privileges';
+  END IF;
 END
 $worker_acl_contract$;
 
 -- Exercise the actual SECURITY DEFINER lease RPC under service_role. A stale token
 -- must neither release the current lease nor write the worker cursor.
+BEGIN;
 SET LOCAL ROLE service_role;
 
 DO $worker_lease_fencing$
@@ -124,6 +171,7 @@ END
 $worker_lease_fencing$;
 
 RESET ROLE;
+COMMIT;
 
 DO $worker_rpc_acl$
 DECLARE
