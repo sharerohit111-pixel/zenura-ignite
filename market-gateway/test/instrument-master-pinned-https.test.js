@@ -13,7 +13,7 @@ test("rejects private, loopback, link-local, shared and special-use IPv4 ranges"
 });
 
 test("rejects non-global and special-use IPv6 ranges",()=>{
- for(const ip of ["::","::1","fe80::1","fc00::1","ff02::1","2001:db8::1","2001:2::1","2001:10::1","2002::1","3fff::1"]) assert.equal(isPublicAddress(ip),false,ip);
+ for(const ip of ["::","::1","fe80::1","fc00::1","ff02::1","2001:db8::1","2001:20::1","2001:2::1","2001:10::1","2002::1","3fff::1"]) assert.equal(isPublicAddress(ip),false,ip);
 });
 
 test("normalizes dotted and hexadecimal IPv4-mapped IPv6 before classification",()=>{
