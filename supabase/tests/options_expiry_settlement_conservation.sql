@@ -64,7 +64,7 @@ BEGIN
   v_now:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
   v_verified:=v_now;
   v_settlement_timestamp:=floor(extract(epoch from
-    ((v_expiry::timestamp+time '16:00') at time zone 'Asia/Kolkata'))*1000)::bigint;
+    ((v_expiry+time '16:00') at time zone 'Asia/Kolkata'))*1000)::bigint;
   v_ce_hash:=encode(extensions.digest(convert_to(v_ce_content,'UTF8'),'sha256'),'hex');
   v_pe_hash:=encode(extensions.digest(convert_to(v_pe_content,'UTF8'),'sha256'),'hex');
   v_ce_id:=encode(extensions.digest(convert_to('CE|EXPIRY_CE_FIXTURE|'||v_expiry::text,'UTF8'),'sha256'),'hex');
