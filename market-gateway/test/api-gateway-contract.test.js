@@ -86,7 +86,7 @@ test("gateway error responses redact arbitrary internal messages and constrain m
 
 
 test("every authenticated async HTTP route uses verified auth and a normalized error boundary", () => {
-  const declarations = [...source.matchAll(/^app\\.(get|post|put|delete|patch)\\("([^"]+)".*$/gm)];
+  const declarations = [...source.matchAll(/^app\.(get|post|put|delete|patch)\("([^"]+)".*$/gm)];
   assert.ok(declarations.length >= 30, "expected the complete gateway route inventory");
   for (let index = 0; index < declarations.length; index += 1) {
     const match = declarations[index];
@@ -99,7 +99,7 @@ test("every authenticated async HTTP route uses verified auth and a normalized e
       // OAuth callback is intentionally unauthenticated; its one-time state/nonce
       // validation and fixed redirect result are its authorization boundary.
       assert.match(body, /consume_upstox_oauth_state/);
-      assert.match(body, /finish\\("error"\\)/);
+      assert.match(body, /finish\("error"\)/);
       continue;
     }
     assert.match(body, /await auth\\(req\\)/, route + " must authenticate and consume the verified-user quota");
@@ -112,6 +112,6 @@ test("central error responses never echo arbitrary exception message or stack va
   const helperEnd = source.indexOf("function decryptToken", helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart);
   const helper = source.slice(helperStart, helperEnd);
-  assert.doesNotMatch(helper, /error\\.(?:message|stack)/);
-  assert.match(helper, /status===401\\?"Sign in required":fallback/);
+  assert.doesNotMatch(helper, /error\.(?:message|stack)/);
+  assert.match(helper, /status===401\?"Sign in required":fallback/);
 });
