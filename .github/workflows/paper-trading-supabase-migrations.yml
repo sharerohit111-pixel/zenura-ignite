@@ -123,7 +123,8 @@ jobs:
         run: |
           node --check market-gateway/lib/fyers-oauth.js
           node --check market-gateway/lib/angel-one-token-refresh.js
-          node --test market-gateway/test/broker-oauth-http-e2e.test.js market-gateway/test/fyers-oauth.test.js market-gateway/test/angel-one-token-refresh.test.js market-gateway/test/broker-oauth-route-failure.test.js market-gateway/test/angel-one-token-refresh-http-e2e.test.js market-gateway/test/angel-one-session-http-e2e.test.js
+          node --check market-gateway/lib/upstox-oauth-router.js
+          node --test market-gateway/test/broker-oauth-http-e2e.test.js market-gateway/test/fyers-oauth.test.js market-gateway/test/angel-one-token-refresh.test.js market-gateway/test/broker-oauth-route-failure.test.js market-gateway/test/angel-one-token-refresh-http-e2e.test.js market-gateway/test/angel-one-session-http-e2e.test.js market-gateway/test/upstox-oauth-http-e2e.test.js
       - name: Build production gateway image and verify Firebase is absent
         run: |
           set -euo pipefail
