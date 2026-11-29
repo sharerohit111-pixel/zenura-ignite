@@ -103,6 +103,8 @@ function createCentralMarketFeed({
   transport,
   assertRightsApproved,
   resolveProviderEntitlement,
+  entitlementMode = "shared_vendor",
+  resolveUserBrokerSessionEntitlement,
   clock = () => Date.now(),
   maxPendingEvents = MAX_PENDING_EVENTS,
   onStatus = () => {},
@@ -116,8 +118,10 @@ function createCentralMarketFeed({
   if (!transport || typeof transport.publish !== "function") {
     throw new TypeError("Central feed transport must expose publish(channel, event).");
   }
-  if (typeof assertRightsApproved !== "function" ||
-      typeof resolveProviderEntitlement !== "function" ||
+  const privateBrokerSessionMode = entitlementMode === "per_user_broker_session";
+  if ((!privateBrokerSessionMode && typeof assertRightsApproved !== "function") ||
+      (privateBrokerSessionMode && typeof resolveUserBrokerSessionEntitlement !== "function") ||
+      (!privateBrokerSessionMode && typeof resolveProviderEntitlement !== "function") ||
       typeof clock !== "function" || typeof onStatus !== "function" ||
       !Number.isSafeInteger(maxPendingEvents) || maxPendingEvents < 1 ||
       maxPendingEvents > MAX_PENDING_EVENTS) {
@@ -179,7 +183,7 @@ function createCentralMarketFeed({
     const previous = eventQueues.get(queueKey) || Promise.resolve();
     const task = previous.catch(() => false).then(async () => {
       if (state !== "running" || runId !== generation) return false;
-      assertRightsApproved();
+      if (!privateBrokerSessionMode) assertRightsApproved();
       if (!input || typeof input !== "object" || input.providerId !== provider.providerId) {
         fail("Central feed event provider attribution mismatch.", "invalid_market_data", 409);
       }
@@ -205,7 +209,9 @@ function createCentralMarketFeed({
           (input.tenantId !== undefined && input.tenantId !== feedPrincipal.tenantId)) {
         fail("Provider event principal does not match its isolated feed session.", "market_feed_principal_mismatch", 403);
       }
-      const entitlement = privateBrokerSessionMode\n        ? await resolveUserBrokerSessionEntitlement({ principal: feedPrincipal, userId: feedPrincipal.userId, tenantId: feedPrincipal.tenantId, providerId: provider.providerId, instrumentId: input.instrumentId, exchange })\n        : await resolveProviderEntitlement({
+      const entitlement = privateBrokerSessionMode
+        ? await resolveUserBrokerSessionEntitlement({ principal: feedPrincipal, userId: feedPrincipal.userId, tenantId: feedPrincipal.tenantId, providerId: provider.providerId, instrumentId: input.instrumentId, exchange })
+        : await resolveProviderEntitlement({
         principal: feedPrincipal,
         userId: feedPrincipal.userId,
         tenantId: feedPrincipal.tenantId,
@@ -213,7 +219,9 @@ function createCentralMarketFeed({
         instrumentId: input.instrumentId,
         exchange,
       });
-      if (privateBrokerSessionMode\n        ? !(entitlement && entitlement.mode === "per_user_broker_session" && entitlement.approved === true && entitlement.paperTradingAllowed === true && entitlement.redistributionAllowed === false && typeof entitlement.reference === "string" && entitlement.reference.trim())\n        : !validEntitlement(entitlement)) {
+      if (privateBrokerSessionMode
+        ? !(entitlement && entitlement.mode === "per_user_broker_session" && entitlement.approved === true && entitlement.paperTradingAllowed === true && entitlement.redistributionAllowed === false && typeof entitlement.reference === "string" && entitlement.reference.trim())
+        : !validEntitlement(entitlement)) {
         fail("Central feed provider entitlement is missing or not approved.", "market_data_entitlement_denied", 403);
       }
       if (state !== "running" || runId !== generation) return false;
@@ -237,8 +245,10 @@ function createCentralMarketFeed({
           tenantId: feedPrincipal.tenantId,
           providerId: provider.providerId,
           entitlementReference: entitlement.reference,
-          rightsApprovalReference: entitlement.rightsApprovalReference,
-          regulatoryApprovalReference: entitlement.regulatoryApprovalReference,
+          ...(privateBrokerSessionMode ? {} : {
+            rightsApprovalReference: entitlement.rightsApprovalReference,
+            regulatoryApprovalReference: entitlement.regulatoryApprovalReference,
+          }),
         }));
       } catch (error) {
         if (state === "running" && runId === generation) {
@@ -277,14 +287,16 @@ function createCentralMarketFeed({
     const runId = ++generation;
     status("starting");
     try {
-      assertRightsApproved();
+      if (!privateBrokerSessionMode) assertRightsApproved();
       const health = await provider.getHealth();
       if (runId !== generation || state === "stopped") return false;
       if (!health || health.healthy !== true) fail("Central feed provider health check failed.", "provider_unavailable");
       const authorizedInstruments = [];
       for (const item of selected) {
-        assertRightsApproved();
-        const entitlement = await resolveProviderEntitlement({
+        if (!privateBrokerSessionMode) assertRightsApproved();
+        const entitlement = privateBrokerSessionMode
+          ? await resolveUserBrokerSessionEntitlement({ principal: feedPrincipal, userId: feedPrincipal.userId, tenantId: feedPrincipal.tenantId, providerId: provider.providerId, instrumentId: item.instrumentId, exchange: item.exchange })
+          : await resolveProviderEntitlement({
           principal: feedPrincipal,
           userId: feedPrincipal.userId,
           tenantId: feedPrincipal.tenantId,
@@ -293,7 +305,9 @@ function createCentralMarketFeed({
           exchange: item.exchange,
         });
         if (runId !== generation || state === "stopped") return false;
-        if (privateBrokerSessionMode\n          ? !(entitlement && entitlement.mode === "per_user_broker_session" && entitlement.approved === true && entitlement.paperTradingAllowed === true && entitlement.redistributionAllowed === false && typeof entitlement.reference === "string" && entitlement.reference.trim())\n          : !validEntitlement(entitlement)) {
+        if (privateBrokerSessionMode
+          ? !(entitlement && entitlement.mode === "per_user_broker_session" && entitlement.approved === true && entitlement.paperTradingAllowed === true && entitlement.redistributionAllowed === false && typeof entitlement.reference === "string" && entitlement.reference.trim())
+          : !validEntitlement(entitlement)) {
           fail("Central feed provider entitlement is missing for " + item.instrumentId + ".", "market_data_entitlement_denied", 403);
         }
         authorizedInstruments.push(Object.freeze({
