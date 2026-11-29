@@ -31,6 +31,7 @@ test("Upstox adapter normalizes V3 quote, candles, depth and stream handle",asyn
  const adapter=createUpstoxMarketDataAdapter({client:clientFor("upstox",upQuote),resolveInstrument:async()=>upNative,attestor,now:()=>NOW});
  const q=await adapter.getQuote(args);assert.equal(q.lastPricePaise,12345);assert.equal(q.providerId,"upstox");assert.equal(q.exchange,args.exchange);
  assert.equal(normalizeMarketDataSnapshot(q,{expectedProviderId:"upstox",expectedInstrumentId:args.instrumentId,nowMs:NOW,maxAgeMs:15000}).exchange,args.exchange);
+ const master=await adapter.getInstrumentMaster(args);assert.equal(master.instruments.length,1);assert.equal(master.authorityId,"test-authority");assert.equal(master.instruments[0].sourceSha256,master.sourceSha256);
  const d=await adapter.getDepth(args);assert.equal(d.bids[0].pricePaise,12340);assert.equal(d.asks[0].quantity,12);
  const c=await adapter.getCandles(args);assert.equal(c.candles[0].closePaise,12400);
  assert.equal((await adapter.getHealth()).healthy,true);
@@ -43,6 +44,15 @@ test("Angel One adapter normalizes documented FULL quote, OHLC candles and depth
  const d=await adapter.getDepth(args);assert.equal(d.bids[0].pricePaise,12340);
  const c=await adapter.getCandles(args);assert.equal(c.candles[0].volume,100);
 });
+test("provider master adapters fail closed without raw capture and trusted attestor",async()=>{
+ const c=clientFor("upstox",upQuote);let normalized=0;c.normalizeInstrument=row=>{normalized++;return row;};
+ const noAttestor=createUpstoxMarketDataAdapter({client:c,resolveInstrument:async()=>upNative,now:()=>NOW});
+ await assert.rejects(noAttestor.getInstrumentMaster(args),{code:"instrument_master_unverified"});assert.equal(normalized,0);
+ const parsedOnly={...c,downloadInstrumentMasterArtifact:async()=>[{instrumentId:args.instrumentId,exchange:"NSE"}]};
+ const noCapture=createAngelOneMarketDataAdapter({client:parsedOnly,resolveInstrument:async()=>angelNative,attestor,now:()=>NOW});
+ await assert.rejects(noCapture.getInstrumentMaster(args));
+});
+
 test("rejects stale/future quotes and malformed provider envelopes",async()=>{
  const stale=createUpstoxMarketDataAdapter({client:clientFor("upstox",()=>({status:"success",data:{"key":{instrument_token:upNative.instrumentKey,last_price:123.45,timestamp:new Date(NOW-16000).toISOString(),last_trade_time:String(NOW-100)}}})),resolveInstrument:async()=>upNative,now:()=>NOW});
  await assert.rejects(stale.getQuote(args),{code:"stale_market_data"});
