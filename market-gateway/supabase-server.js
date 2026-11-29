@@ -248,6 +248,14 @@ async function getUpstoxAccessToken(userId){
   if(!connectionUsable(connection))throw Object.assign(new Error("Upstox token expired. Reconnect your account."),{status:403});
   return {token:decryptToken(connection.tokenCiphertext),connection};
 }
+async function getUpstoxBrokerFeedAccessToken(userId){
+  // Private, user-isolated broker feed sessions use the authenticated user's
+  // own active connection; the shared-vendor REST rights gate remains intact.
+  const connection=await getConnection(userId);
+  if(!connection||!connectionUsable(connection))
+    throw Object.assign(new Error("The authenticated user's Upstox broker session is unavailable."),{status:403,code:"upstox_broker_session_unavailable"});
+  return decryptToken(connection.tokenCiphertext);
+}
 async function getQuote(accessToken,instrumentKey){
   assertUserBrokerFeedsEnabled(process.env);
   assertMarketDataRightsApproved(process.env);
@@ -1538,7 +1546,7 @@ async function start(){
     providerId:args.providerId,instrumentId:args.instrumentId,exchange:args.exchange||canonicalExchange(args.instrumentId),
   });
   const upstoxSocket=createUpstoxAuthenticatedSocketClient({
-    getAccessToken:async userId=>(await getUpstoxAccessToken(userId)).token,
+    getAccessToken:getUpstoxBrokerFeedAccessToken,
     fetchProvider,readProviderJson,FeedResponse,
   });
   const brokerEncryptionKey=process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY;
