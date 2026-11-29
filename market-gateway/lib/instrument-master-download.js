@@ -3,6 +3,7 @@ const {createHash}=require("node:crypto");
 const {gunzipSync}=require("node:zlib");
 const {createPinnedHttpsFetch,resolvePublicAddress}=require("./instrument-master-pinned-https");
 const {fetchApprovedInstrumentMaster}=require("./instrument-master-url-policy");
+const {UPSTOX_INSTRUMENT_MASTER_URLS,ANGEL_ONE_INSTRUMENT_MASTER_URLS,FYERS_INSTRUMENT_MASTER_URLS}=require("./instrument-master-provider-sources");
 
 const MAX_COMPRESSED_BYTES=64*1024*1024;
 const MAX_DECOMPRESSED_BYTES=256*1024*1024;
@@ -176,9 +177,22 @@ async function downloadApprovedInstrumentMasterArtifact(sourceUrl,{
  return downloadInstrumentMasterArtifact(response,{maxCompressedBytes,maxDecompressedBytes,now});
 }
 
+async function downloadApprovedUpstoxInstrumentMasterArtifact(sourceUrl,options={}) {
+ return downloadApprovedInstrumentMasterArtifact(sourceUrl,{...options,approvedSources:UPSTOX_INSTRUMENT_MASTER_URLS});
+}
+async function downloadApprovedAngelOneInstrumentMasterArtifact(sourceUrl,options={}) {
+ return downloadApprovedInstrumentMasterArtifact(sourceUrl,{...options,approvedSources:ANGEL_ONE_INSTRUMENT_MASTER_URLS});
+}
+async function downloadApprovedFyersInstrumentMasterArtifact(sourceUrl,options={}) {
+ return downloadApprovedInstrumentMasterArtifact(sourceUrl,{...options,approvedSources:FYERS_INSTRUMENT_MASTER_URLS});
+}
+
 module.exports={
  downloadInstrumentMaster,
  downloadApprovedInstrumentMasterArtifact,
+ downloadApprovedUpstoxInstrumentMasterArtifact,
+ downloadApprovedAngelOneInstrumentMasterArtifact,
+ downloadApprovedFyersInstrumentMasterArtifact,
  parseInstrumentMaster,
  downloadInstrumentMasterArtifact,
  attestDownloadedInstrumentMasterArtifact,
