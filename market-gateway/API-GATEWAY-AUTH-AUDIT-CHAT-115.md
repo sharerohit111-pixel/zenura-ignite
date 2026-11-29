@@ -40,22 +40,28 @@ Added deterministic `created_at DESC, order_id DESC` keyset pagination, tenant-s
 - `GET /paper/derivative/orders` (Options MARKET history)
 - `GET /paper/futures/orders`
 
-The cursor validates timestamps and supported immutable order-ID forms (64-hex IDs or UUIDs). Queries always retain `eq("user_id", verifiedUser.id)`. Cursor tampering can affect a caller's own page position but cannot widen the tenant filter.
+The cursor validates timestamps and supported immutable order-ID forms (64-hex IDs or UUIDs). Queries always retain `.eq("user_id", verifiedUser.id)`. Cursor tampering can affect a caller's own page position but cannot widen the tenant filter.
+
+### 5. Central error-response hardening
+- Central `sendError` no longer serializes arbitrary provider/database/runtime `error.message` values.
+- Status values are constrained to HTTP 400–599 (with timeout/abort mapped to 504); public error codes and `Retry-After` are bounded/validated.
+- The fixed, non-sensitive 401 response remains `Sign in required`.
+- **Scope limitation:** direct route responses outside the central helper and all route-specific error paths still need a complete route-wide review. This central fix is not evidence that every endpoint has been audited.
 
 ## Remaining findings / release blockers
 1. **P1 — Premium/Trial live-data enforcement is disabled in the Production deployment workflow.** Do not represent Premium/Trial live-data access as production-enforced until the migration, deployment flag and positive/negative entitlement checks are reviewed together. This PR does not enable it.
 2. **P2 — IP-based quotas are not implemented.** The new shared quota protects authenticated user routes. Unauthenticated OAuth callbacks still rely on one-time state/nonce validation; add trusted-proxy IP limits before broad exposure.
-3. **P2 — Error normalization/redaction remains partial.** `sendError` still returns messages for status-bearing errors. Perform a route-wide review for SQL/provider/token leakage and migrate to stable public error codes/messages with correlation IDs.
-4. **P2 — Full HTTP authorization matrix remains incomplete.** Existing runtime/RLS coverage is retained, but add end-to-end unauthenticated, expired-token, User A/User B isolation, malformed-body, replay, quota and response-redaction tests across every route.
-5. **P2 — Query-plan/concurrent pagination verification remains.** The keyset route contracts and cursor unit tests pass; validate indexes/query plans and pagination under concurrent inserts/deletes on disposable PostgreSQL with realistic row counts.
+3. **P2 — Full HTTP authorization matrix remains incomplete.** Existing runtime/RLS coverage is retained, but add end-to-end unauthenticated, expired-token, User A/User B isolation, malformed-body, replay, quota and response-redaction tests across every route.
+4. **P2 — Query-plan/concurrent pagination verification remains.** The keyset route contracts and cursor unit tests pass; validate indexes/query plans and pagination under concurrent inserts/deletes on disposable PostgreSQL with realistic row counts.
 
 ## Validation evidence
-- GitHub Actions run **46217784785** — Paper Trading Supabase SQL smoke test — **success** on exact code head `eeaeb6f5464582efd8c46f1c4b118e9b765ab167`.
-- Complete market-gateway regression suite: **845 tests, 808 passed, 0 failed, 37 skipped**.
-- Disposable PostgreSQL migration suite passed, including new API quota policy/RLS/locking checks and boundary test.
-- Concurrent API quota test passed: **5 allowed / 15 denied** from 20 concurrent independent database sessions.
-- Gateway Docker build, Firebase dependency-boundary checks, Supabase runtime/token tests and the existing SQL regression suite all passed in the same workflow.
-- Earlier exact-head run `46217662479` exposed the API test syntax issue and test mock missing the quota RPC; both were fixed before the successful run.
+- GitHub Actions run **46218529308** — Paper Trading Supabase SQL smoke test — **success** on code head `8a5dc14b6e3211a05680fe60ad852015e9d21fac`.
+- Complete market-gateway regression suite: **846 tests, 809 passed, 0 failed, 37 skipped**.
+- Disposable PostgreSQL migration suite passed, including ordered draft migrations, new API quota policy/RLS/locking checks and boundary tests.
+- Concurrent authenticated API quota test passed: **5 allowed / 15 denied** from 20 concurrent independent database sessions.
+- Gateway Docker build, Firebase dependency-boundary checks, Supabase runtime/token security checks, transaction/derivative regression tests and the existing SQL regression suite all passed.
+- All 75 workflow steps completed successfully. The disposable database emitted expected exception logs from negative/race-path assertions; workflow steps completed successfully.
+- A documentation-only follow-up commit updates this report and will receive its own CI run; the evidence above is for the preceding code head.
 
 ## Safety
 - PR remains Draft; no merge.
