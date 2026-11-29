@@ -226,7 +226,9 @@ jobs:
               bash supabase/tests/protective_reservation_orphan_migration.sh "$migration"
             fi
             echo "Applying $migration"
-            psql -v ON_ERROR_STOP=1 -f "$migration"
+            # Each versioned migration is an atomic unit: a failed statement must
+            # roll back every earlier statement in that same file.
+            psql --single-transaction -v ON_ERROR_STOP=1 -f "$migration"
             applied_count=$((applied_count + 1))
           done
           if [[ "$applied_count" -ne 45 ]]; then
@@ -235,6 +237,81 @@ jobs:
           fi
           psql -v ON_ERROR_STOP=1 -f supabase/tests/protective_reservation_backfill_assertions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/hosted_upgrade_assertions.sql
+      - name: Rehearse independent clean-database installation and migration atomicity
+        run: |
+          set -euo pipefail
+          fresh_db=paper_trading_fresh_install_test
+          createdb "$fresh_db"
+          PGDATABASE="$fresh_db" psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+          CREATE FUNCTION auth.uid()
+          RETURNS uuid
+          LANGUAGE sql
+          STABLE
+          AS $uid$
+            SELECT NULLIF(COALESCE(
+              current_setting('request.jwt.claim.sub', true),
+              (NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+            ), '')::uuid
+          $uid$;
+          GRANT USAGE ON SCHEMA auth TO authenticated, service_role;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated, service_role;
+          CREATE FUNCTION public.rls_auto_enable()
+          RETURNS event_trigger
+          LANGUAGE plpgsql
+          SECURITY DEFINER
+          SET search_path = pg_catalog
+          AS $fixture$
+          BEGIN
+            RETURN;
+          END
+          $fixture$;
+          GRANT EXECUTE ON FUNCTION public.rls_auto_enable() TO PUBLIC;
+          SQL
+          fresh_count=0
+          for migration in supabase/migrations/*.sql; do
+            echo "Fresh install applying $migration"
+            PGDATABASE="$fresh_db" psql --single-transaction -v ON_ERROR_STOP=1 -f "$migration"
+            fresh_count=$((fresh_count + 1))
+          done
+          if [[ "$fresh_count" -ne 45 ]]; then
+            echo "Expected 45 migrations in independent clean install, found $fresh_count" >&2
+            exit 1
+          fi
+          PGDATABASE="$fresh_db" psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $fresh_schema$
+          BEGIN
+            IF to_regclass('public.paper_accounts') IS NULL
+               OR to_regclass('public.paper_equity_positions') IS NULL
+               OR to_regclass('public.paper_futures_orders') IS NULL
+               OR to_regclass('public.paper_protective_orders') IS NULL THEN
+              RAISE EXCEPTION 'Fresh install is missing a required Paper Trading table';
+            END IF;
+            IF to_regprocedure('public.execute_paper_equity_protective_fill(uuid,text,text,bigint,bigint,bigint)') IS NULL
+               OR to_regprocedure('public.execute_paper_futures_limit_fill(text,text,integer,integer,bigint,bigint,bigint,integer,integer,bigint,bigint,bigint)') IS NULL THEN
+              RAISE EXCEPTION 'Fresh install is missing a required accounting RPC';
+            END IF;
+          END
+          $fresh_schema$;
+          SQL
+          # Prove that the exact psql transaction mode used above does not leave
+          # earlier statements committed when a later statement in one migration fails.
+          if PGDATABASE="$fresh_db" psql --single-transaction -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public.migration_atomicity_probe(id integer PRIMARY KEY);
+          INSERT INTO public.migration_atomicity_probe VALUES (1);
+          SELECT 1/0;
+          SQL
+          then
+            echo "Injected failure unexpectedly succeeded" >&2
+            exit 1
+          fi
+          if PGDATABASE="$fresh_db" psql -Atqc "SELECT to_regclass('public.migration_atomicity_probe') IS NULL" | grep -qx t; then
+            echo "Atomic rollback probe passed: failed transaction left no table."
+          else
+            echo "Atomic rollback probe failed: partial DDL survived injected failure." >&2
+            exit 1
+          fi
       - name: Verify least-privilege Supabase market gateway service-role grants
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/market_gateway_service_role_grants.sql
       - name: Verify distributed per-user API rate-limit budgets and RPC isolation
@@ -1630,6 +1707,30 @@ jobs:
           INSERT INTO public.paper_watchlists(user_id,name,instrument_keys)
           VALUES ('22222222-2222-4222-8222-222222222222','NIFTY',ARRAY['NSE_EQ|TEST001'])
           ON CONFLICT (user_id,name) DO NOTHING;
+          INSERT INTO public.paper_futures_positions(
+            user_id,instrument_key,trading_symbol,exchange,segment,expiry,product,
+            lot_size,tick_size_paise,net_quantity,average_price_paise
+          ) VALUES (
+            '22222222-2222-4222-8222-222222222222','NSE_FO|FUT_RLS','FUT_RLS',
+            'NSE','NSE_FO',current_date+5,'INTRADAY',25,5,25,10000
+          ) ON CONFLICT (user_id,instrument_key) DO NOTHING;
+          INSERT INTO public.paper_futures_orders(
+            order_id,user_id,request_fingerprint,instrument_key,trading_symbol,
+            exchange,segment,expiry,lot_size,tick_size_paise,side,product,order_type,status,
+            quantity,limit_price_paise,filled_quantity,remaining_quantity
+          ) VALUES (
+            repeat('f123456789abcdef',4),'22222222-2222-4222-8222-222222222222',repeat('e123456789abcdef',4),
+            'NSE_FO|FUT_RLS','FUT_RLS','NSE','NSE_FO',current_date+5,25,5,
+            'BUY','INTRADAY','LIMIT','PENDING',25,10000,0,25
+          ) ON CONFLICT (order_id) DO NOTHING;
+          INSERT INTO public.paper_protective_orders(
+            order_id,user_id,asset_class,instrument_key,product,side,
+            trigger_type,trigger_direction,trigger_price_paise,quantity,status
+          ) VALUES (
+            '33333333-3333-4333-8333-333333333333',
+            '22222222-2222-4222-8222-222222222222','EQUITY','NSE_EQ|RLS',
+            'DELIVERY','SELL','STOP_LOSS','AT_OR_BELOW',9500,1,'ACTIVE'
+          ) ON CONFLICT (order_id) DO NOTHING;
           SET ROLE authenticated;
           SELECT set_config('request.jwt.claims','{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',false);
           DO $$
@@ -1639,7 +1740,10 @@ jobs:
                OR (SELECT count(*) FROM public.paper_derivative_positions) <> 0
                OR (SELECT count(*) FROM public.paper_orders) <> 0
                OR (SELECT count(*) FROM public.paper_derivative_orders) <> 0
-               OR (SELECT count(*) FROM public.paper_watchlists) <> 0 THEN
+               OR (SELECT count(*) FROM public.paper_watchlists) <> 0
+               OR (SELECT count(*) FROM public.paper_futures_positions) <> 0
+               OR (SELECT count(*) FROM public.paper_futures_orders) <> 0
+               OR (SELECT count(*) FROM public.paper_protective_orders) <> 0 THEN
               RAISE EXCEPTION 'User one can read another tenant row or cannot read own account';
             END IF;
             BEGIN
@@ -1658,14 +1762,20 @@ jobs:
                OR (SELECT count(*) FROM public.paper_derivative_positions) = 0
                OR (SELECT count(*) FROM public.paper_orders) = 0
                OR (SELECT count(*) FROM public.paper_derivative_orders) = 0
-               OR (SELECT count(*) FROM public.paper_watchlists) = 0 THEN
-              RAISE EXCEPTION 'User two own-row counts: accounts %, equity %, derivatives %, orders %, derivative_orders %, watchlists %',
+               OR (SELECT count(*) FROM public.paper_watchlists) = 0
+               OR (SELECT count(*) FROM public.paper_futures_positions) = 0
+               OR (SELECT count(*) FROM public.paper_futures_orders) = 0
+               OR (SELECT count(*) FROM public.paper_protective_orders) = 0 THEN
+              RAISE EXCEPTION 'User two own-row counts: accounts %, equity %, derivatives %, orders %, derivative_orders %, watchlists %, futures_positions %, futures_orders %, protective_orders %',
                 (SELECT count(*) FROM public.paper_accounts),
                 (SELECT count(*) FROM public.paper_equity_positions),
                 (SELECT count(*) FROM public.paper_derivative_positions),
                 (SELECT count(*) FROM public.paper_orders),
                 (SELECT count(*) FROM public.paper_derivative_orders),
-                (SELECT count(*) FROM public.paper_watchlists);
+                (SELECT count(*) FROM public.paper_watchlists),
+                (SELECT count(*) FROM public.paper_futures_positions),
+                (SELECT count(*) FROM public.paper_futures_orders),
+                (SELECT count(*) FROM public.paper_protective_orders);
             END IF;
           END
           $$;
@@ -1847,6 +1957,113 @@ jobs:
           END
           $$;
           SQL
+
+      - name: Rehearse real migration failure, retry and snapshot restoration on disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          recovery_db=paper_trading_failure_recovery_test
+          restored_db=paper_trading_snapshot_restore_test
+          migration=supabase/migrations/20261122124500_retire_paper_investing.sql
+          failed_migration="$RUNNER_TEMP/retire_paper_investing_injected_failure.sql"
+          retry_migration="$RUNNER_TEMP/retire_paper_investing_retry.sql"
+          snapshot="$RUNNER_TEMP/paper_trading_hosted_baseline.dump"
+
+          createdb "$recovery_db"
+          PGDATABASE="$recovery_db" psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+          CREATE FUNCTION auth.uid()
+          RETURNS uuid LANGUAGE sql STABLE
+          AS $uid$
+            SELECT NULLIF(COALESCE(
+              current_setting('request.jwt.claim.sub', true),
+              (NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+            ), '')::uuid
+          $uid$;
+          GRANT USAGE ON SCHEMA auth TO authenticated, service_role;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated, service_role;
+          CREATE FUNCTION public.rls_auto_enable()
+          RETURNS event_trigger LANGUAGE plpgsql SECURITY DEFINER
+          SET search_path=pg_catalog
+          AS $fixture$ BEGIN RETURN; END $fixture$;
+          GRANT EXECUTE ON FUNCTION public.rls_auto_enable() TO PUBLIC;
+          CREATE TABLE public.migration_rehearsal_history(version text PRIMARY KEY);
+          SQL
+
+          baseline_count=0
+          for candidate in supabase/migrations/*.sql; do
+            if [[ "$candidate" == "$migration" ]]; then break; fi
+            PGDATABASE="$recovery_db" psql --single-transaction -v ON_ERROR_STOP=1 -f "$candidate"
+            baseline_count=$((baseline_count + 1))
+          done
+          if [[ "$baseline_count" -ne 15 ]]; then
+            echo "Expected exactly 15 hosted-baseline migrations, found $baseline_count" >&2
+            exit 1
+          fi
+
+          # Capture a disposable, pre-upgrade baseline snapshot for restore testing.
+          PGDATABASE="$recovery_db" pg_dump --format=custom --no-owner --no-acl --file="$snapshot"
+          cp "$migration" "$failed_migration"
+          printf "\nINSERT INTO public.migration_rehearsal_history(version) VALUES ('20261122124500');\nSELECT 1/0;\n" >> "$failed_migration"
+
+          # The real migration executes, then the injected error must roll back
+          # its DROP statements and the simulated migration-history insert.
+          if PGDATABASE="$recovery_db" psql --single-transaction -v ON_ERROR_STOP=1 -f "$failed_migration"; then
+            echo "Injected post-migration failure unexpectedly succeeded" >&2
+            exit 1
+          fi
+          if ! PGDATABASE="$recovery_db" psql -Atqc "
+            SELECT to_regclass('public.paper_investing_accounts') IS NOT NULL
+               AND to_regclass('public.paper_investing_positions') IS NOT NULL
+               AND to_regclass('public.paper_investing_orders') IS NOT NULL
+               AND to_regprocedure('public.execute_paper_investing_market_order(uuid,text,uuid,text,text,text,text,text,integer,bigint,integer,bigint,bigint,bigint)') IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM public.migration_rehearsal_history WHERE version='20261122124500')
+          " | grep -qx t; then
+            echo "Failed migration did not restore the complete pre-migration state" >&2
+            exit 1
+          fi
+          echo "Failure recovery passed: schema objects and migration-history state rolled back."
+
+          # Retry the unmodified real migration; record its version only on success.
+          cp "$migration" "$retry_migration"
+          printf "\nINSERT INTO public.migration_rehearsal_history(version) VALUES ('20261122124500');\n" >> "$retry_migration"
+          PGDATABASE="$recovery_db" psql --single-transaction -v ON_ERROR_STOP=1 -f "$retry_migration"
+          if ! PGDATABASE="$recovery_db" psql -Atqc "
+            SELECT to_regclass('public.paper_investing_accounts') IS NULL
+               AND to_regclass('public.paper_investing_positions') IS NULL
+               AND to_regclass('public.paper_investing_orders') IS NULL
+               AND to_regprocedure('public.execute_paper_investing_market_order(uuid,text,uuid,text,text,text,text,text,integer,bigint,integer,bigint,bigint,bigint)') IS NULL
+               AND (SELECT count(*) FROM public.migration_rehearsal_history WHERE version='20261122124500')=1
+          " | grep -qx t; then
+            echo "Successful migration retry did not leave the expected schema/history state" >&2
+            exit 1
+          fi
+          echo "Retry passed: migration applied once and history recorded once."
+
+          # Restore the pre-upgrade snapshot into a separate disposable database.
+          createdb "$restored_db"
+          PGDATABASE="$restored_db" pg_restore --no-owner --no-acl --exit-on-error --dbname="$restored_db" "$snapshot"
+          if ! PGDATABASE="$restored_db" psql -Atqc "
+            SELECT to_regclass('public.paper_investing_accounts') IS NOT NULL
+               AND to_regclass('public.paper_investing_positions') IS NOT NULL
+               AND to_regclass('public.paper_investing_orders') IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM public.migration_rehearsal_history WHERE version='20261122124500')
+          " | grep -qx t; then
+            echo "Restored snapshot does not match the pre-upgrade baseline" >&2
+            exit 1
+          fi
+          PGDATABASE="$restored_db" psql --single-transaction -v ON_ERROR_STOP=1 -f "$retry_migration"
+          if ! PGDATABASE="$restored_db" psql -Atqc "
+            SELECT to_regclass('public.paper_investing_accounts') IS NULL
+               AND to_regclass('public.paper_investing_positions') IS NULL
+               AND to_regclass('public.paper_investing_orders') IS NULL
+               AND (SELECT count(*) FROM public.migration_rehearsal_history WHERE version='20261122124500')=1
+          " | grep -qx t; then
+            echo "Restored snapshot could not safely resume the migration" >&2
+            exit 1
+          fi
+          echo "Snapshot restore passed: baseline restored and migration safely replayed."
+
 
 
 
