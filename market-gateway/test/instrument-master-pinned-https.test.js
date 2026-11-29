@@ -4,7 +4,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {EventEmitter}=require("node:events");
 const {Readable}=require("node:stream");
-const {isPublicAddress,resolvePublicAddress,createPinnedHttpsFetch}=require("../lib/instrument-master-pinned-https");
+const {isPublicAddress,resolvePublicAddress,createPinnedHttpsFetch,isPinnedHttpsFetch}=require("../lib/instrument-master-pinned-https");
 
 test("allows representative globally routable IPv4 and IPv6 addresses",()=>{
  for(const ip of ["8.8.8.8","1.1.1.1","2606:4700:4700::1111","2001:4860:4860::8888"]) assert.equal(isPublicAddress(ip),true,ip);
@@ -39,7 +39,7 @@ test("pins the selected address only after every DNS answer passes public-addres
 test("exposes only the guarded transport factory for policy integration",()=>{
  const fetchPinned=createPinnedHttpsFetch({lookupAll:async()=>[{address:"8.8.8.8",family:4}]});
  assert.equal(typeof fetchPinned,"function");
- assert.equal(fetchPinned.networkGuardEnforced,true);
+ assert.equal(isPinnedHttpsFetch(fetchPinned),true);
 });
 
 test("bounds DNS resolution and fails closed when resolver stalls",async()=>{
