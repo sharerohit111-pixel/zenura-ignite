@@ -58,7 +58,7 @@ function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map()}={}){
  else if(derivative&&["CE","PE"].includes(row.instrumentType)) instrumentType="OPTION";
  else if(derivative&&["FUT","FUTIDX","FUTSTK","FUTCOM"].includes(row.instrumentType)) instrumentType="FUTURE";
  else fail(provider,"Upstox instrument type or segment is outside the supported NSE/BSE equity and F&O identity model.");
- const tickSizePaise=paise(row.tickSize,"Upstox tick_size",provider,{alreadyPaise:true});
+ const tickSizePaise=paise(row.tickSize,"Upstox tick_size",provider);
  let underlyingInstrumentId,expiryDate,strikePricePaise;
  if(instrumentType!=="EQUITY"){
   underlyingInstrumentId=underlyingId(underlyingByProviderKey,row.underlyingKey,provider);
@@ -122,6 +122,37 @@ function normalizeAngelOneInstrument(row,{underlyingBySymbol=new Map(),isinBySym
  return normalizeInstrumentRecord(input,{providerId:provider,exchange:row.exchange});
 }
 
+/**
+ * Canonicalizes supported NSE/BSE instruments from one complete Upstox BOD
+ * master. Equity records are normalized first; only then can derivative rows
+ * resolve their underlying key. Unsupported index/commodity segments are
+ * deliberately excluded rather than coerced into equity identities.
+ */
+function normalizeUpstoxInstrumentMaster(rows){
+ if(!Array.isArray(rows)||rows.length===0) fail("upstox","Parsed Upstox instrument master rows are required.");
+ const equityRows=rows.filter(row=>["NSE_EQ","BSE_EQ"].includes(row.segment)&&row.instrumentType!=="INDEX");
+ const derivativeRows=rows.filter(row=>["NSE_FO","BSE_FO"].includes(row.segment));
+ const equities=equityRows.map(row=>normalizeUpstoxInstrument(row));
+ if(equities.length===0) fail("upstox","Upstox master contains no supported ISIN-backed NSE/BSE equities.");
+ const underlyingByProviderKey=new Map();
+ for(let i=0;i<equityRows.length;i++){
+  const row=equityRows[i],canonical=equities[i];
+  for(const key of [row.providerInstrumentKey,row.providerSymbol]){
+   const prior=underlyingByProviderKey.get(key);
+   if(prior&&prior!==canonical.instrumentId) fail("upstox","Upstox underlying key collision detected.");
+   underlyingByProviderKey.set(key,canonical.instrumentId);
+  }
+ }
+ const derivatives=derivativeRows.map(row=>normalizeUpstoxInstrument(row,{underlyingByProviderKey}));
+ const result=[...equities,...derivatives];
+ const ids=new Set();
+ for(const item of result){
+  if(ids.has(item.instrumentId)) fail("upstox","Upstox master contains duplicate canonical identities.");
+  ids.add(item.instrumentId);
+ }
+ return Object.freeze(result);
+}
+
 function buildProviderUnderlyingIndex(canonicalEquities){
  if(!Array.isArray(canonicalEquities)) throw new TypeError("Canonical equity records must be an array.");
  const result=new Map();
@@ -142,5 +173,5 @@ function buildProviderUnderlyingIndex(canonicalEquities){
 
 module.exports={
  normalizeUpstoxInstrument,normalizeAngelOneInstrument,normalizeFyersInstrument,
- buildProviderUnderlyingIndex
+ normalizeUpstoxInstrumentMaster,buildProviderUnderlyingIndex
 };
