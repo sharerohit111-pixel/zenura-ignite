@@ -32,12 +32,16 @@ async function readBoundedBody(response,{maxCompressedBytes=MAX_COMPRESSED_BYTES
 
 function parseInstrumentMaster(compressed,{maxDecompressedBytes=MAX_DECOMPRESSED_BYTES}={}){
  let json;
+ const bytes=Buffer.from(compressed||[]);
  try{
-  json=gunzipSync(compressed,{maxOutputLength:maxDecompressedBytes}).toString("utf8");
+  if(bytes.byteLength>maxDecompressedBytes)
+   throw Object.assign(new Error("Instrument master payload exceeds the safe size limit."),{code:"ERR_BUFFER_TOO_LARGE"});
+  const isGzip=bytes.byteLength>=2&&bytes[0]===0x1f&&bytes[1]===0x8b;
+  json=(isGzip?gunzipSync(bytes,{maxOutputLength:maxDecompressedBytes}):bytes).toString("utf8");
  }catch(error){
   if(error?.code==="ERR_BUFFER_TOO_LARGE")
    throw new Error("Instrument master decompressed data exceeds the safe size limit.");
-  throw new Error("Instrument master gzip payload is invalid.");
+  throw new Error("Instrument master compressed payload is invalid.");
  }
  try{return JSON.parse(json);}
  catch{throw new Error("Instrument master JSON payload is invalid.");}
