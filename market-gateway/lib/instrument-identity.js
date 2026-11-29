@@ -109,7 +109,8 @@ function buildProviderSymbolMap(masters) {
   const mappings = new Map();
   for (const master of masters) {
     if (!master || !Array.isArray(master.instruments) ||
-        !PROVIDER_RE.test(master.providerId || "")) fail("Provider master is not validated.");
+        !PROVIDER_RE.test(master.providerId || "") ||
+        !["NSE", "BSE"].includes(master.exchange)) fail("Provider master is not validated.");
     let masterUrl;
     try { masterUrl = new URL(master.sourceUrl); } catch {}
     if (!masterUrl || masterUrl.protocol !== "https:" || !masterUrl.hostname ||
@@ -124,7 +125,7 @@ function buildProviderSymbolMap(masters) {
     for (const item of master.instruments) {
       const evidence = item && item.sourceAttestation;
       if (!item || item.providerId !== master.providerId ||
-          !["NSE", "BSE"].includes(item.exchange) ||
+          item.exchange !== master.exchange ||
           typeof item.providerInstrumentKey !== "string" || !item.providerInstrumentKey.trim() || item.providerInstrumentKey.trim().length > 160 ||
           typeof item.providerSymbol !== "string" || !item.providerSymbol.trim() || item.providerSymbol.trim().length > 120 ||
           typeof item.instrumentId !== "string" || !item.instrumentId.trim() || item.instrumentId.trim().length > 220 ||
