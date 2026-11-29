@@ -11,6 +11,7 @@ function createUserIsolatedMarketFeedWebSocketProxy({
   ticketStore,
   fanout,
   eventBridge = null,
+  providerStreamBridge = null,
   allowedOrigins,
   isEnabled = () => userBrokerFeedsEnabled(process.env),
   path = DEFAULT_PATH,
@@ -21,6 +22,7 @@ function createUserIsolatedMarketFeedWebSocketProxy({
       !ticketStore || typeof ticketStore.consume !== "function" ||
       !fanout || typeof fanout.subscribe !== "function" ||
       (eventBridge !== null && (!eventBridge || typeof eventBridge.acquire !== "function")) ||
+      (providerStreamBridge !== null && (!providerStreamBridge || typeof providerStreamBridge.openStream !== "function")) ||
       !Array.isArray(allowedOrigins) || !allowedOrigins.length ||
       allowedOrigins.some(origin => typeof origin !== "string" || !/^https:\/\//.test(origin)) ||
       typeof isEnabled !== "function" ||
@@ -87,6 +89,8 @@ function createUserIsolatedMarketFeedWebSocketProxy({
     let subscription = null;
     let eventBridgeLease = null;
     let eventBridgePromise = null;
+    let providerStreamLease = null;
+    let providerStreamPromise = null;
     let closedConnection = false;
     const cleanup = () => {
       if (closedConnection) return;
@@ -99,6 +103,14 @@ function createUserIsolatedMarketFeedWebSocketProxy({
       } else if (eventBridgePromise) {
         eventBridgePromise.then(lease => lease.release()).catch(() => {});
         eventBridgePromise = null;
+      }
+      if (providerStreamLease) {
+        const lease = providerStreamLease;
+        providerStreamLease = null;
+        Promise.resolve(lease.close()).catch(() => {});
+      } else if (providerStreamPromise) {
+        providerStreamPromise.then(lease => lease.close()).catch(() => {});
+        providerStreamPromise = null;
       }
       if (active.get(principalKey) === ws) active.delete(principalKey);
     };
@@ -156,6 +168,25 @@ function createUserIsolatedMarketFeedWebSocketProxy({
           eventBridgeLease = null;
         }
         return;
+      }
+      if (providerStreamBridge) {
+        providerStreamPromise = providerStreamBridge.openStream({
+          principal: Object.freeze({ userId: ticket.userId, tenantId: ticket.tenantId, providerId: ticket.providerId }),
+          ticket,
+        });
+        const lease = await providerStreamPromise;
+        providerStreamPromise = null;
+        if (!lease || typeof lease.close !== "function") {
+          throw new TypeError("Provider stream bridge must return close().");
+        }
+        if (closedConnection || ws.readyState !== WebSocket.OPEN) {
+          await lease.close();
+          subscription.unsubscribe();
+          if (eventBridgeLease) await eventBridgeLease.release();
+          eventBridgeLease = null;
+          return;
+        }
+        providerStreamLease = lease;
       }
       ws.send(JSON.stringify({
         type: "status", connected: true, provider: ticket.providerId,

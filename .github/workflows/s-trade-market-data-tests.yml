@@ -9,6 +9,7 @@ on:
     paths:
       - "market-gateway/lib/*market*data*"
       - "market-gateway/lib/instrument-master-download.js"
+      - "market-gateway/lib/instrument-master-runtime-registry.js"
       - "market-gateway/lib/official-origin-and-payload-verifier.js"
       - "market-gateway/test/official-origin-and-payload-verifier.test.js"
       - "market-gateway/lib/instrument-master-pinned-https.js"
@@ -25,6 +26,8 @@ on:
       - "market-gateway/supabase-server.js"
       - "market-gateway/package.json"
       - "market-gateway/lib/central-feed-provider-bridge.js"
+      - "market-gateway/lib/user-broker-authenticated-socket-clients.js"
+      - "market-gateway/lib/upstox-authenticated-socket-client.js"
       - "market-gateway/lib/market-feed-fanout-event-bridge.js"
       - "market-gateway/lib/optional-market-feed-runtime.js"
       - "market-gateway/lib/redis-market-feed-transport.js"
@@ -39,6 +42,7 @@ on:
       - "market-gateway/lib/user-isolated-market-feed-websocket.js"
       - "market-gateway/test/*market*data*"
       - "market-gateway/test/instrument-master-artifact-attestation.test.js"
+      - "market-gateway/test/instrument-master-runtime-registry.test.js"
       - "market-gateway/test/instrument-master-download.test.js"
       - "market-gateway/test/instrument-master-pinned-https.test.js"
       - "market-gateway/test/instrument-master-url-policy.test.js"
@@ -100,6 +104,8 @@ jobs:
         run: |
           node --check lib/instrument-master-artifact-attestation.js
           node --check lib/instrument-master-download.js
+          node --check lib/instrument-master-runtime-registry.js
+          node --check test/instrument-master-runtime-registry.test.js
           node --check lib/official-origin-and-payload-verifier.js
           node --check test/official-origin-and-payload-verifier.test.js
           node --check lib/instrument-master-pinned-https.js
@@ -127,6 +133,8 @@ jobs:
           node --check lib/market-data-provider-router.js
           node --check lib/central-market-feed.js
           node --check lib/central-feed-provider-bridge.js
+          node --check lib/user-broker-authenticated-socket-clients.js
+          node --check lib/upstox-authenticated-socket-client.js
           node --check lib/market-feed-fanout-event-bridge.js
           node --check lib/optional-market-feed-runtime.js
           node --check lib/redis-market-feed-transport.js
@@ -158,6 +166,7 @@ jobs:
         run: |
           node --test \
             test/official-origin-and-payload-verifier.test.js \
+            test/instrument-master-runtime-registry.test.js \
             test/instrument-master-artifact-attestation.test.js \
             test/instrument-master-ingestion.test.js \
             test/instrument-identity.test.js \

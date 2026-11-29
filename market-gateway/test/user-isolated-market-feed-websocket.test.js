@@ -8,7 +8,7 @@ const { createAuthenticatedMarketFeedFanout } = require("../lib/authenticated-ma
 const { createMarketFeedWebSocketTicketStore } = require("../lib/market-feed-websocket-ticket-store");
 const { createUserIsolatedMarketFeedWebSocketProxy } = require("../lib/user-isolated-market-feed-websocket");
 
-async function setup({ enabled = true, authorizeInstrument = async () => ({ allowed: true, entitlementReference: "entitlement" }), eventBridge = null } = {}) {
+async function setup({ enabled = true, authorizeInstrument = async () => ({ allowed: true, entitlementReference: "entitlement" }), eventBridge = null, providerStreamBridge = null } = {}) {
   const server = http.createServer((_req, res) => { res.writeHead(404); res.end(); });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const tickets = createMarketFeedWebSocketTicketStore();
@@ -17,7 +17,7 @@ async function setup({ enabled = true, authorizeInstrument = async () => ({ allo
     authorizeInstrument,
   });
   const proxy = createUserIsolatedMarketFeedWebSocketProxy({
-    server, ticketStore: tickets, fanout, eventBridge,
+    server, ticketStore: tickets, fanout, eventBridge, providerStreamBridge,
     allowedOrigins: ["https://app.example"],
     isEnabled: () => enabled,
   });
@@ -142,4 +142,31 @@ test("WebSocket session acquires and releases shared transport subscriptions", a
   await waitForClose(ws);
   for (let i = 0; i < 10 && released === 0; i++) await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(released, 1);
+});
+
+test("WebSocket session opens and closes its per-user provider stream lifecycle", async t => {
+  const opened = [];
+  const closed = [];
+  const ctx = await setup({
+    providerStreamBridge: {
+      async openStream({ principal, ticket }) {
+        opened.push({ principal, ticket });
+        return { async close() { closed.push(principal.userId); } };
+      },
+    },
+  });
+  t.after(() => ctx.close());
+  const issued = ctx.tickets.issue({
+    userId: "user-stream", tenantId: "tenant-stream", providerId: "upstox",
+    instruments: ["NSE:AAA"],
+  });
+  const ws = connect(ctx.url, issued.ticket);
+  await waitForMessage(ws, value => value.type === "status");
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].principal.userId, "user-stream");
+  assert.equal(opened[0].ticket.providerId, "upstox");
+  ws.close();
+  await waitForClose(ws);
+  for (let i = 0; i < 20 && closed.length === 0; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(closed, ["user-stream"]);
 });
