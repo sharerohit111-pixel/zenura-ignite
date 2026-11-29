@@ -47,8 +47,19 @@ function isPublicAddress(address) {
   return !blocked.check(address,"ipv6");
 }
 
-async function resolvePublicAddress(hostname, lookupAll=dns.lookup) {
-  const records=await lookupAll(hostname,{all:true,verbatim:true});
+async function resolvePublicAddress(hostname, lookupAll=dns.lookup, {dnsTimeoutMs=5000}={}) {
+  if(!Number.isSafeInteger(dnsTimeoutMs)||dnsTimeoutMs<=0) throw new TypeError("DNS timeout must be a positive integer.");
+  let timer;
+  let records;
+  try {
+    records=await Promise.race([
+      lookupAll(hostname,{all:true,verbatim:true}),
+      new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(Object.assign(new Error("Instrument master DNS resolution timed out."),{code:"instrument_master_dns_timeout",status:502})),dnsTimeoutMs);
+        timer.unref?.();
+      })
+    ]);
+  } finally { if(timer) clearTimeout(timer); }
   if(!Array.isArray(records)||records.length===0) throw new Error("Instrument master hostname did not resolve.");
   for(const record of records) {
     if(!record||!isPublicAddress(record.address)) {
@@ -63,7 +74,7 @@ async function resolvePublicAddress(hostname, lookupAll=dns.lookup) {
  * answer, then pins the socket lookup callback to the validated address. TLS
  * still verifies the original hostname; redirects are never followed.
  */
-function createPinnedHttpsFetch({lookupAll=dns.lookup}={}) {
+function createPinnedHttpsFetch({lookupAll=dns.lookup,dnsTimeoutMs=5000}={}) {
   if(typeof lookupAll!=="function") throw new TypeError("DNS lookup implementation is required.");
   const fetchPinned=async function fetchPinned(input,options={}) {
     const url=new URL(typeof input==="string"?input:input.url);
@@ -73,7 +84,7 @@ function createPinnedHttpsFetch({lookupAll=dns.lookup}={}) {
     if(options.redirect!=="error") throw new TypeError("Instrument-master redirects must remain disabled.");
     if(options.method&&options.method!=="GET") throw new TypeError("Instrument-master transport only permits GET.");
     if(options.signal?.aborted) throw options.signal.reason||new Error("Instrument-master request aborted.");
-    const pinned=await resolvePublicAddress(url.hostname,lookupAll);
+    const pinned=await resolvePublicAddress(url.hostname,lookupAll,{dnsTimeoutMs});
     return new Promise((resolve,reject)=>{
       let settled=false;
       const finishError=error=>{if(!settled){settled=true;reject(error);}};
