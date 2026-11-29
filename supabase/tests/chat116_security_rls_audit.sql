@@ -130,12 +130,12 @@ BEGIN
     -- Compare case-insensitively and assert the security properties rather
     -- than one exact formatting of the DDL statement. Some migration snapshots
     -- differ only in SQL keyword casing / optional IF EXISTS.
-    IF lower(v_bad) NOT LIKE '%cmd.schema_name in (''public'')%'
-       OR lower(v_bad) NOT LIKE '%pg_catalog.pg_class%'
-       OR lower(v_bad) NOT LIKE '%c.oid = cmd.objid%'
-       OR lower(v_bad) NOT LIKE '%format(%'
-       OR lower(v_bad) NOT LIKE '%\u0025i.\u0025i%'
-       OR lower(v_bad) NOT LIKE '%enable row level security%' THEN
+    IF position('cmd.schema_name in (''public'')' IN lower(v_bad)) = 0
+       OR position('pg_catalog.pg_class' IN lower(v_bad)) = 0
+       OR position('c.oid = cmd.objid' IN lower(v_bad)) = 0
+       OR position('format(' IN lower(v_bad)) = 0
+       OR position('%i.%i' IN lower(v_bad)) = 0
+       OR position('enable row level security' IN lower(v_bad)) = 0 THEN
       RAISE EXCEPTION 'rls_auto_enable dynamic DDL no longer uses catalog-resolved, schema-constrained, identifier-quoted names';
     END IF;
   END IF;
