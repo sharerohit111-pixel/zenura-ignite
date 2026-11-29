@@ -261,4 +261,5 @@ module.exports = {
   normalizeDepth,
   normalizeCandles,
   hasAttestedNativeProvenance,
+  isFreshAttestedSourceDate,
 };
