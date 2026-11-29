@@ -123,7 +123,7 @@ It checks:
 - Critical account/order/receipt tables remain RPC-only for service_role.
 - Seeded User A and User B can read and mutate only their own watchlists/chart drawings; spoofed inserts, cross-user updates, and owner reassignment are rejected.
 
-**CI status:** Pending exact-head GitHub Actions run. Do not count these new assertions as passing until the run completes successfully.
+**CI status:** Exact-head run #3337 failed at the `rls_auto_enable()` source-shape assertion after migrations and earlier checks passed. The failure is in the test's overly specific string match, not evidence of an observed dynamic-SQL vulnerability. The hosted function definition was re-read using a SELECT-only catalog query and confirms public-schema restriction, catalog OID resolution, and `%I.%I` identifier quoting. The assertion has been made case/format tolerant while retaining those structural requirements; rerun is pending. The later `service_role` direct-write assertion remains intentionally strict and may independently expose the known `paper_futures_fills` grant on this PR's current base. Do not count the new assertions as passing until the rerun completes successfully.
 
 ## Release decision
 
