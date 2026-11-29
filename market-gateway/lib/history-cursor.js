@@ -1,6 +1,6 @@
 "use strict";
 
-const ORDER_ID_PATTERN = /^[a-f0-9]{64}$/;
+const ORDER_ID_PATTERN = /^(?:[a-f0-9]{64}|[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 const TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function encodeHistoryCursor(row) {
