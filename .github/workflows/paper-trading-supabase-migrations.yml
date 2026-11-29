@@ -1719,7 +1719,7 @@ jobs:
             exchange,segment,expiry,lot_size,tick_size_paise,side,product,order_type,status,
             quantity,limit_price_paise,filled_quantity,remaining_quantity
           ) VALUES (
-            repeat('a',64),'22222222-2222-4222-8222-222222222222',repeat('b',64),
+            repeat('f123456789abcdef',4),'22222222-2222-4222-8222-222222222222',repeat('e123456789abcdef',4),
             'NSE_FO|FUT_RLS','FUT_RLS','NSE','NSE_FO',current_date+5,25,5,
             'BUY','INTRADAY','LIMIT','PENDING',25,10000,0,25
           ) ON CONFLICT (order_id) DO NOTHING;
