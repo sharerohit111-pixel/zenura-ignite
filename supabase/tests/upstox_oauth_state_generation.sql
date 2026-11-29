@@ -2,6 +2,11 @@
 -- Run only against a dedicated local/staging test database. Entire test rolls back.
 BEGIN;
 
+-- Isolate deterministic test hashes from rows left by other smoke fixtures.
+-- The transaction rollback restores any pre-existing rows unchanged.
+DELETE FROM public.upstox_oauth_states
+ WHERE state_hash IN (repeat('a',64),repeat('b',64),repeat('c',64));
+
 INSERT INTO auth.users(id) VALUES
  ('a0a0a0a0-a0a0-4a0a-8a0a-a0a0a0a0a0a0')
 ON CONFLICT(id) DO NOTHING;
