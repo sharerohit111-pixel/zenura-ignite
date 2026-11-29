@@ -193,6 +193,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/paper_portfolio_snapshot_read_rpc.sql
       - name: Verify least-privilege Supabase market gateway service-role grants
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/market_gateway_service_role_grants.sql
+      - name: Verify atomic portfolio receipt writers and worker least privilege
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/market_worker_least_privilege_and_fencing.sql
       - name: Reconcile Indian-market Futures ledger cash, charges, realized P&L and margin
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/futures_market_order_accounting.sql
       - name: Verify immutable completed Futures MARKET receipts and mutable LIMIT lifecycle
