@@ -108,3 +108,20 @@ test("unsubscribe removes local fallback listener and close is idempotent", asyn
   assert.equal(await runtime.close(), true);
   assert.equal(await runtime.close(), false);
 });
+
+test("Redis clients that lose readiness fall back before publishing", async () => {
+  const fake = fakeRedisFactory();
+  const runtime = createOptionalMarketFeedRuntime({
+    redisUrl: "rediss://redis.example.test",
+    createRedisClient: fake.createRedisClient,
+  });
+  const received = [];
+  await runtime.ready();
+  await runtime.subscribe("s-trade:market-data:ABC", event => received.push(event));
+  fake.clients[0].isReady = false;
+  fake.clients[1].isReady = false;
+  await runtime.publish("s-trade:market-data:ABC", { price: 105 });
+  assert.equal(runtime.getStatus().mode, "memory");
+  assert.deepEqual(received, [{ price: 105 }]);
+  await runtime.close();
+});
