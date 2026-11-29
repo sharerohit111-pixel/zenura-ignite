@@ -66,7 +66,7 @@ function createUserIsolatedMarketFeedWebSocketProxy({
     if (!origins.has(request.headers.origin)) return reject(socket, 403, "Origin not allowed");
     const token = ticketProtocol(request);
     if (!token) return reject(socket, 401, "A one-time market-feed ticket is required");
-    const ticket = ticketStore.consume(token);
+    const ticket = await ticketStore.consume(token);
     if (!ticket || !ticket.userId || !ticket.tenantId ||
         !Array.isArray(ticket.instruments) || !ticket.instruments.length) {
       return reject(socket, 401, "Market-feed ticket is invalid or expired");
