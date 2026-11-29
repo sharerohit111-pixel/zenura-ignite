@@ -62,7 +62,7 @@ function normalizeDepth(rows, side) {
 }
 function normalizeCandles(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 5000) fail("Provider candle response is empty or too large.");
-  return rows.map(row => {
+  const candles = rows.map(row => {
     if (!Array.isArray(row) || row.length < 6) fail("Provider candle row is malformed.");
     const t=timestamp(row[0]), open=pricePaise(row[1]), high=pricePaise(row[2]),
       low=pricePaise(row[3]), close=pricePaise(row[4]), volume=integer(row[5],0);
@@ -70,6 +70,12 @@ function normalizeCandles(rows) {
         high < Math.max(open,close,low) || low > Math.min(open,close,high)) fail("Provider candle values are invalid.");
     return { timestampMs:t, openPaise:open, highPaise:high, lowPaise:low, closePaise:close, volume };
   });
+  for (let i = 1; i < candles.length; i++) {
+    if (candles[i - 1].timestampMs >= candles[i].timestampMs) {
+      fail("Provider candles are not strictly chronological.");
+    }
+  }
+  return candles;
 }
 function requireNativeInstrument(native, providerId, args) {
   if (!native || typeof native !== "object" || Array.isArray(native)) fail(providerId + " instrument mapping is missing.");
