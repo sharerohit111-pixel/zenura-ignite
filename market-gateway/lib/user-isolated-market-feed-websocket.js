@@ -1,0 +1,163 @@
+"use strict";
+
+const { WebSocketServer, WebSocket } = require("ws");
+
+const DEFAULT_PATH = "/market-feed/ws";
+const MAX_CONNECTIONS = 1000;
+
+function createUserIsolatedMarketFeedWebSocketProxy({
+  server,
+  ticketStore,
+  fanout,
+  allowedOrigins,
+  isEnabled = () => false,
+  path = DEFAULT_PATH,
+  maxConnections = MAX_CONNECTIONS,
+  logger = () => {},
+} = {}) {
+  if (!server || typeof server.on !== "function" ||
+      !ticketStore || typeof ticketStore.consume !== "function" ||
+      !fanout || typeof fanout.subscribe !== "function" ||
+      !Array.isArray(allowedOrigins) || !allowedOrigins.length ||
+      allowedOrigins.some(origin => typeof origin !== "string" || !/^https:\/\//.test(origin)) ||
+      typeof isEnabled !== "function" ||
+      typeof path !== "string" || !path.startsWith("/") ||
+      !Number.isSafeInteger(maxConnections) || maxConnections < 1 || maxConnections > MAX_CONNECTIONS ||
+      typeof logger !== "function") {
+    throw new TypeError("User-isolated WebSocket proxy dependencies or bounds are invalid.");
+  }
+
+  const origins = new Set(allowedOrigins);
+  const active = new Map();
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 4096,
+    perMessageDeflate: false,
+    handleProtocols(protocols) {
+      return protocols.has("s-trade.v1") ? "s-trade.v1" : false;
+    },
+  });
+  let closed = false;
+
+  function reject(socket, status, reason) {
+    if (socket.destroyed) return;
+    const body = reason + "\n";
+    socket.end("HTTP/1.1 " + status + " " + reason + "\r\nConnection: close\r\nContent-Type: text/plain\r\nContent-Length: " +
+      Buffer.byteLength(body) + "\r\nCache-Control: no-store\r\n\r\n" + body);
+  }
+
+  function ticketProtocol(request) {
+    const values = String(request.headers["sec-websocket-protocol"] || "")
+      .split(",").map(value => value.trim()).filter(Boolean);
+    if (!values.includes("s-trade.v1")) return null;
+    const candidate = values.find(value => value.startsWith("ticket."));
+    if (!candidate) return null;
+    const token = candidate.slice("ticket.".length);
+    return /^[a-f0-9]{64}$/i.test(token) ? token : null;
+  }
+
+  async function handleUpgrade(request, socket, head) {
+    let url;
+    try { url = new URL(request.url, "https://gateway.invalid"); }
+    catch (_) { return; }
+    if (url.pathname !== path) return;
+    if (closed || !isEnabled()) return reject(socket, 503, "Broker feeds are disabled");
+    if (!origins.has(request.headers.origin)) return reject(socket, 403, "Origin not allowed");
+    const token = ticketProtocol(request);
+    if (!token) return reject(socket, 401, "A one-time market-feed ticket is required");
+    const ticket = ticketStore.consume(token);
+    if (!ticket || !ticket.userId || !ticket.tenantId ||
+        !Array.isArray(ticket.instruments) || !ticket.instruments.length) {
+      return reject(socket, 401, "Market-feed ticket is invalid or expired");
+    }
+    const principalKey = JSON.stringify([ticket.userId, ticket.tenantId, ticket.providerId]);
+    if (active.has(principalKey)) return reject(socket, 429, "A provider feed is already active for this account");
+    if (active.size >= maxConnections) return reject(socket, 503, "Market-feed capacity reached");
+
+    wss.handleUpgrade(request, socket, head, ws => {
+      active.set(principalKey, ws);
+      wss.emit("connection", ws, request, ticket, principalKey);
+    });
+  }
+
+  wss.on("connection", (ws, _request, ticket, principalKey) => {
+    let subscription = null;
+    let closedConnection = false;
+    const cleanup = () => {
+      if (closedConnection) return;
+      closedConnection = true;
+      if (subscription) subscription.unsubscribe();
+      if (active.get(principalKey) === ws) active.delete(principalKey);
+    };
+    ws.on("close", cleanup);
+    ws.on("error", error => {
+      try { logger("market_feed_websocket_error", { code: error?.code || "socket_error" }); } catch (_) {}
+      cleanup();
+    });
+    ws.on("message", data => {
+      if (closedConnection) return;
+      let message;
+      try { message = JSON.parse(data.toString("utf8")); } catch (_) {
+        ws.close(1008, "Only ping messages are accepted");
+        return;
+      }
+      if (!message || message.type !== "ping" || Object.keys(message).some(key => key !== "type")) {
+        ws.close(1008, "Only ping messages are accepted");
+        return;
+      }
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "pong" }));
+    });
+
+    Promise.resolve().then(async () => {
+      subscription = await fanout.subscribe({
+        credential: Object.freeze({ userId: ticket.userId, tenantId: ticket.tenantId }),
+        instruments: ticket.instruments,
+        send: async event => {
+          if (closedConnection || ws.readyState !== WebSocket.OPEN) return;
+          if (!event || !ticket.instruments.includes(event.instrumentId)) return;
+          const payload = JSON.stringify({ type: "market", provider: ticket.providerId, data: event });
+          if (Buffer.byteLength(payload, "utf8") > 64 * 1024) {
+            ws.close(1009, "Market event exceeds the message limit");
+            cleanup();
+            return;
+          }
+          ws.send(payload);
+        },
+      });
+      if (closedConnection || ws.readyState !== WebSocket.OPEN) {
+        subscription.unsubscribe();
+        return;
+      }
+      ws.send(JSON.stringify({
+        type: "status", connected: true, provider: ticket.providerId,
+        instruments: ticket.instruments.length, expiresAtMs: ticket.expiresAtMs,
+      }));
+    }).catch(error => {
+      try { logger("market_feed_websocket_subscription_denied", { code: error?.code || "subscription_denied" }); } catch (_) {}
+      if (ws.readyState === WebSocket.OPEN) ws.close(1008, "Market-feed subscription was denied");
+      cleanup();
+    });
+  });
+
+  server.on("upgrade", handleUpgrade);
+
+  function close() {
+    if (closed) return false;
+    closed = true;
+    server.removeListener("upgrade", handleUpgrade);
+    for (const ws of active.values()) {
+      try { ws.close(1001, "Market-feed proxy shutting down"); } catch (_) {}
+    }
+    active.clear();
+    wss.close();
+    return true;
+  }
+
+  function getStatus() {
+    return Object.freeze({ closed, connectionCount: active.size, maxConnections, path });
+  }
+
+  return Object.freeze({ close, getStatus });
+}
+
+module.exports = { DEFAULT_PATH, MAX_CONNECTIONS, createUserIsolatedMarketFeedWebSocketProxy };
