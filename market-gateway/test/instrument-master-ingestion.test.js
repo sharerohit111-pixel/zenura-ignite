@@ -60,6 +60,18 @@ test("attests exact captured bytes before producing provenance-bound instrument 
   assert.equal(result.instruments[0].sourceAttestation.publicationReference, "pub-2026-11-29");
 });
 
+test("normalizes only rows reparsed from the verified captured bytes, not a mutated cached payload", async () => {
+  const artifact = await capture();
+  artifact.payload[0].instrumentId = "EQ:BSE:TAMPERED";
+  artifact.payload[0].exchange = "BSE";
+  const result = await ingestCapturedInstrumentMasterArtifact({ ...metadata, artifact, attestor: attestor() });
+  assert.equal(result.instruments.length, 2);
+  assert.equal(result.instruments[0].instrumentId, "EQ:NSE:INE002A01018");
+  assert.equal(result.instruments[0].exchange, "NSE");
+  assert.equal(result.instruments[1].instrumentId, "EQ:BSE:INE002A01018");
+  assert.equal(result.instruments[1].exchange, "BSE");
+});
+
 test("does not normalize rows when trusted verification is absent or rejects", async () => {
   const artifact = await capture();
   let normalized = 0;
