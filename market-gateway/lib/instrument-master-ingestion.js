@@ -1,6 +1,6 @@
 "use strict";
 
-const { attestDownloadedInstrumentMasterArtifact } = require("./instrument-master-download");
+const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster } = require("./instrument-master-download");
 
 function fail(message) {
   throw Object.assign(new Error(message), { code: "instrument_master_unverified", status: 409 });
@@ -23,7 +23,10 @@ async function ingestCapturedInstrumentMasterArtifact({
     artifact, attestor, providerId, sourceVersion, sourceDate, ingestionId,
   });
 
-  const rows = Array.isArray(artifact.payload) ? artifact.payload : artifact.payload?.data;
+  // Re-parse only after verification so mutable cached payload objects cannot
+  // diverge from the exact captured bytes whose digest and attestation passed.
+  const capturedPayload = parseInstrumentMaster(verified.artifact.artifactBytes);
+  const rows = Array.isArray(capturedPayload) ? capturedPayload : capturedPayload?.data;
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > 200000) {
     fail("Attested instrument-master payload is empty or exceeds the row limit.");
   }
