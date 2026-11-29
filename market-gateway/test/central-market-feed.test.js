@@ -70,6 +70,14 @@ test("central feed starts only after health, rights and per-instrument entitleme
   assert.equal(h.statuses.at(-1).state, "running");
 });
 
+test("central feed rejects provider events carrying a different user or tenant identity", async () => {
+  const h = makeHarness();
+  await h.feed.start();
+  await assert.rejects(h.emit(quote({ userId: "other-user" })), { code: "market_feed_principal_mismatch" });
+  await assert.rejects(h.emit(quote({ tenantId: "other-tenant", sourceSequence: "seq-tenant" })), { code: "market_feed_principal_mismatch" });
+  assert.equal(h.published.length, 0);
+});
+
 test("central feed requires a user and tenant principal before creating a provider stream", () => {
   assert.throws(() => createCentralMarketFeed({
     provider: { providerId: "vendor-truedata", async getHealth() { return { healthy: true }; }, async openStream() { return { async close() {} }; } },

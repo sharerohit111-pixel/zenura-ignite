@@ -157,14 +157,16 @@ test("multi-instrument authorization is atomic and fails closed when any instrum
 
 test("same-instrument updates are isolated by user, tenant and provider", async () => {
   const fanout = makeFanout();
-  const receivedA = [], receivedB = [], receivedC = [];
+  const receivedA = [], receivedB = [], receivedC = [], receivedD = [];
   await fanout.subscribe({ credential: { userId: "u-a", tenantId: "t", providerId: "fyers" }, instruments: ["NSE:AAA"], send: async e => receivedA.push(e) });
   await fanout.subscribe({ credential: { userId: "u-b", tenantId: "t", providerId: "fyers" }, instruments: ["NSE:AAA"], send: async e => receivedB.push(e) });
   await fanout.subscribe({ credential: { userId: "u-a", tenantId: "other-tenant", providerId: "fyers" }, instruments: ["NSE:AAA"], send: async e => receivedC.push(e) });
+  await fanout.subscribe({ credential: { userId: "u-a", tenantId: "t", providerId: "angelone" }, instruments: ["NSE:AAA"], send: async e => receivedD.push(e) });
   assert.equal(await fanout.dispatch(eventFor("u-a", "t", "fyers")), 1);
   assert.equal(receivedA.length, 1);
   assert.equal(receivedB.length, 0);
   assert.equal(receivedC.length, 0);
+  assert.equal(receivedD.length, 0);
   assert.equal(await fanout.dispatch({ instrumentId: "NSE:AAA", providerId: "fyers" }), 0);
 });
 
@@ -197,7 +199,7 @@ test("fanout delivers a burst to 500 authorized connections without cross-instru
 });
 
 
-test("revocation during an awaited fanout send skips clients not yet dispatched", async () => {
+test("revocation during an awaited send skips other same-principal connections", async () => {
   let releaseFirst;
   let firstStarted;
   const started = new Promise((resolve) => { firstStarted = resolve; });
@@ -210,14 +212,14 @@ test("revocation during an awaited fanout send skips clients not yet dispatched"
     send: async () => { firstStarted(); await gate; },
   });
   await fanout.subscribe({
-    credential: { userId: "revoked-user", tenantId: "tenant" },
+    credential: { userId: "first-user", tenantId: "tenant" },
     instruments: ["NSE:AAA"],
     send: async (event) => deliveredToRevoked.push(event),
   });
 
   const dispatching = fanout.dispatch(eventFor("first-user", "tenant", "upstox", { sequence: 7 }));
   await started;
-  assert.equal(fanout.revokePrincipal({ userId: "revoked-user", tenantId: "tenant" }), 1);
+  assert.equal(fanout.revokePrincipal({ userId: "first-user", tenantId: "tenant" }), 2);
   releaseFirst();
   assert.equal(await dispatching, 1);
   assert.deepEqual(deliveredToRevoked, []);
