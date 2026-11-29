@@ -91,7 +91,10 @@ function validateInstrumentMasterResult(result, nowMs) {
   const date = typeof result?.sourceDate === "string" ? result.sourceDate : "";
   const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00.000Z") : null;
   const validDate = parsedDate && parsedDate.toISOString().slice(0, 10) === date;
-  if (!Number.isSafeInteger(result.generatedAtMs) || result.generatedAtMs <= 0 ||
+  let masterSourceUrl;
+  try { masterSourceUrl = new URL(result?.sourceUrl); } catch {}
+  if (!masterSourceUrl || masterSourceUrl.protocol !== "https:" || !masterSourceUrl.hostname ||
+      !Number.isSafeInteger(result.generatedAtMs) || result.generatedAtMs <= 0 ||
       result.generatedAtMs > nowMs || nowMs - result.generatedAtMs > MAX_INSTRUMENT_MASTER_AGE_MS ||
       typeof result.sourceReference !== "string" || !result.sourceReference.trim() ||
       typeof result.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/.test(result.sourceSha256) ||
@@ -122,7 +125,8 @@ function validateInstrumentMasterResult(result, nowMs) {
         item.publicationReference !== result.publicationReference ||
         !Number.isSafeInteger(evidence.attestedAtMs) || evidence.attestedAtMs <= 0 ||
         evidence.attestedAtMs > nowMs ||
-        !sourceUrl || sourceUrl.protocol !== "https:" || !sourceUrl.hostname) {
+        !sourceUrl || sourceUrl.protocol !== "https:" || !sourceUrl.hostname ||
+        evidence.sourceUrl !== result.sourceUrl) {
       fail("Instrument master contains invalid identities or provenance not bound to its attested artifact.", "invalid_market_data", 409);
     }
     seen.add(item.instrumentId);
