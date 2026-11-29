@@ -32,7 +32,7 @@ function makeHarness(overrides = {}) {
   const feed = createCentralMarketFeed({
     provider,
     instruments: [{ instrumentId: "NSE_EQ|INE001A01036", exchange: "NSE" }],
-    transport: { async publish(channel, event) { published.push({ channel, event }); } },
+    transport: overrides.transport || { async publish(channel, event) { published.push({ channel, event }); } },
     assertRightsApproved: overrides.assertRightsApproved || (() => true),
     resolveProviderEntitlement: overrides.resolveProviderEntitlement || (async () => entitlement),
     clock: () => NOW,
@@ -153,4 +153,63 @@ test("late provider startup rejection cannot overwrite stopped state", async () 
   assert.equal(await starting, false);
   assert.equal(h.feed.getStatus().state, "stopped");
   assert.notEqual(h.feed.getStatus().errorCode, "late_socket_failure");
+});
+
+
+test("serializes concurrent duplicate callbacks and publishes a source sequence only once", async () => {
+  const h = makeHarness();
+  await h.feed.start();
+  const results = await Promise.allSettled([h.emit(quote()), h.emit(quote())]);
+  assert.equal(results.filter((result) => result.status === "fulfilled" && result.value === true).length, 1);
+  assert.equal(results.filter((result) => result.status === "rejected" && result.reason.code === "duplicate_market_data_event").length, 1);
+  assert.equal(h.published.length, 1);
+});
+
+test("rejects older trade timestamps after a newer event has been published", async () => {
+  const h = makeHarness();
+  await h.feed.start();
+  assert.equal(await h.emit(quote({ sourceSequence: "seq-new", lastTradeTimestampMs: NOW - 50 })), true);
+  await assert.rejects(
+    h.emit(quote({ sourceSequence: "seq-old", lastTradeTimestampMs: NOW - 100 })),
+    { code: "out_of_order_market_data_event" },
+  );
+  assert.equal(h.published.length, 1);
+});
+
+test("stop waits for an already-started asynchronous publish and prevents later queued publishes", async () => {
+  let releasePublish;
+  let publishStarted;
+  const started = new Promise((resolve) => { publishStarted = resolve; });
+  const gate = new Promise((resolve) => { releasePublish = resolve; });
+  const h = makeHarness({
+    transport: { async publish() { publishStarted(); await gate; } },
+  });
+  await h.feed.start();
+  const event = h.emit(quote());
+  await started;
+  let stopResolved = false;
+  const stopping = h.feed.stop().then(() => { stopResolved = true; });
+  await Promise.resolve();
+  assert.equal(stopResolved, false);
+  releasePublish();
+  assert.equal(await event, false);
+  await stopping;
+  assert.equal(stopResolved, true);
+  assert.equal(h.feed.getStatus().state, "stopped");
+});
+
+test("Redis publish failure degrades the feed and prevents subsequent event delivery", async () => {
+  let publishCalls = 0;
+  const h = makeHarness({
+    transport: { async publish() {
+      publishCalls += 1;
+      throw Object.assign(new Error("redis unavailable"), { code: "redis_publish_failed" });
+    } },
+  });
+  await h.feed.start();
+  await assert.rejects(h.emit(quote()), { code: "redis_publish_failed" });
+  assert.equal(h.feed.getStatus().state, "degraded");
+  assert.equal(h.feed.getStatus().errorCode, "redis_publish_failed");
+  assert.equal(await h.emit(quote({ sourceSequence: "seq-2", lastTradeTimestampMs: NOW - 50 })), false);
+  assert.equal(publishCalls, 1);
 });

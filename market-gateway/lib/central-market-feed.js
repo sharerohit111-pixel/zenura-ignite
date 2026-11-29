@@ -69,7 +69,23 @@ function createCentralMarketFeed({
   let generation = 0;
   let lastEventAtMs = null;
   let lastErrorCode = null;
-  const lastSequence = new Map();
+  const lastEventByInstrument = new Map();
+  const eventQueues = new Map();
+  let activePublishes = 0;
+  const publishDrainWaiters = new Set();
+
+  function waitForActivePublishes() {
+    if (activePublishes === 0) return Promise.resolve();
+    return new Promise((resolve) => publishDrainWaiters.add(resolve));
+  }
+
+  function finishPublish() {
+    activePublishes = Math.max(0, activePublishes - 1);
+    if (activePublishes === 0) {
+      for (const resolve of publishDrainWaiters) resolve();
+      publishDrainWaiters.clear();
+    }
+  }
 
   function status(next, code = null) {
     state = next;
@@ -84,14 +100,23 @@ function createCentralMarketFeed({
     }));
   }
 
-  async function processEvent(input, runId) {
-    if (state !== "running" || runId !== generation) return false;
+  function processEvent(input, runId) {
+    if (state !== "running" || runId !== generation) return Promise.resolve(false);
     if (pending >= maxPendingEvents) {
       status("degraded", "central_feed_backpressure");
-      fail("Central feed queue is full; event was not published.", "central_feed_backpressure", 503);
+      return Promise.reject(Object.assign(
+        new Error("Central feed queue is full; event was not published."),
+        { code: "central_feed_backpressure", status: 503 },
+      ));
     }
+
     pending += 1;
-    try {
+    const queueKey = typeof input?.instrumentId === "string"
+      ? input.instrumentId
+      : Symbol("invalid-market-feed-event");
+    const previous = eventQueues.get(queueKey) || Promise.resolve();
+    const task = previous.catch(() => false).then(async () => {
+      if (state !== "running" || runId !== generation) return false;
       assertRightsApproved();
       if (!input || typeof input !== "object" || input.providerId !== provider.providerId) {
         fail("Central feed event provider attribution mismatch.", "invalid_market_data", 409);
@@ -100,6 +125,20 @@ function createCentralMarketFeed({
       if (!exchange || input.exchange !== exchange) {
         fail("Central feed event instrument is not in the approved subscription set.", "invalid_market_data", 409);
       }
+
+      const event = normalizeMarketDataSnapshot(input, {
+        expectedProviderId: provider.providerId,
+        expectedInstrumentId: input.instrumentId,
+        nowMs: clock(),
+      });
+      const previousEvent = lastEventByInstrument.get(event.instrumentId);
+      if (previousEvent && previousEvent.sourceSequence === event.sourceSequence) {
+        fail("Duplicate market-data source sequence rejected.", "duplicate_market_data_event", 409);
+      }
+      if (previousEvent && event.lastTradeTimestampMs <= previousEvent.lastTradeTimestampMs) {
+        fail("Out-of-order market-data event rejected.", "out_of_order_market_data_event", 409);
+      }
+
       const entitlement = await resolveProviderEntitlement({
         providerId: provider.providerId,
         instrumentId: input.instrumentId,
@@ -108,33 +147,57 @@ function createCentralMarketFeed({
       if (!validEntitlement(entitlement)) {
         fail("Central feed provider entitlement is missing or not approved.", "market_data_entitlement_denied", 403);
       }
-      const event = normalizeMarketDataSnapshot(input, {
-        expectedProviderId: provider.providerId,
-        expectedInstrumentId: input.instrumentId,
-        nowMs: clock(),
-      });
-      const previous = lastSequence.get(event.instrumentId);
-      if (previous && previous === event.sourceSequence) {
+      if (state !== "running" || runId !== generation) return false;
+
+      // Recheck ordering after the asynchronous entitlement lookup. The per-
+      // instrument queue prevents competing callbacks from publishing out of order.
+      const latestEvent = lastEventByInstrument.get(event.instrumentId);
+      if (latestEvent && latestEvent.sourceSequence === event.sourceSequence) {
         fail("Duplicate market-data source sequence rejected.", "duplicate_market_data_event", 409);
       }
-      if (state !== "running" || runId !== generation) return false;
+      if (latestEvent && event.lastTradeTimestampMs <= latestEvent.lastTradeTimestampMs) {
+        fail("Out-of-order market-data event rejected.", "out_of_order_market_data_event", 409);
+      }
+
       const channel = "s-trade:market-data:" + encodeURIComponent(event.instrumentId);
-      await transport.publish(channel, Object.freeze({
-        ...event,
-        entitlementReference: entitlement.reference,
-        rightsApprovalReference: entitlement.rightsApprovalReference,
-        regulatoryApprovalReference: entitlement.regulatoryApprovalReference,
-      }));
-      lastSequence.set(event.instrumentId, event.sourceSequence);
+      activePublishes += 1;
+      try {
+        await transport.publish(channel, Object.freeze({
+          ...event,
+          entitlementReference: entitlement.reference,
+          rightsApprovalReference: entitlement.rightsApprovalReference,
+          regulatoryApprovalReference: entitlement.regulatoryApprovalReference,
+        }));
+      } catch (error) {
+        if (state === "running" && runId === generation) {
+          status("degraded", error && typeof error.code === "string"
+            ? error.code
+            : "central_feed_publish_failed");
+        }
+        throw error;
+      } finally {
+        finishPublish();
+      }
+
+      if (state !== "running" || runId !== generation) return false;
+      lastEventByInstrument.set(event.instrumentId, {
+        sourceSequence: event.sourceSequence,
+        lastTradeTimestampMs: event.lastTradeTimestampMs,
+      });
       lastEventAtMs = clock();
       return true;
-    } catch (error) {
-      if (error && error.code === "market_data_rights_not_approved") status("blocked", error.code);
-      else if (error && error.code === "market_data_entitlement_denied") status("blocked", error.code);
+    }).catch((error) => {
+      if (state === "running" && runId === generation) {
+        if (error && error.code === "market_data_rights_not_approved") status("blocked", error.code);
+        else if (error && error.code === "market_data_entitlement_denied") status("blocked", error.code);
+      }
       throw error;
-    } finally {
+    }).finally(() => {
+      if (eventQueues.get(queueKey) === task) eventQueues.delete(queueKey);
       pending = Math.max(0, pending - 1);
-    }
+    });
+    eventQueues.set(queueKey, task);
+    return task;
   }
 
   async function start() {
@@ -198,6 +261,10 @@ function createCentralMarketFeed({
     stream = null;
     status("stopped");
     if (current) await current.close();
+    // A publish accepted before stop may finish, but stop does not resolve until
+    // that in-flight Redis publish has settled. Queued events recheck generation
+    // before publishing and therefore cannot escape after shutdown completes.
+    await waitForActivePublishes();
     return true;
   }
 

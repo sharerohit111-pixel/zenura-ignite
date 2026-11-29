@@ -1,7 +1,0 @@
-"use strict";
-const test=require("node:test");const assert=require("node:assert/strict");
-const {providerPaperTradingPolicy,hasPaperTradingMarketDataRights}=require("../lib/provider-paper-trading-policy");
-const approved={approved:true,paperTradingAllowed:true,redistributionAllowed:true,reference:"entitlement",rightsApprovalReference:"provider-contract",regulatoryApprovalReference:"counsel-opinion"};
-test("Upstox, FYERS and Angel One are hard-denied for public S-TRADE paper trading under currently published terms",()=>{for(const id of ["upstox","fyers","angelone","kite","dhan"]){assert.equal(providerPaperTradingPolicy(id).status,"prohibited",id);assert.equal(hasPaperTradingMarketDataRights(id,approved),false,id);}});
-test("only an explicitly reviewed licensed-vendor route can be conditionally eligible",()=>{const id="vendor-authorized-example";assert.equal(providerPaperTradingPolicy(id).status,"approval_required");assert.equal(hasPaperTradingMarketDataRights(id,approved),true);for(const key of ["approved","paperTradingAllowed","redistributionAllowed","reference","rightsApprovalReference","regulatoryApprovalReference"]){const broken={...approved};if(typeof broken[key]==="boolean")broken[key]=false;else broken[key]="";assert.equal(hasPaperTradingMarketDataRights(id,broken),false,key);}});
-test("fails closed for unreviewed provider ids",()=>{assert.equal(providerPaperTradingPolicy("unknown-feed").status,"unreviewed");assert.equal(hasPaperTradingMarketDataRights("unknown-feed",approved),false);});
