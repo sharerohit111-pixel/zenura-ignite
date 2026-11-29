@@ -31,7 +31,7 @@ const {formatSseEvent,formatSseComment}=require("./lib/sse");
 const {fetchProviderWithTimeout}=require("./lib/provider-fetch");
 const {createSingleFlight}=require("./lib/single-flight");
 const {validateStreamInstrumentKeys}=require("./lib/stream-subscription");
-const {reserveUserStream,releaseUserStream}=require("./lib/stream-registry");
+const {reserveUserStream,releaseUserStream,registerUserStreamStop,stopUserStream}=require("./lib/stream-registry");
 const {writeSseFrame,resumeUpstream}=require("./lib/stream-backpressure");
 const {createStreamLifecycle}=require("./lib/stream-lifecycle");
 const {sendUpstoxSubscription}=require("./lib/upstox-subscription");
@@ -272,6 +272,9 @@ app.delete("/upstox/connection",async(req,res)=>{
     }catch(_error){providerToken=null;}
     const {data,error}=await serviceDb.rpc("disconnect_upstox_connection",{p_user_id:user.id,p_now_ms:Date.now()});
     if(error)throw Object.assign(new Error("Upstox connection could not be safely revoked."),{status:503});
+    // The database revocation is authoritative. Stop any stream on this instance
+    // immediately rather than waiting for its next lease-heartbeat tick.
+    stopUserStream(activeUserStreams,user.id);
     const providerRevoked=providerToken
       ?await revokeUpstoxAccessToken(providerToken,{fetchProvider,readProviderJson})
       :null;
@@ -1134,6 +1137,14 @@ app.post("/stream",async(req,res)=>{
     if(lifecycle.closed||res.destroyed||res.writableEnded)return;
     uid=user.id;reservation=reserveUserStream(activeUserStreams,uid);
     if(!reservation)return res.status(429).json({error:"A live market stream is already active for this account."});
+    registerUserStreamStop(activeUserStreams,uid,reservation,()=>{
+      const stopped=stop();
+      if(stopped&&!res.writableEnded){
+        if(!res.headersSent)res.status(410).json({error:"Upstox connection was disconnected."});
+        else res.end();
+      }
+      return stopped;
+    });
     leaseId=crypto.randomUUID();
     const acquired=await serviceDb.rpc("acquire_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now(),p_ttl_ms:30000});
     leaseAcquired=acquired.data===true&&!acquired.error;
