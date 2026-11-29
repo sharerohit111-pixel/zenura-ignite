@@ -41,7 +41,7 @@ function createLeaseHeartbeat({
    inFlight=false;
   }
  };
- timer=schedule(()=>{void tick();},intervalMs);
+ timer=schedule(()=>tick(),intervalMs);
  return {stop,tick};
 }
 module.exports={createLeaseHeartbeat};
