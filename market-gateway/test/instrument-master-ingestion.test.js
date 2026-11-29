@@ -216,8 +216,8 @@ test("Upstox end-to-end path rejects private DNS before attestation",async()=>{
 test("Upstox ingestion parses and canonicalizes the exact attested BOD JSON before emitting mappings",async()=>{
  const isin="INE002A01018";
  const bodyRows=[
-  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|10001",lot_size:250,tick_size:0.05,trading_symbol:"RELIANCE FUT 31 DEC 26",expiry:Date.parse("2026-12-31T23:59:59Z"),underlying_key:"NSE_EQ|"+isin,underlying_symbol:"RELIANCE"},
-  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:0.05,trading_symbol:"RELIANCE"}
+  {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|10001",lot_size:250,tick_size:5,trading_symbol:"RELIANCE FUT 31 DEC 26",expiry:Date.parse("2026-12-31T23:59:59Z"),underlying_key:"NSE_EQ|"+isin,underlying_symbol:"RELIANCE"},
+  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:5,trading_symbol:"RELIANCE"}
  ];
  const compressed=gzipSync(Buffer.from(JSON.stringify(bodyRows)));
  const body=new ReadableStream({start(controller){controller.enqueue(new Uint8Array(compressed));controller.close();}});
