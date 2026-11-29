@@ -30,7 +30,7 @@ jobs:
           node --check markets/shared/paper-demo-ledger-session.mjs
           node --check markets/stocks/demo.js
           node --check markets/stocks/page-navigation.js
-          node --check markets/stocks/language-toggle.js
+          node --check markets/language-toggle.js
       - name: Validate canonical Demo fixtures
         run: |
           node - <<'NODE'
