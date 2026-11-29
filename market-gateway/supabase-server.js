@@ -39,7 +39,6 @@ const {decodeFeedResponse}=require("./lib/upstox-feed-decoder");
 const {filterFreshMarketFeeds}=require("./lib/market-feed-validation");
 const {createMarketFeedEventOrderFilter}=require("./lib/market-feed-event-order");
 const {createLeaseHeartbeat}=require("./lib/lease-heartbeat");
-const {createLeaseRevocationSubscriber}=require("./lib/lease-revocation-subscriber");
 const {readProviderJson}=require("./lib/provider-json");
 const {upstoxHttpError}=require("./lib/upstox-http-policy");
 const {getUpstoxUserCooldown,recordUpstoxUserFailure,clearUpstoxUserCooldown}=require("./lib/upstox-user-cooldown");
@@ -1109,12 +1108,11 @@ app.get("/paper/futures/portfolio",async(req,res)=>{
 // Paper Investing routes were retired under the approved Paper Trading-only product scope.
 
 app.post("/stream",async(req,res)=>{
-  let upstream,heartbeat,revocationSubscriber,uid=null,reservation=null,leaseId=null,leaseAcquired=false;
+  let upstream,heartbeat,uid=null,reservation=null,leaseId=null,leaseAcquired=false;
   let reconnectTimer=null,reconnectInFlight=false,reconnectAttempts=0,socketGeneration=0;
   const lifecycle=createStreamLifecycle(()=>{
     if(reconnectTimer)clearTimeout(reconnectTimer);
     reconnectTimer=null;
-    if(revocationSubscriber)revocationSubscriber.stop();
     if(heartbeat)heartbeat.stop();
     res.removeListener("drain",onDrain);
     if(uid&&reservation)releaseUserStream(activeUserStreams,uid,reservation);
@@ -1132,15 +1130,6 @@ app.post("/stream",async(req,res)=>{
     writeEvent("error",{message,...(code?{code}:{})});
     if(!res.writableEnded)res.end();
     stop();
-  };
-  const finishRevokedStream=()=>{
-    if(lifecycle.closed)return;
-    if(!res.headersSent){
-      if(!res.writableEnded)res.status(410).json({error:"Upstox connection was disconnected."});
-      stop();
-      return;
-    }
-    finishStream("Upstox connection was disconnected.","upstox_connection_revoked");
   };
   res.on("close",stop);
   try{
@@ -1161,18 +1150,6 @@ app.post("/stream",async(req,res)=>{
     leaseAcquired=acquired.data===true&&!acquired.error;
     if(!leaseAcquired)return res.status(429).json({error:"A live market stream is already active for this account."});
     if(lifecycle.closed||res.destroyed||res.writableEnded){await serviceDb.rpc("release_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now()}).catch(()=>{});leaseAcquired=false;return;}
-    revocationSubscriber=createLeaseRevocationSubscriber({
-      client:serviceDb,userId:uid,leaseId,acquiredAtMs:Date.now(),
-      verifyLease:async()=>{
-        const result=await serviceDb.rpc("renew_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now(),p_ttl_ms:30000});
-        if(result.error)throw new Error("Stream lease reconciliation failed.");
-        return result.data===true;
-      },
-      onRevoked:finishRevokedStream,
-      // Realtime is an acceleration path. The bounded lease heartbeat remains
-      // authoritative when the Realtime channel is unavailable or reconnecting.
-      onError:()=>{}
-    });
     heartbeat=createLeaseHeartbeat({
       renew:async()=>{const result=await serviceDb.rpc("renew_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now(),p_ttl_ms:30000});return !result.error&&result.data===true;},
       onRenewed:()=>{if(res.headersSent&&!lifecycle.closed&&!res.destroyed&&!res.writableEnded)writeSseFrame(res,upstream,formatSseComment("keep-alive"));},
