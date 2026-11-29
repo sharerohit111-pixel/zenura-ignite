@@ -30,3 +30,12 @@ test("FYERS stream receives the exact provenance-bound canonical and native iden
  assert.equal(result.instrumentId,args.instrumentId);
  assert.equal(result.exchange,args.exchange);
 });
+
+test("FYERS adapter closes malformed but closable stream handles", async () => {
+ const c = client();
+ let closed = 0;
+ c.openStream = async () => ({ close: async () => { closed += 1; } });
+ const a = createFyersMarketDataAdapter({ client: c, resolveInstrument: async () => native, now: () => now });
+ await assert.rejects(a.openStream(args), /stream handle is invalid/);
+ assert.equal(closed, 1);
+});
