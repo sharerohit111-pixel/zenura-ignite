@@ -1,6 +1,7 @@
 "use strict";
 
 const express=require("express");
+const http=require("node:http");
 const WebSocket=require("ws");
 const protobuf=require("protobufjs");
 const crypto=require("node:crypto");
@@ -55,6 +56,12 @@ const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/m
 const {assertUserBrokerFeedsEnabled,userBrokerFeedsEnabled}=require("./lib/user-broker-feed-gate");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
+const {createMarketFeedWebSocketTicketStore}=require("./lib/market-feed-websocket-ticket-store");
+const {createAuthenticatedMarketFeedFanout}=require("./lib/authenticated-market-feed-fanout");
+const {createUserIsolatedMarketFeedWebSocketProxy}=require("./lib/user-isolated-market-feed-websocket");
+const {createOptionalMarketFeedRuntime}=require("./lib/optional-market-feed-runtime");
+const {createMarketFeedFanoutEventBridge}=require("./lib/market-feed-fanout-event-bridge");
+const {providerPaperTradingPolicy}=require("./lib/provider-paper-trading-policy");
 
 const PORT=Number(process.env.PORT||8080);
 const SUPABASE_URL=process.env.SUPABASE_URL;
@@ -98,6 +105,12 @@ const paperIntradayLimitWorkerStatus={enabled:false,intervalMs:null,lastRunAt:nu
 const paperFuturesLimitWorkerStatus={enabled:false,intervalMs:null,lastRunAt:null,lastCycle:null};
 const paperOptionLimitWorkerStatus={enabled:false,intervalMs:null,lastRunAt:null,lastCycle:null};
 const activeUserStreams=new Map();
+let marketFeedRuntime=null;
+let marketFeedFanout=null;
+let marketFeedEventBridge=null;
+let marketFeedWebSocketProxy=null;
+let marketFeedTicketStore=null;
+let httpServer=null;
 function fetchProvider(url,options={},timeoutMs=15000){return fetchProviderWithTimeout(fetch,url,options,timeoutMs);}
 function errorStatus(error){
   if(Number.isInteger(error?.status))return error.status;
@@ -199,6 +212,9 @@ app.get("/health",(_req,res)=>res.json({
   ok:true,service:"zenura-supabase-market-gateway",authProvider:"supabase",
   feedProtocol:"upstox-v3",userBrokerFeedsEnabled:userBrokerFeedsEnabled(process.env),marketDataEnabled:!!marketDataRightsApproval(process.env),marketDataBlockReason:marketDataRightsApproval(process.env)?null:"written_provider_and_regulatory_approval_required",instrumentMasterLoaded:instrumentCache.length>0,
   instrumentMasterUpdatedAt:instrumentCacheUpdatedAt||null,
+  marketFeedRuntime:marketFeedRuntime?marketFeedRuntime.getStatus():{mode:"not_started"},
+  marketFeedWebSocket:marketFeedWebSocketProxy?marketFeedWebSocketProxy.getStatus():{mounted:false},
+  marketFeedTicketStore:marketFeedTicketStore?marketFeedTicketStore.getStatus():{mode:"not_started"},
   limitWorker:{...paperLimitWorkerStatus},intradayLimitWorker:{...paperIntradayLimitWorkerStatus},futuresLimitSubmissionEnabled:process.env.PAPER_FUTURES_LIMIT_ENABLED==="true",futuresLimitWorker:{...paperFuturesLimitWorkerStatus},optionsLimitSubmissionEnabled:process.env.PAPER_OPTIONS_LIMIT_ENABLED==="true",optionsLimitWorker:{...paperOptionLimitWorkerStatus},protectiveWorker:{...paperProtectiveWorkerStatus}
 }));
 
@@ -1403,7 +1419,63 @@ async function start(){
     throw new Error("ALLOWED_ORIGINS must contain the exact HTTPS origin of ZENURA_APP_REDIRECT_URI.");
   }
   await loadProto();
-  app.listen(PORT,"0.0.0.0",()=>console.log("Supabase-native ZENURA market gateway listening on",PORT));
+  if(httpServer)throw new Error("Supabase gateway HTTP server is already started.");
+
+  // Redis is optional for single-instance development. If REDIS_URL is missing
+  // or Redis cannot be reached within the bounded timeout, the runtime remains
+  // available with a process-local Map transport. This fallback is not a
+  // multi-instance ticket store and must never be reported as such.
+  marketFeedRuntime=createOptionalMarketFeedRuntime({
+    redisUrl:process.env.REDIS_URL,
+    logger:(event,details)=>console.warn(event,JSON.stringify(details)),
+  });
+  await marketFeedRuntime.ready();
+
+  marketFeedTicketStore=createMarketFeedWebSocketTicketStore();
+  marketFeedFanout=createAuthenticatedMarketFeedFanout({
+    authenticate:async credential=>{
+      if(!credential||typeof credential.userId!=="string"||typeof credential.tenantId!=="string"||
+         typeof credential.providerId!=="string")throw Object.assign(new Error("Market-feed ticket principal is invalid."),{code:"market_feed_authentication_failed",status:401});
+      return Object.freeze({userId:credential.userId,tenantId:credential.tenantId,providerId:credential.providerId});
+    },
+    authorizeInstrument:async({providerId})=>{
+      assertUserBrokerFeedsEnabled(process.env);
+      assertMarketDataRightsApproved(process.env);
+      const policy=providerPaperTradingPolicy(providerId);
+      if(policy.status!=="approval_required")return {allowed:false};
+      // The gateway does not yet have an authoritative per-user redistribution
+      // entitlement resolver. Never infer entitlement from a broker login.
+      return {allowed:false};
+    },
+  });
+  marketFeedEventBridge=createMarketFeedFanoutEventBridge({
+    transport:marketFeedRuntime,
+    fanout:marketFeedFanout,
+  });
+  httpServer=http.createServer(app);
+  marketFeedWebSocketProxy=createUserIsolatedMarketFeedWebSocketProxy({
+    server:httpServer,
+    ticketStore:marketFeedTicketStore,
+    fanout:marketFeedFanout,
+    eventBridge:marketFeedEventBridge,
+    allowedOrigins:ALLOWED_ORIGINS,
+    isEnabled:()=>userBrokerFeedsEnabled(process.env),
+    logger:(event,details)=>console.warn(event,JSON.stringify(details)),
+  });
+  httpServer.once("close",()=>{
+    marketFeedWebSocketProxy?.close();
+    marketFeedFanout?.close();
+    void marketFeedEventBridge?.close();
+    void marketFeedRuntime?.close();
+  });
+  await new Promise((resolve,reject)=>{
+    httpServer.once("error",reject);
+    httpServer.listen(PORT,"0.0.0.0",()=>{
+      httpServer.removeListener("error",reject);
+      console.log("Supabase-native ZENURA market gateway listening on",PORT);
+      resolve();
+    });
+  });
   refreshInstrumentCache().catch(error=>console.error("Initial instrument refresh failed:",error.message));
   if(process.env.PAPER_PROTECTIVE_WORKER_ENABLED==="true"){
     const intervalMs=Math.max(2000,Math.min(15000,Number(process.env.PAPER_PROTECTIVE_WORKER_INTERVAL_MS)||5000));
