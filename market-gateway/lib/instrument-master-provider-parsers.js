@@ -45,7 +45,7 @@ function parseAngelOneInstrumentMaster(payload){
  return Object.freeze(payload.map(row=>{
   if(!row||typeof row!=="object"||Array.isArray(row)) fail("angel_one","Angel One master contains a malformed row.");
   const segment=text(row.exch_seg).toUpperCase();
-  const exchange=segment.startsWith("NSE")||["NFO","CDS"].includes(segment)?"NSE":segment.startsWith("BSE")||["BFO","BCD"].includes(segment)?"BSE":segment.startsWith("MCX")?"MCX":null;
+  const exchange=segment.startsWith("NSE")||segment.startsWith("NCD")||["NFO","CDS"].includes(segment)?"NSE":segment.startsWith("BSE")||["BFO","BCD"].includes(segment)?"BSE":segment.startsWith("MCX")?"MCX":null;
   const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,segment,text(row.instrumenttype)||"UNKNOWN",row);
   const lotSize=positiveNumber(row.lotsize);
   const rawTick=positiveNumber(row.tick_size);
