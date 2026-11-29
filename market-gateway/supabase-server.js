@@ -11,6 +11,7 @@ const {downloadInstrumentMaster}=require("./lib/instrument-master-download");
 const {validateUpstoxFeedUrl}=require("./lib/upstox-feed-url");
 const {WATCHLIST_NAMES,normalizeWatchlists,mergeWatchlistUpdate}=require("./lib/watchlists");
 const {isUuid,makeOrderId,makeOrderFingerprint}=require("./lib/order-idempotency");
+const {encodeHistoryCursor,decodeHistoryCursor,historyCursorFilter}=require("./lib/history-cursor");
 const {normalizeProductMode}=require("./lib/product-mode");
 const {parseLimitPricePaise}=require("./lib/limit-price");
 const {normalizeProviderQuote}=require("./lib/provider-quote");
@@ -75,6 +76,8 @@ const runtime=createSupabaseRuntime({
   serviceRoleKey:SUPABASE_SERVICE_ROLE_KEY,createClient
 });
 const serviceDb=runtime.serviceDb;
+const {createDistributedApiRateLimiter,classifyApiRequest}=require("./lib/distributed-api-rate-limit");
+const apiRateLimiter=createDistributedApiRateLimiter({serviceDb});
 const app=express();
 const TRUST_PROXY_HOPS=process.env.TRUST_PROXY_HOPS;
 if(typeof TRUST_PROXY_HOPS==="string" && /^[1-5]$/.test(TRUST_PROXY_HOPS))app.set("trust proxy",Number(TRUST_PROXY_HOPS));
@@ -102,21 +105,29 @@ const paperOptionLimitWorkerStatus={enabled:false,intervalMs:null,lastRunAt:null
 const activeUserStreams=new Map();
 function fetchProvider(url,options={},timeoutMs=15000){return fetchProviderWithTimeout(fetch,url,options,timeoutMs);}
 function errorStatus(error){
-  if(Number.isInteger(error?.status))return error.status;
+  if(Number.isInteger(error?.status)&&error.status>=400&&error.status<=599)return error.status;
   if(error?.name==="TimeoutError"||error?.name==="AbortError")return 504;
   return 500;
 }
 function sendError(res,error,fallback){
   if(res.headersSent)return;
-  if(Number.isInteger(error?.retryAfterSeconds))res.set("Retry-After",String(error.retryAfterSeconds));
-  const body={error:error.status?error.message:fallback};
-  if(typeof error?.code==="string")body.code=error.code;
-  res.status(errorStatus(error)).json(body);
+  if(Number.isInteger(error?.retryAfterSeconds)&&error.retryAfterSeconds>0)res.set("Retry-After",String(Math.min(error.retryAfterSeconds,86400)));
+  // Never serialize arbitrary database/provider/runtime exception messages to clients.
+  // Preserve the fixed, non-sensitive authentication response while keeping
+  // arbitrary runtime/provider/database messages redacted.
+  const status=errorStatus(error);
+  const body={error:status===401?"Sign in required":fallback};
+  if(typeof error?.code==="string"&&/^[a-z][a-z0-9_]{0,63}$/i.test(error.code))body.code=error.code;
+  res.status(status).json(body);
 }
 function decryptToken(box){return decryptUpstoxToken(box,ENC_KEY);}
-function auth(req){
+async function auth(req){
   const accessToken=readBearerToken(req);
-  return runtime.authenticateRequest(req).then(user=>({user,accessToken,userDb:runtime.createUserClient(accessToken)}));
+  const user=await runtime.authenticateRequest(req);
+  // Every authenticated HTTP route (including broker OAuth routers) shares an atomic
+  // per-user quota across gateway instances. The identity comes only from Supabase Auth.
+  await apiRateLimiter.consume(user.id,classifyApiRequest(req.method,req.originalUrl||req.path));
+  return {user,accessToken,userDb:runtime.createUserClient(accessToken)};
 }
 function localNowMs(){return Date.now();}
 function validDate(value){
@@ -466,7 +477,7 @@ app.post("/paper/orders",async(req,res)=>{
       if(!tick||limitPricePaise%tick!==0)return res.status(400).json({error:"LIMIT price must match the official instrument tick size."});
       const rpcName=product==="INTRADAY"?"submit_paper_intraday_limit_order":"submit_paper_limit_order";
       const rpcArgs=product==="INTRADAY"?{
-        p_user_id:user.id,p_order_id:orderId,p_idempotency_key:idempotencyKey,
+        p_order_id:orderId,p_idempotency_key:idempotencyKey,
         p_request_fingerprint:requestFingerprint,p_instrument_key:instrumentKey,
         p_trading_symbol:instrument.trading_symbol||instrument.name,p_exchange:instrument.exchange,
         p_side:side,p_quantity:quantity,p_limit_price_paise:limitPricePaise
@@ -507,14 +518,14 @@ app.post("/paper/orders",async(req,res)=>{
 });
 app.post("/paper/orders/:orderId/cancel",async(req,res)=>{
   try{
-    const {user}=await auth(req),orderId=String(req.params.orderId||"");
+    const {user,userDb}=await auth(req),orderId=String(req.params.orderId||"");
     if(!/^[a-f0-9]{64}$/.test(orderId))return res.status(400).json({error:"Invalid paper order id."});
     const {data:order,error:orderError}=await userDb.from("paper_orders")
       .select("product,order_type").eq("user_id",user.id).eq("order_id",orderId).maybeSingle();
     if(orderError)throw Object.assign(new Error("Order ownership and product could not be verified."),{status:503});
     if(!order||order.order_type!=="LIMIT")return res.status(404).json({error:"Pending LIMIT order was not found."});
     const result=order.product==="INTRADAY"
-      ?await runtime.callUserRpc(user,"cancel_paper_intraday_limit_order",{p_user_id:user.id,p_order_id:orderId})
+      ?await runtime.callUserRpc(user,"cancel_paper_intraday_limit_order",{p_order_id:orderId})
       :await runtime.callUserRpc(user,"cancel_paper_limit_order",{p_order_id:orderId});
     res.set("Cache-Control","private, no-store").json({orderId,status:result?.status||"CANCELLED",
       cashPaise:result?.cash_paise??null,reservedCashPaise:result?.reserved_cash_paise??null,
@@ -555,16 +566,21 @@ app.post("/paper/protective-orders",async(req,res)=>{
 app.get("/paper/protective-orders",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),raw=String(req.query.limit??"50");
+    const limit=Math.min(Number(raw),100),cursor=decodeHistoryCursor(req.query.cursor);
     if(!/^\d+$/.test(raw)||Number(raw)<1)return res.status(400).json({error:"Protective order limit must be from 1 to 100."});
-    const {data,error}=await userDb.from("paper_protective_orders").select("order_id,instrument_key,product,side,trigger_type,trigger_direction,trigger_price_paise,quantity,status,created_at,filled_at,cancelled_at,execution_price_paise")
-      .eq("user_id",user.id).order("created_at",{ascending:false}).limit(Math.min(Number(raw),100));
+    let query=userDb.from("paper_protective_orders").select("order_id,instrument_key,product,side,trigger_type,trigger_direction,trigger_price_paise,quantity,status,created_at,filled_at,cancelled_at,execution_price_paise")
+      .eq("user_id",user.id);
+    const cursorFilter=historyCursorFilter(cursor);if(cursorFilter)query=query.or(cursorFilter);
+    const {data,error}=await query.order("created_at",{ascending:false}).order("order_id",{ascending:false}).limit(limit+1);
     if(error)throw Object.assign(new Error("Protective order history could not be loaded."),{status:503});
-    const orders=(data||[]).map(order=>({orderId:order.order_id,instrumentKey:order.instrument_key,product:order.product,
+    const rows=data||[],hasMore=rows.length>limit,page=rows.slice(0,limit);
+    const orders=page.map(order=>({orderId:order.order_id,instrumentKey:order.instrument_key,product:order.product,
       side:order.side,triggerType:order.trigger_type,triggerDirection:order.trigger_direction,
       triggerPricePaise:order.trigger_price_paise,quantity:order.quantity,status:order.status,
       executionPricePaise:order.execution_price_paise,createdAt:order.created_at,
       filledAt:order.filled_at,cancelledAt:order.cancelled_at,simulationOnly:true}));
-    res.set("Cache-Control","private, no-store").json({orders,workerEnabled:paperProtectiveWorkerStatus.enabled,simulationOnly:true});
+    const nextCursor=hasMore&&page.length?encodeHistoryCursor(page[page.length-1]):null;
+    res.set("Cache-Control","private, no-store").json({orders,hasMore,nextCursor,workerEnabled:paperProtectiveWorkerStatus.enabled,simulationOnly:true});
   }catch(error){sendError(res,error,"Protective order history could not be loaded.");}
 });
 app.post("/paper/protective-orders/:orderId/cancel",async(req,res)=>{
@@ -586,11 +602,16 @@ app.get("/paper/orders",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),raw=String(req.query.limit??"50");
     if(!/^\d+$/.test(raw)||Number(raw)<1)return res.status(400).json({error:"Order history limit must be a whole number from 1 to 100."});
-    const limit=Math.min(Number(raw),100);
-    const {data,error}=await userDb.from("paper_orders").select("*").eq("user_id",user.id).order("created_at",{ascending:false}).limit(limit);
+    const limit=Math.min(Number(raw),100),cursor=decodeHistoryCursor(req.query.cursor);
+    let query=userDb.from("paper_orders").select("*").eq("user_id",user.id);
+    const cursorFilter=historyCursorFilter(cursor);
+    if(cursorFilter)query=query.or(cursorFilter);
+    const {data,error}=await query.order("created_at",{ascending:false}).order("order_id",{ascending:false}).limit(limit+1);
     if(error)throw Object.assign(new Error("Paper order history could not be loaded."),{status:503});
-    const orders=(data||[]).map(o=>({id:o.order_id,tradingSymbol:o.trading_symbol,exchange:o.exchange,side:o.side,quantity:o.quantity,product:o.product,executionPricePaise:o.execution_price_paise,limitPricePaise:o.limit_price_paise,grossPaise:o.gross_paise,chargesPaise:o.charges_paise??0,chargesBreakdown:o.charges_breakdown??{},cashDeltaPaise:o.cash_delta_paise??null,realizedPnlPaise:o.realized_pnl_paise,orderType:o.order_type,status:o.status,simulationOnly:true,createdAt:o.created_at?Date.parse(o.created_at):null}));
-    res.set("Cache-Control","private, no-store").json({orders,hasMore:false,nextCursor:null,simulationOnly:true});
+    const rows=data||[],hasMore=rows.length>limit,page=rows.slice(0,limit);
+    const orders=page.map(o=>({id:o.order_id,tradingSymbol:o.trading_symbol,exchange:o.exchange,side:o.side,quantity:o.quantity,product:o.product,executionPricePaise:o.execution_price_paise,limitPricePaise:o.limit_price_paise,grossPaise:o.gross_paise,chargesPaise:o.charges_paise??0,chargesBreakdown:o.charges_breakdown??{},cashDeltaPaise:o.cash_delta_paise??null,realizedPnlPaise:o.realized_pnl_paise,orderType:o.order_type,status:o.status,simulationOnly:true,createdAt:o.created_at?Date.parse(o.created_at):null}));
+    const nextCursor=hasMore&&page.length?encodeHistoryCursor(page[page.length-1]):null;
+    res.set("Cache-Control","private, no-store").json({orders,hasMore,nextCursor,simulationOnly:true});
   }catch(error){sendError(res,error,"Paper order history could not be loaded.");}
 });
 app.get("/paper/portfolio",async(req,res)=>{
@@ -754,10 +775,12 @@ app.get("/paper/derivative/limit-orders",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),raw=String(req.query.limit??"50");
     if(!/^\d+$/.test(raw)||Number(raw)<1)return res.status(400).json({error:"Options LIMIT history limit must be from 1 to 100."});
-    const {data,error}=await userDb.from("paper_option_limit_orders").select("*")
-      .eq("user_id",user.id).order("created_at",{ascending:false}).limit(Math.min(Number(raw),100));
+    const limit=Math.min(Number(raw),100),cursor=decodeHistoryCursor(req.query.cursor);
+    let query=userDb.from("paper_option_limit_orders").select("*").eq("user_id",user.id);
+    const cursorFilter=historyCursorFilter(cursor);if(cursorFilter)query=query.or(cursorFilter);
+    const {data,error}=await query.order("created_at",{ascending:false}).order("order_id",{ascending:false}).limit(limit+1);
     if(error)throw Object.assign(new Error("Options LIMIT order history could not be loaded."),{status:503});
-    const orders=data||[],ids=orders.map(o=>o.order_id);
+    const rows=data||[],hasMore=rows.length>limit,page=rows.slice(0,limit),ids=page.map(o=>o.order_id);
     let fills=[];
     if(ids.length){
       const result=await userDb.from("paper_option_limit_fills").select("*").in("order_id",ids)
@@ -766,7 +789,7 @@ app.get("/paper/derivative/limit-orders",async(req,res)=>{
       fills=result.data||[];
     }
     res.set("Cache-Control","private, no-store").json({
-      orders:orders.map(o=>({
+      orders:page.map(o=>({
         id:o.order_id,tradingSymbol:o.trading_symbol,instrumentKey:o.instrument_key,
         instrumentType:o.instrument_type,expiry:o.expiry,strikePrice:o.strike_price,
         side:o.side,quantity:o.quantity,lotSize:o.lot_size,filledQuantity:o.filled_quantity,
@@ -782,6 +805,7 @@ app.get("/paper/derivative/limit-orders",async(req,res)=>{
         grossPaise:f.gross_paise,chargesPaise:f.incremental_charges_paise,
         realizedPnlPaise:f.realized_pnl_paise,quoteTimestampMs:f.quote_timestamp_ms
       })),
+      hasMore,nextCursor:hasMore&&page.length?encodeHistoryCursor(page[page.length-1]):null,
       simulationOnly:true,includesCharges:true
     });
   }catch(error){sendError(res,error,"NSE Options LIMIT history could not be loaded.");}
@@ -854,10 +878,15 @@ app.get("/paper/derivative/orders",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),raw=String(req.query.limit??"50");
     if(!/^\d+$/.test(raw)||Number(raw)<1)return res.status(400).json({error:"Derivative order history limit must be from 1 to 100."});
-    const {data,error}=await userDb.from("paper_derivative_orders").select("*").eq("user_id",user.id).order("created_at",{ascending:false}).limit(Math.min(Number(raw),100));
+    const limit=Math.min(Number(raw),100),cursor=decodeHistoryCursor(req.query.cursor);
+    let query=userDb.from("paper_derivative_orders").select("*").eq("user_id",user.id);
+    const cursorFilter=historyCursorFilter(cursor);if(cursorFilter)query=query.or(cursorFilter);
+    const {data,error}=await query.order("created_at",{ascending:false}).order("order_id",{ascending:false}).limit(limit+1);
     if(error)throw Object.assign(new Error("Derivative order history could not be loaded."),{status:503});
-    const orders=(data||[]).map(o=>({id:o.order_id,tradingSymbol:o.trading_symbol,instrumentKey:o.instrument_key,instrumentType:o.instrument_type,expiry:o.expiry,side:o.side,quantity:o.quantity,lots:o.lots,executionPricePaise:o.execution_price_paise,grossPaise:o.gross_paise,chargesPaise:o.charges_paise||0,totalDebitPaise:o.total_debit_paise??null,netCreditPaise:o.net_credit_paise??null,status:o.status,orderType:o.order_type,simulationOnly:true,createdAt:o.created_at?Date.parse(o.created_at):null}));
-    res.set("Cache-Control","private, no-store").json({orders,simulationOnly:true,excludesCharges:false});
+    const rows=data||[],hasMore=rows.length>limit,page=rows.slice(0,limit);
+    const orders=page.map(o=>({id:o.order_id,tradingSymbol:o.trading_symbol,instrumentKey:o.instrument_key,instrumentType:o.instrument_type,expiry:o.expiry,side:o.side,quantity:o.quantity,lots:o.lots,executionPricePaise:o.execution_price_paise,grossPaise:o.gross_paise,chargesPaise:o.charges_paise||0,totalDebitPaise:o.total_debit_paise??null,netCreditPaise:o.net_credit_paise??null,status:o.status,orderType:o.order_type,simulationOnly:true,createdAt:o.created_at?Date.parse(o.created_at):null}));
+    const nextCursor=hasMore&&page.length?encodeHistoryCursor(page[page.length-1]):null;
+    res.set("Cache-Control","private, no-store").json({orders,hasMore,nextCursor,simulationOnly:true,excludesCharges:false});
   }catch(error){sendError(res,error,"Derivative order history could not be loaded.");}
 });
 app.get("/paper/derivatives/portfolio",async(req,res)=>{
@@ -1088,10 +1117,15 @@ app.get("/paper/futures/orders",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),raw=String(req.query.limit??"50");
     if(!/^\d+$/.test(raw)||Number(raw)<1)return res.status(400).json({error:"Futures order history limit must be from 1 to 100."});
-    const {data,error}=await userDb.from("paper_futures_orders").select("*").eq("user_id",user.id).order("created_at",{ascending:false}).limit(Math.min(Number(raw),100));
+    const limit=Math.min(Number(raw),100),cursor=decodeHistoryCursor(req.query.cursor);
+    let query=userDb.from("paper_futures_orders").select("*").eq("user_id",user.id);
+    const cursorFilter=historyCursorFilter(cursor);if(cursorFilter)query=query.or(cursorFilter);
+    const {data,error}=await query.order("created_at",{ascending:false}).order("order_id",{ascending:false}).limit(limit+1);
     if(error)throw Object.assign(new Error("Futures order history could not be loaded."),{status:503});
-    const orders=(data||[]).map(o=>({id:o.order_id,tradingSymbol:o.trading_symbol,instrumentKey:o.instrument_key,exchange:o.exchange,expiry:o.expiry,side:o.side,product:o.product,quantity:o.quantity,filledQuantity:o.filled_quantity??(o.status==="FILLED"?o.quantity:0),remainingQuantity:o.remaining_quantity??(o.status==="FILLED"?0:o.quantity),lotSize:o.lot_size,orderType:o.order_type,limitPricePaise:o.limit_price_paise??null,executionPricePaise:o.execution_price_paise??null,averageFillPricePaise:o.average_fill_price_paise??null,marginReservedPaise:o.margin_reserved_paise??null,reservedOpenMarginPaise:o.reserved_open_margin_paise??0,reservedCloseQuantity:o.reserved_close_quantity??0,expiresAt:o.expires_at??null,chargesPaise:o.charges_paise??0,realizedPnlPaise:o.realized_pnl_paise??0,status:o.status,simulationOnly:true,createdAt:o.created_at?Date.parse(o.created_at):null}));
-    res.set("Cache-Control","private, no-store").json({orders,simulationOnly:true});
+    const rows=data||[],hasMore=rows.length>limit,page=rows.slice(0,limit);
+    const orders=page.map(o=>({id:o.order_id,tradingSymbol:o.trading_symbol,instrumentKey:o.instrument_key,exchange:o.exchange,expiry:o.expiry,side:o.side,product:o.product,quantity:o.quantity,filledQuantity:o.filled_quantity??(o.status==="FILLED"?o.quantity:0),remainingQuantity:o.remaining_quantity??(o.status==="FILLED"?0:o.quantity),lotSize:o.lot_size,orderType:o.order_type,limitPricePaise:o.limit_price_paise??null,executionPricePaise:o.execution_price_paise??null,averageFillPricePaise:o.average_fill_price_paise??null,marginReservedPaise:o.margin_reserved_paise??null,reservedOpenMarginPaise:o.reserved_open_margin_paise??0,reservedCloseQuantity:o.reserved_close_quantity??0,expiresAt:o.expires_at??null,chargesPaise:o.charges_paise??0,realizedPnlPaise:o.realized_pnl_paise??0,status:o.status,simulationOnly:true,createdAt:o.created_at?Date.parse(o.created_at):null}));
+    const nextCursor=hasMore&&page.length?encodeHistoryCursor(page[page.length-1]):null;
+    res.set("Cache-Control","private, no-store").json({orders,hasMore,nextCursor,simulationOnly:true});
   }catch(error){sendError(res,error,"Futures order history could not be loaded.");}
 });
 app.get("/paper/futures/portfolio",async(req,res)=>{
