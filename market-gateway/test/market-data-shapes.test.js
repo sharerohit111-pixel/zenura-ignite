@@ -86,6 +86,8 @@ test("rejects stale or duplicate instrument master identities", () => {
         sourceUrl: "https://provider.example/instruments.json",
         sourceVersion: "v2026-11-24",
         ingestionId: "ingest-shapes-1",
+        sourceSha256: digest,
+        sourceDate: "2026-11-24",
         attestedAtMs: NOW - 500,
       },
     }],
