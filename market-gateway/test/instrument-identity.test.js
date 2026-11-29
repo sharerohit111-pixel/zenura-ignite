@@ -148,7 +148,7 @@ test("provider symbol map rejects canonical identity tampering after artifact at
    ...attested,
    instruments: [Object.freeze({ ...attested.instruments[0], instrumentId: "EQ:NSE:INE999999999" })],
   };
-  assert.throws(() => buildProviderSymbolMap([tampered]), { code: "invalid_instrument_master" });
+  assert.throws(() => buildProviderSymbolMap([tampered]), { code: "instrument_master_unverified" });
 });
 
 test("provider symbol keys are exchange-scoped but collide within one provider and exchange", () => {
