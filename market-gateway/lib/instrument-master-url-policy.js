@@ -40,7 +40,7 @@ async function fetchApprovedInstrumentMaster(fetchImpl, sourceUrl, {
       headers:{ Accept:"application/json, application/gzip, application/octet-stream" }
     });
   } catch (error) {
-    if (error?.name === "TimeoutError" || error?.name === "AbortError") throw error;
+    if (error?.name === "TimeoutError" || error?.name === "AbortError" || error?.code === "instrument_master_ssrf_blocked" || error?.code === "instrument_master_dns_timeout") throw error;
     throw Object.assign(new Error("Instrument master upstream request failed or attempted a redirect."), {
       status:502, code:"instrument_master_upstream_unavailable", cause:error
     });
