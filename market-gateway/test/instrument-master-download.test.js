@@ -47,6 +47,11 @@ test("rejects a non-HTTPS or missing final response URL for artifact capture",as
  await assert.rejects(downloadInstrumentMasterArtifact(responseFor(bytes,{url:"http://data.example.test/master.gz"})),/final HTTPS source URL/);
  await assert.rejects(downloadInstrumentMasterArtifact(responseFor(bytes,{url:""})),/final HTTPS source URL/);
 });
+test("treats malformed content-length metadata as unavailable",async()=>{
+ const bytes=gzipSync(Buffer.from("[]"));
+ const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes,{headers:{"content-length":"12bytes"}}));
+ assert.equal(artifact.contentLength,null);
+});
 test("rejects invalid capture clock",async()=>{
  const bytes=gzipSync(Buffer.from("[]"));
  await assert.rejects(downloadInstrumentMasterArtifact(responseFor(bytes),{now:()=>0}),/capture clock is invalid/);
