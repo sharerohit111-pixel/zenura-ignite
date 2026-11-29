@@ -7,9 +7,15 @@ function fail(message, code = "instrument_master_unverified") {
 }
 
 function validDate(value) {
-  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (typeof value !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
   const parsed = new Date(value + "T00:00:00.000Z");
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function isHttpsUrl(value) {
+  if (typeof value !== "string") return false;
+  try { return new URL(value).protocol === "https:" && Boolean(new URL(value).hostname); }
+  catch { return false; }
 }
 
 /**
@@ -29,7 +35,7 @@ function createInstrumentMasterArtifactAttestor({ verifySourceArtifact, now = ()
       if (typeof providerId !== "string" || !/^[a-z][a-z0-9_-]{1,39}$/.test(providerId) ||
           !(artifactBytes instanceof Uint8Array) || artifactBytes.byteLength === 0 ||
           artifactBytes.byteLength > 50 * 1024 * 1024 ||
-          typeof sourceUrl !== "string" || !/^https:\\/\\//i.test(sourceUrl) ||
+          !isHttpsUrl(sourceUrl) ||
           typeof sourceVersion !== "string" || !sourceVersion.trim() || sourceVersion.length > 256 ||
           !validDate(sourceDate) ||
           typeof ingestionId !== "string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(ingestionId)) {
