@@ -57,6 +57,24 @@ BEGIN
     RAISE EXCEPTION 'Delivery BUY replay did not preserve the exact fee snapshot';
   END IF;
 
+  -- A retry after the original quote's 15-second freshness window still returns
+  -- the completed receipt; it must not re-enter quote validation or debit again.
+  v_result:=public.execute_paper_market_order(
+    '55555555-5555-4555-8555-555555555555',v_order_delivery_buy,
+    'aaaaaaaa-5555-4555-8555-555555555555',repeat('b',64),
+    'NSE_EQ|FEE_DELIVERY','FEEDEL','NSE','BUY','DELIVERY',10,10000,
+    floor(extract(epoch from clock_timestamp())*1000)::bigint-20000,20000
+  );
+  SELECT cash_paise INTO v_cash FROM public.paper_accounts
+   WHERE user_id='55555555-5555-4555-8555-555555555555';
+  IF (v_result->>'idempotent_replay')::boolean IS NOT TRUE
+     OR v_cash<>99897521
+     OR (SELECT count(*) FROM public.paper_equity_fills WHERE order_id=v_order_delivery_buy)<>1
+     OR (SELECT count(*) FROM public.paper_equity_cash_ledger
+          WHERE order_id=v_order_delivery_buy AND event_type='TRADE_DEBIT')<>1 THEN
+    RAISE EXCEPTION 'Stale-quote MARKET retry failed to return the original single fill/ledger receipt: %',v_result;
+  END IF;
+
   -- Delivery SELL: STT and DP reduce proceeds; realized P&L is net of both legs' costs.
   v_result:=public.execute_paper_market_order(
     '55555555-5555-4555-8555-555555555555',v_order_delivery_sell,
