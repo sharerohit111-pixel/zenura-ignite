@@ -139,3 +139,33 @@ The exporter/comparator provide useful provenance and snapshot-integrity primiti
 - Require account-level and event-family coverage, source/destination row counts and hashes, missing/extra/changed event reports, cash and position conservation vectors, and zero unexplained differences before any reconciliation status can change.
 
 **Disposition:** existing offline snapshot comparison = implemented/tested with synthetic fixtures; authoritative historical event reconciliation = **NOT PROVEN / BLOCKED on approved source and destination evidence**. Keep `ledgerReconciled=false`.
+
+
+## 9. Cross-asset receipt-source map — schema inspection
+
+The existing draft receipt contract and ordered migrations were inspected on PR #359's exact validated head. The sources are asset-specific; they must remain separate evidence streams until a verified normalizer is tested.
+
+| Asset / lifecycle | Existing source | Reconciliation treatment |
+|---|---|---|
+| Equity execution | `paper_equity_fills.fill_id` | One execution identity per fill |
+| Equity cash / reservation | `paper_equity_cash_ledger.ledger_id`, unique `(user_id,event_key)` | Accounting event, not another fill; append-only / compensating corrections |
+| Futures LIMIT execution | `paper_futures_fills.fill_id` | One execution identity per fill |
+| Futures MARKET execution | Filled `paper_futures_orders` row | Only one complete execution if schema/trigger contract proves one order = one execution; do not synthesize partial fills |
+| Futures MTM / margin / expiry / square-off | `paper_futures_risk_events.event_id`, unique `(user_id,event_key)` | Risk/accounting events; not execution fills; P&L component rules must avoid double counting |
+| Options MARKET execution | FILLED `paper_derivative_orders.order_id` | One receipt only under MARKET-only complete-order contract |
+| Options LIMIT execution | `paper_option_limit_fills.fill_id` joined to parent order | Each fill is an execution; parent order is lifecycle only |
+| Options expiry | `paper_option_expiry_settlements.settlement_id` | Separate immutable settlement receipt, not a fill |
+
+### Specific accounting hazards
+
+- Equity cash-ledger rows can reference a fill and carry a distinct cash/reservation delta. Adding both fill gross/charges and ledger cash deltas as separate debits would double count.
+- Futures risk events include `DAILY_MTM`, `MARGIN_REFRESH`, `EXPIRY_SETTLEMENT` and `SIMULATED_SQUARE_OFF`. Their event types need explicit signed accounting semantics. Risk/MTM events cannot be treated as trade executions.
+- Futures MARKET receipt history is not a separate immutable fill table in the inspected contract; only map a FILLED order as one execution when the one-order/one-complete-execution guarantee is established.
+- Options LIMIT parent orders must not be counted as executions when child fill rows exist. Expiry settlement payout and realized P&L must not be added a second time to execution P&L.
+- The existing portfolio receipt contract already specifies source keys, coverage scopes, missing-value fail-closed behavior, snapshot consistency and a two-session MVCC race matrix. This remains a design/test contract, not proof that a lifetime authoritative ledger exists.
+
+### Current evidence boundary
+
+The inspected schema has multiple append-only or writer-fenced receipt streams, but there is no demonstrated single immutable canonical journal that independently captures every cross-asset balance-affecting event. The receipt contract itself describes a normalized read envelope over these source tables and flags unresolved Futures MARKET execution semantics and Futures cash/realized-P&L source semantics.
+
+**Disposition:** event-source inventory is now documented; no normalized financial event totals have been calculated because no authoritative historical dataset or consistent destination snapshot is available. Do not infer zero differences from empty or synthetic fixtures. Keep `ledgerReconciled=false`.
