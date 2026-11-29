@@ -123,6 +123,7 @@ function makeBase(providerId, client, resolveInstrument, now, attestor) {
         entitlementReference:args.entitlementReference, attribution:{displayName:providerId},
         generatedAtMs:attested.generatedAtMs, sourceReference:attested.sourceReference,
         sourceSha256:attested.sourceSha256, sourceDate:attested.sourceDate,
+        sourceUrl:attested.sourceUrl,
         sourceVersion:attested.sourceVersion, ingestionId:attested.ingestionId,
         authorityId:attested.authorityId, publicationReference:attested.publicationReference,
         instruments:attested.instruments };
