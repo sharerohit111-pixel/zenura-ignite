@@ -2,6 +2,8 @@
 
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const {EventEmitter}=require("node:events");
+const {Readable}=require("node:stream");
 const {isPublicAddress,resolvePublicAddress,createPinnedHttpsFetch}=require("../lib/instrument-master-pinned-https");
 
 test("allows representative globally routable IPv4 and IPv6 addresses",()=>{
@@ -43,4 +45,29 @@ test("exposes only the guarded transport factory for policy integration",()=>{
 test("bounds DNS resolution and fails closed when resolver stalls",async()=>{
  await assert.rejects(resolvePublicAddress("slow.example",()=>new Promise(()=>{}),{dnsTimeoutMs:5}),
   error=>error.code==="instrument_master_dns_timeout");
+});
+
+test("uses the validated DNS address for the actual HTTPS socket lookup",async()=>{
+ let requestOptions;
+ const requestImpl=(options,onResponse)=>{
+  requestOptions=options;
+  const request=new EventEmitter();
+  request.end=()=>{
+   options.lookup(options.hostname,{all:true},(error,records)=>{
+    assert.ifError(error);
+    assert.deepEqual(records,[{address:"8.8.8.8",family:4}]);
+    onResponse({statusCode:200,headers:{"content-type":"application/json"},...{pipe(){}}});
+   });
+  };
+  return request;
+ };
+ const fetchPinned=createPinnedHttpsFetch({
+  lookupAll:async()=>[{address:"8.8.8.8",family:4}],requestImpl
+ });
+ const response=await fetchPinned("https://assets.example.test/master.json.gz",{redirect:"error"});
+ assert.equal(response.url,"https://assets.example.test/master.json.gz");
+ assert.equal(requestOptions.hostname,"assets.example.test");
+ assert.equal(requestOptions.servername,"assets.example.test");
+ assert.equal(requestOptions.agent,false);
+ assert.equal(requestOptions.method,"GET");
 });
