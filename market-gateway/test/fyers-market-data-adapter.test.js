@@ -17,3 +17,16 @@ test("FYERS attested master ingestion preserves provenance through native resolv
 test("FYERS adapter rejects stale quotes and invalid provider envelopes",async()=>{const c=client();c.getQuote=async()=>({s:"ok",d:[{n:native.symbol,s:"ok",v:{lp:123.45,tt:Math.floor((now-20000)/1000)}}]});const a=createFyersMarketDataAdapter({client:c,resolveInstrument:async()=>native,now:()=>now});await assert.rejects(a.getQuote(args),{code:"stale_market_data"});});
 test("FYERS adapter rejects invalid symbol mapping",async()=>{const a=createFyersMarketDataAdapter({client:client(),resolveInstrument:async()=>null,now:()=>now});await assert.rejects(a.getQuote(args),/symbol mapping is missing/);});
 test("FYERS rejects native symbol mappings for a different canonical instrument",async()=>{const a=createFyersMarketDataAdapter({client:client(),resolveInstrument:async()=>({...native,instrumentId:"EQ:BSE:INE002A01018"}),now:()=>now});await assert.rejects(a.getQuote(args),{code:"instrument_mismatch"});});
+
+test("FYERS stream receives the exact provenance-bound canonical and native identity",async()=>{
+ const c=client();let received;
+ c.openStream=async input=>{received=input;return {close(){},subscribe(){}};};
+ const a=createFyersMarketDataAdapter({client:c,resolveInstrument:async()=>native,now:()=>now});
+ const result=await a.openStream(args);
+ assert.equal(received.nativeInstrument,native);
+ assert.equal(received.nativeInstrument.instrumentId,args.instrumentId);
+ assert.equal(received.nativeInstrument.exchange,args.exchange);
+ assert.equal(received.nativeInstrument.symbol,native.providerSymbol);
+ assert.equal(result.instrumentId,args.instrumentId);
+ assert.equal(result.exchange,args.exchange);
+});
