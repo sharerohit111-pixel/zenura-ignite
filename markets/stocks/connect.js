@@ -139,7 +139,14 @@ button.addEventListener("click", async () => {
     const session = await sessionSnapshot();
     if (!session?.user) {
       setState("SIGN IN REQUIRED", "Create an account or sign in with Supabase below.");
-      document.getElementById("market-email")?.focus();
+      // Reveal the underlying Supabase sign-in form before focusing it on mobile.
+      window.ZENURA_BROKER_CONNECT_MODAL?.close();
+      requestAnimationFrame(() => {
+        const emailInput = document.getElementById("market-email");
+        if (!emailInput) return;
+        emailInput.scrollIntoView({ behavior: "smooth", block: "center" });
+        emailInput.focus({ preventScroll: true });
+      });
       return;
     }
     setState("STARTING UPSTOX", "Preparing secure authorization…");
