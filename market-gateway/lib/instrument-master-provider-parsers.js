@@ -79,8 +79,9 @@ function parseFyersInstrumentMaster(payload){
   const tickSize=positiveNumber(row.tickSize);
   if(row.exInstType!==0&&(lotSize===null||tickSize===null)) fail("fyers","FYERS tradable instrument has invalid minLotSize or tickSize.");
   return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.symDetails)||text(row.exSymName)||null,
-   lotSize,tickSize,expiryMs:nonNegativeNumber(row.expiryDate),strikePrice:nonNegativeNumber(row.strikePrice),
+   lotSize,tickSize,expiryTimestamp:nonNegativeNumber(row.expiryDate),strikePrice:nonNegativeNumber(row.strikePrice),
    tradeStatus:row.tradeStatus===undefined||row.tradeStatus===""?null:Number(row.tradeStatus),optionType:text(row.optType)||null});
+  if(record.tradeStatus!==null&&![0,1].includes(record.tradeStatus)) fail("fyers","FYERS tradeStatus must be 0, 1 or absent.");
  }));
 }
 
