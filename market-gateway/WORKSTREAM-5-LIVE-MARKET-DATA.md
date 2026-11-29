@@ -78,3 +78,63 @@ A follow-up static audit of the three provider adapters and `market-data-provide
 2. **Quote adapter output does not satisfy the router's quote contract.** The Upstox, Angel One and FYERS `getQuote` methods return provider/instrument IDs and timestamps but omit `exchange`. `normalizeMarketDataSnapshot` requires `input.exchange` to be exactly NSE or BSE, and the router separately compares it to the requested exchange. Consequently, these adapter outputs cannot pass the current router quote validation as written. **Required:** add the canonical requested exchange to each normalized quote result and add a composed adapter→router regression test for each provider (including mismatch rejection). This is an integration-contract defect; do not infer it is covered by the current focused adapter tests.
 
 No source code was changed in this audit. Both findings remain open; provider terms still block public paper-trading use, and the generic router remains uncomposed from production entrypoints. Do not wire or activate the providers while rights approvals are absent.
+
+
+## Chat 117 — refreshed official broker/API audit (2026-11-29)
+
+This is a documentation-only refresh of the official-source evidence. It does not change provider activation, credentials, runtime routing, or data rights. The intended S-TRADE use remains a public multi-user paper-trading platform.
+
+### Upstox — current official details
+- **Access / pricing:** the Standard API tier is currently described as no-cost. Upstox Plus is paid and adds capacity/features such as additional WebSocket connections, Full D30 and expired-instrument data. This is API-plan pricing only; it does not grant redistribution rights.
+- **OAuth:** authorization-code flow uses the registered exact redirect URI and a single-use authorization code. Standard access tokens expire at 03:30 IST the following day. Upstox also documents a separately generated Analytics Token for Market Data/streaming that does not require daily reauthorization; do not confuse it with the daily standard access token.
+- **Streaming:** Market Data Feed V3 is WebSocket + Protobuf. Standard: up to 2 connections/user, LTPC 5,000 keys, Option Greeks 3,000 keys, Full 2,000 keys (combined limits may be lower). Heartbeat ping/pong keeps an idle connection alive.
+- **REST / history:** published standard API limits are 50 req/sec, 500/min, 2,000/30 min. Historical candle limits are 50/sec, 500/min, 2,000/30 min. Minutes/hours history begins Jan 2022; day/week/month begins Jan 2000; per-request date-range caps vary by interval. Instrument files refresh around 06:00 daily; use the stable instrument_key rather than reusable exchange_token.
+- **Rights decision unchanged:** Upstox's current API Usage Policy explicitly allows private-use paper trading only and forbids showing market data to other users, including educational/paper-trading platforms, free or paid. It says no redistribution arrangement is offered. **Not approved for public S-TRADE display, delayed/cached display, or public historical charts.**
+
+Official references:
+- https://upstox.com/developer/api-documentation/api-usage-policy/
+- https://upstox.com/developer/api-documentation/authentication/
+- https://upstox.com/developer/api-documentation/get-token/
+- https://upstox.com/developer/api-documentation/rate-limiting/
+- https://upstox.com/developer/api-documentation/v3/get-market-data-feed/
+- https://upstox.com/developer/api-documentation/v3/get-historical-candle-data/
+- https://upstox.com/developer/api-documentation/instruments/
+
+### FYERS — current official details
+- **Access / pricing:** FYERS says Trading API, Quotes and Market Data are free to FYERS clients; a FYERS account is required. FYERS Prime is paid and increases limits/history. Free API access is not permission to reuse or redistribute exchange data.
+- **Current published limits (effective 16-Oct-2026):** Standard Data APIs 5 req/sec, 50/min, 5,000/day; Prime 10/sec, 500/min, 500,000/day. Standard quotes up to 50 symbols/request and Data Socket up to 100 symbols; Prime quotes up to 1,000/request and Data Socket up to 5,000 symbols. Standard history is advertised as 5 years daily / 1 year intraday; Prime as 25+ years daily / 5+ years intraday, with expanded expired F&O/Greeks. These are account-plan access limits, not platform redistribution rights.
+- **OAuth:** API v3 uses the current app login/authorization flow and server-side token exchange; API v2 third-party login is disabled. Existing PR #345 records daily access-token expiry and separate refresh-token lifecycle. Do not infer automatic refresh unless the current official API contract and the account's actual response support it.
+- **WebSocket / freshness:** official FYERS support recommends no more than five WebSocket connections per user. The published API product page specifies Data Socket symbol capacity by plan. A provider tick timestamp/freshness SLA was not established by the official pages reviewed here; S-TRADE's 15-second threshold remains an application safety policy, not a FYERS guarantee.
+- **Rights decision unchanged:** FYERS API Terms §11 prohibit using exchange data for charting/technical tools, paper trading, gaming and virtual trading. §12 requires prior written consent for copying, caching with redistribution intent, public display, distribution and derivative use. Public platform provisions in §§2/8 do not override the express §11 restriction. **Not approved for S-TRADE public paper-trading or chart display absent a written, use-specific exception and all required exchange/regulatory permissions.**
+
+Official references:
+- https://fyers.in/terms-and-conditions-api
+- https://fyers.in/notice-board/changes-to-fyers-api-rate-limits-and-usage
+- https://fyers.in/products/api
+- https://support.fyers.in/portal/en/kb/articles/does-fyers-charge-any-subscription-fees-for-trading-api
+- https://support.fyers.in/portal/en/kb/articles/what-are-the-fyers-api-rate-limits-for-standard-and-prime-plans
+- https://fyers.in/notice-board/apiv2-login-access-disabled-for-third-party-applications
+- https://fyers.in/api-docs/v3/api/websockets/
+- https://fyers.in/api-docs/v3/api/market-data/historical-data
+
+### Angel One SmartAPI — current official details
+- **Access / pricing:** SmartAPI's official FAQ states SmartAPI is free, including historical data. This is API access pricing only, not a licence to redistribute price feeds. No official S-TRADE public display/redistribution permission was found.
+- **Authentication:** official docs show login using client code, PIN and TOTP; response includes JWT, refresh token and feed token. Session remains active until midnight unless logged out; token generation/refresh is documented. This is a broker-account session, not a general service-account OAuth grant for sharing one feed across unrelated users.
+- **WebSocket:** Smart Stream supports up to 3 concurrent connections per client code and 1,000 token/mode subscriptions per WebSocket session. The client must send a heartbeat every 30 seconds. Payload is binary and includes sequence number and exchange timestamp; these fields support monitoring but do not establish a latency/freshness SLA.
+- **REST / history:** quote API supports LTP/OHLC/FULL, up to 50 symbols/request, with documented quote throttling 1 req/sec in the market-data guide. Current SmartAPI docs list quote endpoint quota 10/sec, 500/min, 5,000/hour; historical candle endpoint 3/sec, 180/min, 5,000/hour. Treat endpoint-specific/current docs as authoritative and enforce the stricter applicable published limit until reconciled with the provider. Historical candles support 1/3/5/10/15/30-minute, 1-hour and 1-day intervals; maximum lookback per request depends on interval. Instrument master is published as OpenAPIScripMaster.json with exchange/token/symbol metadata; tokens must be keyed with exchange and instrument identity, not symbol alone.
+- **Rights decision unchanged:** Angel One's SmartAPI moderator response to a direct public-platform redistribution question states that an end-user cannot further redistribute Angel One's price feed. This is a forum moderator statement rather than a signed S-TRADE licence; it is sufficient to keep public redistribution blocked, not to claim a general contractual grant. **No public S-TRADE use approved.**
+
+Official references:
+- https://smartapi.angelone.in/faq
+- https://smartapi.angelone.in/docs/ResponseStructure
+- https://smartapi.angelone.in/docs/MarketData
+- https://smartapi.angelone.in/docs/Instruments
+- https://smartapi.angelone.in/smartapi/forum/topic/5712/can-i-build-a-platform-for-users-and-show-data-charts-fetched-from-my-account/2
+
+### Consolidated decision
+- **Free API access:** FYERS and Angel One explicitly state free access for their own eligible clients; Upstox Standard is currently no-cost. FYERS Prime and Upstox Plus are paid higher-tier plans. None of these pricing statements establishes S-TRADE's right to display or redistribute the data.
+- **Public S-TRADE use:** all three remain DENY/BLOCKED on current official evidence. Do not enable a provider merely because the endpoint, account or WebSocket works.
+- **Dhan and Zerodha:** excluded and not evaluated.
+- **Engineering status:** existing PR #332 records the uncomposed production router/quota adapter, quote adapter missing-exchange contract mismatch, and unauthenticated instrument-master ingestion provenance. These remain open. Provider-specific heartbeat, auth expiry, 429 behavior, exact freshness and failover need authorized-account integration tests; no such test is claimed here.
+- **Demo remains synthetic-only:** no live, delayed, cached, historical provider feed or provider-derived fallback may populate Demo. Keep `MARKET_DATA_RIGHTS_APPROVED` and `MARKET_DATA_REGULATORY_APPROVED` false/unset.
+- **Safety:** no paid data purchase, provider credentials, provider connection, real orders, production live-data enablement, hosted writes, deployment, merge, or Crypto changes. This PR remains Draft.
