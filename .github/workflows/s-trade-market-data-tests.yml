@@ -72,9 +72,9 @@ jobs:
         run: |
           node --test \
             test/instrument-master-artifact-attestation.test.js \
-            test/instrument-master-ingestion.test.js \\
-            test/instrument-master-download.test.js \\
-            test/instrument-master-download-attestor.integration.test.js \\
+            test/instrument-master-ingestion.test.js \
+            test/instrument-master-download.test.js \
+            test/instrument-master-download-attestor.integration.test.js \
             test/provider-market-data-adapters.test.js \
             test/fyers-market-data-adapter.test.js \
             test/fyers-connection-management.test.js \
