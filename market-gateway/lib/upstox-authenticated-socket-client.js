@@ -32,7 +32,6 @@ function createUpstoxAuthenticatedSocketClient({
         !nativeInstrument || nativeInstrument.providerId !== "upstox" ||
         typeof nativeInstrument.instrumentKey !== "string" || !nativeInstrument.instrumentKey.trim() ||
         nativeInstrument.instrumentKey !== nativeInstrument.providerInstrumentKey ||
-        nativeInstrument.instrumentKey !== nativeInstrument.providerInstrumentKey ||
         typeof instrumentId !== "string" || !instrumentId.trim() ||
         !["NSE", "BSE"].includes(exchange) ||
         typeof entitlementReference !== "string" || !entitlementReference.trim()) {
@@ -159,4 +158,38 @@ function createUpstoxAuthenticatedSocketClient({
   return Object.freeze({ providerId: "upstox", openStream });
 }
 
-module.exports = { createUpstoxAuthenticatedSocketClient };
+function createUpstoxSocketBridgeAdapter({ client, resolveInstrument } = {}) {
+  if (!client || typeof client.openStream !== "function" ||
+      typeof resolveInstrument !== "function") {
+    throw new TypeError("Upstox bridge adapter requires a socket client and canonical instrument resolver.");
+  }
+  return Object.freeze({
+    providerId: "upstox",
+    async getHealth() { return Object.freeze({ healthy: true }); },
+    async openStream(args = {}) {
+      const userId = args.userId || args.principal?.userId;
+      const nativeInstrument = await resolveInstrument(args);
+      const stream = await client.openStream({
+        userId,
+        nativeInstrument,
+        instrumentId: args.instrumentId,
+        exchange: args.exchange,
+        entitlementReference: args.entitlementReference,
+      });
+      if (!stream || typeof stream.close !== "function" || typeof stream.subscribe !== "function") {
+        try { await stream?.close?.(); } catch {}
+        fail("Upstox socket client returned an invalid stream handle.");
+      }
+      return Object.freeze({
+        providerId: "upstox",
+        instrumentId: args.instrumentId,
+        exchange: args.exchange,
+        entitlementReference: args.entitlementReference,
+        attribution: Object.freeze({ displayName: "Upstox" }),
+        stream,
+      });
+    },
+  });
+}
+
+module.exports = { createUpstoxAuthenticatedSocketClient, createUpstoxSocketBridgeAdapter };
