@@ -91,6 +91,9 @@ function validateInstrumentMasterResult(result, nowMs) {
   const date = typeof result?.sourceDate === "string" ? result.sourceDate : "";
   const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00.000Z") : null;
   const validDate = parsedDate && parsedDate.toISOString().slice(0, 10) === date;
+  const sourceDateMs = validDate ? parsedDate.getTime() : null;
+  const sourceDateFresh = sourceDateMs !== null && sourceDateMs <= nowMs &&
+    nowMs - sourceDateMs <= MAX_INSTRUMENT_MASTER_AGE_MS;
   let masterSourceUrl;
   try { masterSourceUrl = new URL(result?.sourceUrl); } catch {}
   if (!masterSourceUrl || masterSourceUrl.protocol !== "https:" || !masterSourceUrl.hostname ||
@@ -98,7 +101,7 @@ function validateInstrumentMasterResult(result, nowMs) {
       result.generatedAtMs > nowMs || nowMs - result.generatedAtMs > MAX_INSTRUMENT_MASTER_AGE_MS ||
       typeof result.sourceReference !== "string" || !result.sourceReference.trim() ||
       typeof result.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/.test(result.sourceSha256) ||
-      !validDate || typeof result.sourceVersion !== "string" || !result.sourceVersion.trim() ||
+      !validDate || !sourceDateFresh || typeof result.sourceVersion !== "string" || !result.sourceVersion.trim() ||
       typeof result.ingestionId !== "string" || !result.ingestionId.trim() ||
       typeof result.authorityId !== "string" || !result.authorityId.trim() ||
       typeof result.publicationReference !== "string" || !result.publicationReference.trim() ||
