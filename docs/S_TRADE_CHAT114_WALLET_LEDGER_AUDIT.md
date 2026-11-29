@@ -107,3 +107,35 @@ Accordingly:
 - Historical cross-asset reconciliation: **NOT PROVEN / PENDING**.
 - `ledgerReconciled`: **FALSE — DO NOT CHANGE**.
 - PR #357 and PR #359 remain Draft; no merge or deployment.
+
+
+## 8. Existing offline export/reconciliation tooling — follow-up
+
+Inspection of the exact PR #359 head found existing tooling; no duplicate reconciliation engine was added.
+
+### Existing components
+
+- `market-gateway/scripts/firebase-readonly-export.js` exports the allowlisted legacy Firebase collections `indianPaperAccounts`, `indianPaperOrders`, `indianDerivativeOrders`, and `indianMarketWatchlists`, plus Firebase Auth UID-only records. It paginates by document name and emits per-file row counts and SHA-256 hashes. It is read-only with respect to Firebase and has a dry-run default.
+- `market-gateway/scripts/paper-trading-reconcile.js` is an offline JSONL snapshot comparator. It compares seven transformed tables: identity map, accounts, Equity positions, derivative positions, Equity orders, derivative orders and watchlists. It verifies manifests, row counts, source-file hashes, stable keys and canonical full-row hashes; reports missing, extra and changed rows; and writes a report outside both input directories.
+- `market-gateway/test/paper-trading-reconcile.test.js` covers exact match, missing rows, extra rows, changed account values, invalid read-only marker, missing/checksum-tampered table and unsafe report path. Its fixtures are synthetic.
+- `market-gateway/PAPER_TRADING_RECONCILIATION.md` explicitly says the comparator has only been exercised with synthetic fixtures and that the current linked Supabase project has no public Paper Trading tables. It also says not to create an actual Supabase snapshot until an approved read-only snapshot procedure and destination schema are confirmed.
+
+### What this proves — and what it does not
+
+The exporter/comparator provide useful provenance and snapshot-integrity primitives for a future migration comparison. They do **not** establish the Wallet/Ledger acceptance gate in this audit:
+
+1. The comparator's seven-table contract is a transformed-state comparison, not a complete immutable financial event journal. It does not compare every cash credit/debit, fee, reservation lifecycle, margin movement, fill, settlement, reversal or refund as independently identified events.
+2. Its primary keys are state-row keys (including account/user, position composite keys and order IDs), not a universal event identity with idempotency, event type, source reference, occurred-at/recorded-at timestamps and reversal linkage.
+3. The Firebase exporter is limited to the four documented collections plus Auth UIDs and does not recurse into subcollections. Its documentation says the export is not transactionally consistent and requires a separately approved write-quiescence or watermark/dual-read strategy for a cutover snapshot.
+4. Synthetic comparator tests establish comparator behavior only; they are not evidence of actual legacy account coverage, a real destination snapshot, historical source completeness or zero unexplained financial differences.
+5. No real Firebase export or Supabase snapshot was created during this audit. No hosted Supabase read/write or migration was performed.
+
+### Required next evidence
+
+- Independently approve and execute a **read-only** legacy export only after verifying the Firebase project and operator credentials; keep export artifacts private and out of Git.
+- Establish a consistent source cutoff (quiescence or a documented watermark/dual-read protocol) and inventory all relevant collections/subcollections before declaring coverage complete.
+- Define a distinct event-level reconciliation contract for all financial event families, with stable event IDs, source provenance, account identity, currency, integer-paise amounts, event/record timestamps, idempotency identity, lifecycle linkage and reversal/refund references.
+- Obtain a separately authorized read-only destination snapshot only after its schema and snapshot procedure are confirmed. Do not infer destination data availability from disposable CI.
+- Require account-level and event-family coverage, source/destination row counts and hashes, missing/extra/changed event reports, cash and position conservation vectors, and zero unexplained differences before any reconciliation status can change.
+
+**Disposition:** existing offline snapshot comparison = implemented/tested with synthetic fixtures; authoritative historical event reconciliation = **NOT PROVEN / BLOCKED on approved source and destination evidence**. Keep `ledgerReconciled=false`.
