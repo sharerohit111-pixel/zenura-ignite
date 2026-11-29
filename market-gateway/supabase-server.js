@@ -76,6 +76,8 @@ const runtime=createSupabaseRuntime({
   serviceRoleKey:SUPABASE_SERVICE_ROLE_KEY,createClient
 });
 const serviceDb=runtime.serviceDb;
+const {createDistributedApiRateLimiter,classifyApiRequest}=require("./lib/distributed-api-rate-limit");
+const apiRateLimiter=createDistributedApiRateLimiter({serviceDb});
 const app=express();
 const TRUST_PROXY_HOPS=process.env.TRUST_PROXY_HOPS;
 if(typeof TRUST_PROXY_HOPS==="string" && /^[1-5]$/.test(TRUST_PROXY_HOPS))app.set("trust proxy",Number(TRUST_PROXY_HOPS));
@@ -115,9 +117,13 @@ function sendError(res,error,fallback){
   res.status(errorStatus(error)).json(body);
 }
 function decryptToken(box){return decryptUpstoxToken(box,ENC_KEY);}
-function auth(req){
+async function auth(req){
   const accessToken=readBearerToken(req);
-  return runtime.authenticateRequest(req).then(user=>({user,accessToken,userDb:runtime.createUserClient(accessToken)}));
+  const user=await runtime.authenticateRequest(req);
+  // Every authenticated HTTP route (including broker OAuth routers) shares an atomic
+  // per-user quota across gateway instances. The identity comes only from Supabase Auth.
+  await apiRateLimiter.consume(user.id,classifyApiRequest(req.method,req.path));
+  return {user,accessToken,userDb:runtime.createUserClient(accessToken)};
 }
 function localNowMs(){return Date.now();}
 function validDate(value){
