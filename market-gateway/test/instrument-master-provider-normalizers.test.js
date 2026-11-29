@@ -64,7 +64,7 @@ test("fails closed for unsupported index/MCX rows and missing derivative underly
  ]);
  assert.throws(()=>normalizeUpstoxInstrument(index),/outside the supported/);
  const [future]=parseUpstoxInstrumentMaster([
-  {segment:"NSE_FO",name:"GOLD",exchange:"MCX",instrument_type:"FUT",instrument_key:"MCX_FO|123",lot_size:1,tick_size:1,exchange_token:"123",trading_symbol:"GOLD FUT",expiry:expiryMs,underlying_key:"MCX_EQ|GOLD"}
+  {segment:"MCX_FO",name:"GOLD",exchange:"MCX",instrument_type:"FUT",instrument_key:"MCX_FO|123",lot_size:1,tick_size:1,exchange_token:"123",trading_symbol:"GOLD FUT",expiry:expiryMs,underlying_key:"MCX_EQ|GOLD"}
  ]);
  assert.throws(()=>normalizeUpstoxInstrument(future),/outside the supported/);
  const [option]=parseFyersInstrumentMaster({
