@@ -12,6 +12,7 @@ on:
       - "markets/broker-home.css"
       - "markets/broker-home.js"
       - "markets/broker-home.test.mjs"
+      - "markets/language-toggle.js"
       - ".github/workflows/broker-connect-static-qa.yml"
 
  # Isolated checks only; no browser credentials or live broker calls.
@@ -29,5 +30,6 @@ jobs:
           node --check markets/stocks/broker-referrals.js
           node --input-type=module --check < markets/stocks/connect.js
           node --check markets/broker-home.js
+          node --check markets/language-toggle.js
       - name: Run isolated Broker Connect static regression tests
         run: node --test markets/stocks/broker-connect-static.test.mjs markets/broker-home.test.mjs
