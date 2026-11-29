@@ -176,6 +176,7 @@ jobs:
           SECURITY DEFINER
           SET search_path = pg_catalog
           AS $fixture$
+          -- CHAT116_TEST_FIXTURE_STUB: hosted event-trigger source is audited separately.
           BEGIN
             RETURN;
           END
