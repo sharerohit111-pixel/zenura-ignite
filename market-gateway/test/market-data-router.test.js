@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { MarketDataProviderRouter, validateProviderPlan } = require("../lib/market-data-provider-router");
+const { MarketDataProviderRouter, validateProviderPlan, validateInstrumentMasterResult } = require("../lib/market-data-provider-router");
 const { ProviderRateLimitPolicy } = require("../lib/provider-rate-limit");
 
 const NOW = 1_800_000_000_000;
@@ -54,6 +54,40 @@ function makeRouter(providers, entitlementResolver = async ({ providerId }) => (
 }
 const request = { userId: "user-1", instrumentId: "NSE_EQ|INE002A01018", exchange: "NSE" };
 
+
+
+test("instrument-master router accepts only per-row provenance bound to one attested artifact", () => {
+  const digest = "a".repeat(64);
+  const result = {
+    providerId: "vendor-primary", generatedAtMs: NOW - 100,
+    sourceReference: "publication-2026-11-29", sourceSha256: digest,
+    sourceDate: "2026-11-29", sourceVersion: "v2026-11-29",
+    ingestionId: "ingest-001", authorityId: "trusted-authority",
+    publicationReference: "publication-2026-11-29",
+    instruments: [{
+      providerId: "vendor-primary", instrumentId: "EQ:NSE:INE002A01018",
+      exchange: "NSE", sourceSha256: digest, sourceDate: "2026-11-29",
+      sourceAttestation: {
+        authorityId: "trusted-authority",
+        publicationReference: "publication-2026-11-29",
+        sourceUrl: "https://provider.example/instruments.gz",
+        sourceVersion: "v2026-11-29", ingestionId: "ingest-001",
+      },
+    }],
+  };
+  assert.doesNotThrow(() => validateInstrumentMasterResult(result, NOW));
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, sourceSha256: "b".repeat(64),
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0], sourceAttestation: undefined }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, sourceUrl: "http://provider.example/file" },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+});
 
 test("global dual approval gate cannot be replaced by a caller-supplied no-op", async () => {
   const previous = {
