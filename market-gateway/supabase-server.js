@@ -113,9 +113,12 @@ function sendError(res,error,fallback){
   if(res.headersSent)return;
   if(Number.isInteger(error?.retryAfterSeconds)&&error.retryAfterSeconds>0)res.set("Retry-After",String(Math.min(error.retryAfterSeconds,86400)));
   // Never serialize arbitrary database/provider/runtime exception messages to clients.
-  const body={error:fallback};
+  // Preserve the fixed, non-sensitive authentication response while keeping
+  // arbitrary runtime/provider/database messages redacted.
+  const status=errorStatus(error);
+  const body={error:status===401?"Sign in required":fallback};
   if(typeof error?.code==="string"&&/^[a-z][a-z0-9_]{0,63}$/i.test(error.code))body.code=error.code;
-  res.status(errorStatus(error)).json(body);
+  res.status(status).json(body);
 }
 function decryptToken(box){return decryptUpstoxToken(box,ENC_KEY);}
 async function auth(req){
