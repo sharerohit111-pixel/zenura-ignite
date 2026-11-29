@@ -109,7 +109,25 @@ function buildProviderSymbolMap(masters) {
   const mappings = new Map();
   for (const master of masters) {
     if (!master || !Array.isArray(master.instruments)) fail("Provider master is not validated.");
+    if (!/^https:\/\//i.test(master.sourceUrl || "") ||
+        !/^[a-f0-9]{64}$/i.test(master.sourceSha256 || "") ||
+        !requiredText(master.sourceVersion, "Master source version", 120) ||
+        !requiredText(master.ingestionId, "Master ingestion ID", 160) ||
+        !requiredText(master.authorityId, "Master authority ID", 160) ||
+        !requiredText(master.publicationReference, "Master publication reference", 500)) {
+      fail("Provider master lacks complete attested source provenance.", "instrument_master_unverified");
+    }
     for (const item of master.instruments) {
+      const evidence = item && item.sourceAttestation;
+      if (!evidence || evidence.sourceUrl !== master.sourceUrl ||
+          evidence.sourceVersion !== master.sourceVersion ||
+          evidence.ingestionId !== master.ingestionId ||
+          evidence.authorityId !== master.authorityId ||
+          evidence.publicationReference !== master.publicationReference ||
+          !Number.isSafeInteger(evidence.attestedAtMs) || evidence.attestedAtMs <= 0 ||
+          item.sourceSha256 !== master.sourceSha256 || item.sourceDate !== master.sourceDate) {
+        fail("Instrument mapping is missing matching artifact attestation evidence.", "instrument_master_unverified");
+      }
       const key = [item.providerId, item.exchange, item.providerInstrumentKey].join("|");
       const mapping = Object.freeze({
         providerId: item.providerId,
