@@ -135,7 +135,7 @@ async function attestDownloadedInstrumentMasterArtifact({
  }
  const attestation=await attestor.attest({
   providerId,artifactBytes:Buffer.from(bytes),sourceUrl,
-  sourceVersion,sourceDate,ingestionId
+  sourceVersion,sourceDate,ingestionId,httpStatus:artifact.httpStatus
  });
  if(!attestation||attestation.providerId!==providerId||
     attestation.sourceUrl!==sourceUrl||

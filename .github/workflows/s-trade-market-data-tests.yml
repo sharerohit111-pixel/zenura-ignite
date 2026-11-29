@@ -9,6 +9,8 @@ on:
     paths:
       - "market-gateway/lib/*market*data*"
       - "market-gateway/lib/instrument-master-download.js"
+      - "market-gateway/lib/official-origin-and-payload-verifier.js"
+      - "market-gateway/test/official-origin-and-payload-verifier.test.js"
       - "market-gateway/lib/instrument-master-pinned-https.js"
       - "market-gateway/lib/instrument-master-url-policy.js"
       - "market-gateway/lib/instrument-master-provider-sources.js"
@@ -98,6 +100,8 @@ jobs:
         run: |
           node --check lib/instrument-master-artifact-attestation.js
           node --check lib/instrument-master-download.js
+          node --check lib/official-origin-and-payload-verifier.js
+          node --check test/official-origin-and-payload-verifier.test.js
           node --check lib/instrument-master-pinned-https.js
           node --check lib/instrument-master-url-policy.js
           node --check lib/instrument-master-provider-sources.js
