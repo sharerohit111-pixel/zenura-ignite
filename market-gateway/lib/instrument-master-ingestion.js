@@ -1,0 +1,249 @@
+"use strict";
+
+const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster } = require("./instrument-master-download");
+const {
+  downloadApprovedUpstoxInstrumentMasterArtifact,
+  downloadApprovedFyersInstrumentMasterArtifact,
+} = require("./instrument-master-download");
+const { parseUpstoxInstrumentMaster } = require("./instrument-master-provider-parsers");
+const {
+  normalizeUpstoxInstrumentMaster,
+  normalizeFyersInstrument,
+  buildProviderUnderlyingIndex,
+} = require("./instrument-master-provider-normalizers");
+const { parseFyersInstrumentMaster } = require("./instrument-master-provider-parsers");
+const { FYERS_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
+
+const FYERS_SUPPORTED_MASTER_SOURCES = Object.freeze({
+  nseEquity: "https://public.fyers.in/sym_details/NSE_CM_sym_master.json",
+  bseEquity: "https://public.fyers.in/sym_details/BSE_CM_sym_master.json",
+  nseDerivatives: "https://public.fyers.in/sym_details/NSE_FO_sym_master.json",
+  bseDerivatives: "https://public.fyers.in/sym_details/BSE_FO_sym_master.json",
+});
+
+function fail(message) {
+  throw Object.assign(new Error(message), { code: "instrument_master_unverified", status: 409 });
+}
+
+/**
+ * Attests the captured source bytes before converting any provider rows into
+ * canonical/native mappings. The injected verifier remains the authenticity
+ * boundary; this function never treats a local digest as publisher proof.
+ */
+async function ingestCapturedInstrumentMasterArtifact({
+  artifact, attestor, providerId, sourceVersion, sourceDate, ingestionId,
+  normalizeInstrument, normalizeInstruments, now = () => Date.now(),
+} = {}) {
+  if ((typeof normalizeInstrument !== "function" && typeof normalizeInstruments !== "function") || typeof now !== "function") {
+    throw new TypeError("Instrument normalizer and ingestion clock are required.");
+  }
+
+  const verified = await attestDownloadedInstrumentMasterArtifact({
+    artifact, attestor, providerId, sourceVersion, sourceDate, ingestionId,
+  });
+
+  // Re-parse only after verification so mutable cached payload objects cannot
+  // diverge from the exact captured bytes whose digest and attestation passed.
+  const capturedPayload = parseInstrumentMaster(verified.artifact.artifactBytes);
+  const rows = Array.isArray(capturedPayload) ? capturedPayload : capturedPayload?.data;
+  if ((!Array.isArray(rows) || rows.length === 0 || rows.length > 500000) &&
+      typeof normalizeInstruments !== "function") {
+    fail("Attested instrument-master payload is empty or exceeds the row limit.");
+  }
+  const normalized = typeof normalizeInstruments === "function"
+    ? normalizeInstruments(capturedPayload)
+    : rows.map(normalizeInstrument);
+  if (!Array.isArray(normalized) || normalized.length === 0 || normalized.length > 200000) {
+    fail("Provider normalizer returned an empty or oversized canonical instrument set.");
+  }
+
+  const instruments = normalized.map((mapped) => {
+    if (!mapped || typeof mapped.instrumentId !== "string" || !mapped.instrumentId.trim() ||
+        !["NSE", "BSE"].includes(mapped.exchange) ||
+        typeof mapped.providerInstrumentKey !== "string" || !mapped.providerInstrumentKey.trim() ||
+        typeof mapped.providerSymbol !== "string" || !mapped.providerSymbol.trim()) {
+      fail("Attested provider instrument row has an invalid canonical identity or incomplete native mapping.");
+    }
+    return Object.freeze({
+      ...mapped,
+      providerId,
+      sourceSha256: verified.attestation.sourceSha256,
+      sourceDate: verified.attestation.sourceDate,
+      sourceUrl: verified.attestation.sourceUrl,
+      sourceVersion: verified.attestation.sourceVersion,
+      ingestionId: verified.attestation.ingestionId,
+      authorityId: verified.attestation.authorityId,
+      publicationReference: verified.attestation.publicationReference,
+      sourceAttestation: Object.freeze({
+        authorityId: verified.attestation.authorityId,
+        publicationReference: verified.attestation.publicationReference,
+        sourceSha256: verified.attestation.sourceSha256,
+        sourceDate: verified.attestation.sourceDate,
+        sourceUrl: verified.attestation.sourceUrl,
+        sourceVersion: verified.attestation.sourceVersion,
+        ingestionId: verified.attestation.ingestionId,
+        attestedAtMs: verified.attestation.attestedAtMs,
+      }),
+    });
+  });
+
+  const seen = new Set();
+  for (const item of instruments) {
+    if (seen.has(item.instrumentId)) fail("Attested instrument master contains duplicate canonical identities.");
+    seen.add(item.instrumentId);
+  }
+
+  const ingestedAtMs = now();
+  if (!Number.isSafeInteger(ingestedAtMs) || ingestedAtMs <= 0) {
+    fail("Instrument-master ingestion clock is invalid.");
+  }
+
+  return Object.freeze({
+    providerId,
+    sourceSha256: verified.attestation.sourceSha256,
+    sourceDate: verified.attestation.sourceDate,
+    sourceVersion: verified.attestation.sourceVersion,
+    ingestionId: verified.attestation.ingestionId,
+    authorityId: verified.attestation.authorityId,
+    publicationReference: verified.attestation.publicationReference,
+    sourceUrl: verified.attestation.sourceUrl,
+    capturedAtMs: verified.artifact.capturedAtMs,
+    ingestedAtMs,
+    instruments: Object.freeze(instruments),
+  });
+}
+
+
+/**
+ * End-to-end Upstox gzip-JSON path: exact URL allowlisting and DNS-pinned
+ * public HTTPS transport happen before artifact capture; the existing trusted
+ * attestor still gates all normalization. This does not activate a provider.
+ */
+async function downloadAndIngestUpstoxInstrumentMaster({
+  sourceUrl,lookupAll,attestor,sourceVersion,sourceDate,
+  ingestionId,normalizeInstrument,now=()=>Date.now(),
+  maxCompressedBytes,maxDecompressedBytes,timeoutMs
+}={}) {
+  const artifact=await downloadApprovedUpstoxInstrumentMasterArtifact(sourceUrl,{
+    lookupAll,now,maxCompressedBytes,maxDecompressedBytes,timeoutMs
+  });
+  return ingestCapturedInstrumentMasterArtifact({
+    artifact,attestor,providerId:"upstox",sourceVersion,sourceDate,
+    ingestionId,normalizeInstruments:payload=>normalizeUpstoxInstrumentMaster(parseUpstoxInstrumentMaster(payload)),now
+  });
+}
+
+/**
+ * Attests and normalizes the four supported FYERS NSE/BSE cash and F&O
+ * masters independently. Derivatives are joined only to canonical equities
+ * produced from the separately attested cash masters. Unsupported index
+ * underlyings and rows without a verified equity join are excluded rather
+ * than being coerced into an equity identity.
+ */
+async function ingestCapturedFyersInstrumentMasterArtifacts({
+  artifacts, attestor, sourceVersion, sourceDate, ingestionId, now = () => Date.now(),
+} = {}) {
+  if (!artifacts || typeof artifacts !== "object" || typeof attestor?.attest !== "function") {
+    throw new TypeError("Four captured FYERS artifacts and a trusted attestor are required.");
+  }
+  for (const [key, url] of Object.entries(FYERS_SUPPORTED_MASTER_SOURCES)) {
+    const artifact = artifacts[key];
+    if (!artifact || artifact.sourceUrl !== url) {
+      throw Object.assign(new Error("FYERS " + key + " artifact is missing or does not match its exact approved source."), {
+        code: "instrument_master_source_mismatch", status: 422,
+      });
+    }
+  }
+
+  const ingestOne = (key, normalizeInstruments) => ingestCapturedInstrumentMasterArtifact({
+    artifact: artifacts[key],
+    attestor,
+    providerId: "fyers",
+    sourceVersion: String(sourceVersion) + ":" + key,
+    sourceDate,
+    ingestionId: String(ingestionId) + ":" + key,
+    normalizeInstruments,
+    now,
+  });
+
+  const cashResults = await Promise.all([
+    ingestOne("nseEquity", payload => parseFyersInstrumentMaster(payload)
+      .filter(row => row.segment === "NSE_EQ" && row.isin && row.instrumentType === "0")
+      .map(row => normalizeFyersInstrument(row))),
+    ingestOne("bseEquity", payload => parseFyersInstrumentMaster(payload)
+      .filter(row => row.segment === "BSE_EQ" && row.isin && row.instrumentType === "0")
+      .map(row => normalizeFyersInstrument(row))),
+  ]);
+  const canonicalEquities = cashResults.flatMap(result => result.instruments);
+  if (canonicalEquities.length === 0) {
+    fail("Attested FYERS cash masters contain no supported ISIN-backed NSE/BSE equities.");
+  }
+  const underlyingByProviderKey = buildProviderUnderlyingIndex(canonicalEquities);
+
+  const derivativeResults = await Promise.all([
+    ingestOne("nseDerivatives", payload => parseFyersInstrumentMaster(payload)
+      .filter(row => row.segment === "NSE_FO" && underlyingByProviderKey.has(row.underlyingProviderKey))
+      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey }))),
+    ingestOne("bseDerivatives", payload => parseFyersInstrumentMaster(payload)
+      .filter(row => row.segment === "BSE_FO" && underlyingByProviderKey.has(row.underlyingProviderKey))
+      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey }))),
+  ]);
+
+  const instruments = [
+    ...cashResults.flatMap(result => result.instruments),
+    ...derivativeResults.flatMap(result => result.instruments),
+  ];
+  const seen = new Set();
+  for (const item of instruments) {
+    if (seen.has(item.instrumentId)) fail("Attested FYERS masters contain duplicate canonical identities.");
+    seen.add(item.instrumentId);
+  }
+  return Object.freeze({
+    providerId: "fyers",
+    instruments: Object.freeze(instruments),
+    sourceArtifacts: Object.freeze(Object.fromEntries(
+      [...cashResults, ...derivativeResults].map(result => [result.ingestionId, Object.freeze({
+        sourceSha256: result.sourceSha256,
+        sourceDate: result.sourceDate,
+        sourceVersion: result.sourceVersion,
+        ingestionId: result.ingestionId,
+        sourceUrl: result.sourceUrl,
+        authorityId: result.authorityId,
+        publicationReference: result.publicationReference,
+      })]),
+    )),
+    unsupportedOrUnmatchedDerivativeRowsExcluded: true,
+  });
+}
+
+/**
+ * Securely downloads the exact four supported FYERS cash/F&O source files.
+ * Each captured file is independently attested before its parser is invoked.
+ */
+async function downloadAndIngestFyersInstrumentMasters({
+  attestor, sourceVersion, sourceDate, ingestionId, lookupAll, now = () => Date.now(),
+  maxCompressedBytes, maxDecompressedBytes, timeoutMs, dnsTimeoutMs,
+} = {}) {
+  const sources = FYERS_SUPPORTED_MASTER_SOURCES;
+  for (const url of Object.values(sources)) {
+    if (!FYERS_INSTRUMENT_MASTER_URLS.includes(url)) {
+      throw new Error("FYERS source configuration is not present in the exact approved URL allowlist.");
+    }
+  }
+  const entries = await Promise.all(Object.entries(sources).map(async ([key, sourceUrl]) => {
+    const artifact = await downloadApprovedFyersInstrumentMasterArtifact(sourceUrl, {
+      lookupAll, now, maxCompressedBytes, maxDecompressedBytes, timeoutMs, dnsTimeoutMs,
+    });
+    return [key, artifact];
+  }));
+  return ingestCapturedFyersInstrumentMasterArtifacts({
+    artifacts: Object.fromEntries(entries), attestor, sourceVersion, sourceDate, ingestionId, now,
+  });
+}
+
+module.exports = {
+  ingestCapturedInstrumentMasterArtifact,
+  downloadAndIngestUpstoxInstrumentMaster,
+  ingestCapturedFyersInstrumentMasterArtifacts,
+  downloadAndIngestFyersInstrumentMasters,
+};

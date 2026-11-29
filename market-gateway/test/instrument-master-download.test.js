@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {createHash}=require("node:crypto");
 const {gzipSync}=require("node:zlib");
-const {downloadInstrumentMaster,downloadInstrumentMasterArtifact,attestDownloadedInstrumentMasterArtifact}=require("../lib/instrument-master-download");
+const {downloadInstrumentMaster,downloadInstrumentMasterArtifact,downloadApprovedInstrumentMasterArtifact,downloadApprovedAngelOneInstrumentMasterArtifact,downloadApprovedFyersInstrumentMasterArtifact,attestDownloadedInstrumentMasterArtifact}=require("../lib/instrument-master-download");
 
 function responseFor(bytes,{ok=true,chunkSize=4,url="https://data.example.test/master.gz",status=200,headers={}}={}){
  const chunks=[];
@@ -20,7 +20,11 @@ test("downloads and parses a valid compressed instrument master",async()=>{
  const bytes=gzipSync(Buffer.from(JSON.stringify([{instrument_key:"NSE_EQ|INE000000000",segment:"NSE_EQ"}])));
  assert.deepEqual(await downloadInstrumentMaster(responseFor(bytes)),[{instrument_key:"NSE_EQ|INE000000000",segment:"NSE_EQ"}]);
 });
-test("captures exact raw bytes, digest, final URL and response metadata before parsing",async()=>{
+test("parses provider JSON that is not gzip-compressed",()=>{
+ const {parseInstrumentMaster}=require("../lib/instrument-master-download");
+ assert.deepEqual(parseInstrumentMaster(Buffer.from(JSON.stringify({"NSE:SBIN-EQ":{symTicker:"NSE:SBIN-EQ"}}))),{"NSE:SBIN-EQ":{symTicker:"NSE:SBIN-EQ"}});
+});
+test("captures exact raw bytes, digest, final URL and response metadata without parsing",async()=>{
  const bytes=gzipSync(Buffer.from(JSON.stringify([{instrument_key:"NSE_EQ|INE000000000"}])));
  const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes),{now:()=>1795910400000});
  assert.equal(artifact.sourceUrl,"https://data.example.test/master.gz");
@@ -33,7 +37,7 @@ test("captures exact raw bytes, digest, final URL and response metadata before p
  assert.equal(artifact.byteLength,bytes.length);
  assert.equal(artifact.sha256,createHash("sha256").update(bytes).digest("hex"));
  assert.deepEqual(artifact.artifactBytes,bytes);
- assert.deepEqual(artifact.payload,[{instrument_key:"NSE_EQ|INE000000000"}]);
+ assert.equal("payload" in artifact,false);
  assert.equal(Object.isFrozen(artifact),true);
 });
 test("returns defensive copies of captured bytes",async()=>{
@@ -116,6 +120,89 @@ test("rejects a decompression bomb beyond the output budget",async()=>{
 });
 test("rejects failed, malformed gzip, and malformed JSON responses",async()=>{
  await assert.rejects(downloadInstrumentMaster(responseFor(Buffer.from(""),{ok:false})),/download failed/);
- await assert.rejects(downloadInstrumentMaster(responseFor(Buffer.from("not gzip"))),/gzip payload is invalid/);
+ await assert.rejects(downloadInstrumentMaster(responseFor(Buffer.from("not gzip"))),/JSON payload is invalid/);
  await assert.rejects(downloadInstrumentMaster(responseFor(gzipSync(Buffer.from("{bad")))),/JSON payload is invalid/);
+});
+
+test("secure downloader fails closed without an exact provider URL allowlist",async()=>{
+ await assert.rejects(downloadApprovedInstrumentMasterArtifact("https://assets.example.test/master.json.gz",{
+  approvedSources:[],lookupAll:async()=>[{address:"8.8.8.8",family:4}]
+ }),/allowlist is not configured/);
+});
+
+test("secure downloader rejects private DNS answers before opening an HTTPS socket",async()=>{
+ const source="https://assets.example.test/master.json.gz";
+ await assert.rejects(downloadApprovedInstrumentMasterArtifact(source,{
+  approvedSources:[source],lookupAll:async()=>[{address:"10.0.0.8",family:4}]
+ }),error=>error.code==="instrument_master_ssrf_blocked");
+});
+
+test("secure downloader rejects DNS rebinding between policy preflight and socket connection",async()=>{
+ const source="https://assets.example.test/master.json.gz";
+ let lookups=0;
+ await assert.rejects(downloadApprovedInstrumentMasterArtifact(source,{
+  approvedSources:[source],
+  lookupAll:async()=>{
+   lookups++;
+   return [{address:lookups===1?"8.8.8.8":"127.0.0.1",family:4}];
+  }
+ }),error=>error.code==="instrument_master_ssrf_blocked");
+ assert.equal(lookups,2);
+});
+
+test("does not parse untrusted artifact bytes until the trusted attestor has accepted the exact digest",async()=>{
+ const bytes=Buffer.from("not a gzip artifact");
+ const digest=createHash("sha256").update(bytes).digest("hex");
+ const artifact={sourceUrl:"https://assets.example.test/master.json.gz",sha256:digest,byteLength:bytes.length,capturedAtMs:1795910400000,artifactBytes:bytes};
+ let attestorCalls=0;
+ const trusted={async attest(input){
+  attestorCalls++;
+  return {providerId:input.providerId,sourceUrl:input.sourceUrl,sourceSha256:digest,
+   sourceVersion:input.sourceVersion,sourceDate:input.sourceDate,ingestionId:input.ingestionId,
+   authorityId:"test-authority",publicationReference:"test-publication"};
+ }};
+ await assert.rejects(attestDownloadedInstrumentMasterArtifact({
+  artifact,attestor:trusted,providerId:"upstox",sourceVersion:"v1",
+  sourceDate:"2026-11-29",ingestionId:"ingest-test"
+ }),/JSON payload is invalid/);
+ assert.equal(attestorCalls,1);
+});
+
+test("captures malformed provider bytes without parsing them before trusted attestation",async()=>{
+ const bytes=Buffer.from("provider-controlled-not-gzip");
+ const artifact=await downloadInstrumentMasterArtifact(responseFor(bytes));
+ assert.deepEqual(artifact.artifactBytes,bytes);
+ let attestorCalls=0;
+ const attestor={async attest(input){
+  attestorCalls++;
+  return {providerId:input.providerId,sourceUrl:input.sourceUrl,
+   sourceSha256:createHash("sha256").update(input.artifactBytes).digest("hex"),
+   sourceVersion:input.sourceVersion,sourceDate:input.sourceDate,
+   ingestionId:input.ingestionId,authorityId:"trusted-anchor",
+   publicationReference:"official-publication-v1"};
+ }};
+ await assert.rejects(attestDownloadedInstrumentMasterArtifact({
+  artifact,attestor,providerId:"upstox",sourceVersion:"v1",
+  sourceDate:"2026-11-29",ingestionId:"ingest-000001"
+ }),/JSON payload is invalid/);
+ assert.equal(attestorCalls,1);
+});
+
+test("Angel One secure downloader enforces its exact official source allowlist",async()=>{
+ await assert.rejects(downloadApprovedAngelOneInstrumentMasterArtifact("https://attacker.example/OpenAPIScripMaster.json",{
+  lookupAll:async()=>{throw new Error("DNS must not be reached");}
+ }),/not an explicitly approved exact source/);
+});
+
+test("FYERS secure downloader enforces its exact segment URL allowlist",async()=>{
+ await assert.rejects(downloadApprovedFyersInstrumentMasterArtifact("https://public.fyers.in/sym_details/NSE_CM.csv",{
+  lookupAll:async()=>{throw new Error("DNS must not be reached");}
+ }),/not an explicitly approved exact source/);
+});
+
+test("FYERS secure downloader blocks private DNS before opening a socket",async()=>{
+ const source="https://public.fyers.in/sym_details/NSE_CM_sym_master.json";
+ await assert.rejects(downloadApprovedFyersInstrumentMasterArtifact(source,{
+  lookupAll:async()=>[{address:"10.0.0.10",family:4}]
+ }),error=>error.code==="instrument_master_ssrf_blocked");
 });

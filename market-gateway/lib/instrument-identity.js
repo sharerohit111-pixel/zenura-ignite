@@ -108,8 +108,41 @@ function buildProviderSymbolMap(masters) {
   if (!Array.isArray(masters) || masters.length === 0) fail("At least one validated provider master is required.");
   const mappings = new Map();
   for (const master of masters) {
-    if (!master || !Array.isArray(master.instruments)) fail("Provider master is not validated.");
+    if (!master || !Array.isArray(master.instruments) ||
+        !PROVIDER_RE.test(master.providerId || "") ||
+        !["NSE", "BSE"].includes(master.exchange)) fail("Provider master is not validated.");
+    let masterUrl;
+    try { masterUrl = new URL(master.sourceUrl); } catch {}
+    if (!masterUrl || masterUrl.protocol !== "https:" || !masterUrl.hostname ||
+        !/^[a-f0-9]{64}$/i.test(master.sourceSha256 || "") ||
+        !requiredText(master.sourceVersion, "Master source version", 120) ||
+        !requiredText(master.ingestionId, "Master ingestion ID", 160) ||
+        !requiredText(master.authorityId, "Master authority ID", 160) ||
+        !requiredText(master.publicationReference, "Master publication reference", 500)) {
+      fail("Provider master lacks complete attested source provenance.", "instrument_master_unverified");
+    }
+    validDate(master.sourceDate, "Master source date");
     for (const item of master.instruments) {
+      const evidence = item && item.sourceAttestation;
+      if (!item || item.providerId !== master.providerId ||
+          item.exchange !== master.exchange ||
+          typeof item.providerInstrumentKey !== "string" || !item.providerInstrumentKey.trim() || item.providerInstrumentKey.trim().length > 160 ||
+          typeof item.providerSymbol !== "string" || !item.providerSymbol.trim() || item.providerSymbol.trim().length > 120 ||
+          typeof item.instrumentId !== "string" || !item.instrumentId.trim() || item.instrumentId.trim().length > 220 ||
+          item.instrumentId !== canonicalInstrumentId(item) ||
+          !evidence || evidence.sourceUrl !== master.sourceUrl ||
+          evidence.sourceVersion !== master.sourceVersion ||
+          evidence.ingestionId !== master.ingestionId ||
+          evidence.authorityId !== master.authorityId ||
+          evidence.publicationReference !== master.publicationReference ||
+          evidence.sourceSha256 !== master.sourceSha256 || evidence.sourceDate !== master.sourceDate ||
+          !Number.isSafeInteger(evidence.attestedAtMs) || evidence.attestedAtMs <= 0 ||
+          item.sourceSha256 !== master.sourceSha256 || item.sourceDate !== master.sourceDate ||
+          item.sourceUrl !== master.sourceUrl || item.sourceVersion !== master.sourceVersion ||
+          item.ingestionId !== master.ingestionId || item.authorityId !== master.authorityId ||
+          item.publicationReference !== master.publicationReference) {
+        fail("Instrument mapping is missing a valid identity or matching artifact attestation evidence.", "instrument_master_unverified");
+      }
       const key = [item.providerId, item.exchange, item.providerInstrumentKey].join("|");
       const mapping = Object.freeze({
         providerId: item.providerId,
@@ -119,6 +152,12 @@ function buildProviderSymbolMap(masters) {
         instrumentId: item.instrumentId,
         sourceSha256: master.sourceSha256,
         sourceDate: master.sourceDate,
+        sourceUrl: master.sourceUrl,
+        sourceVersion: master.sourceVersion,
+        ingestionId: master.ingestionId,
+        authorityId: master.authorityId,
+        publicationReference: master.publicationReference,
+        sourceAttestation: item.sourceAttestation,
       });
       const prior = mappings.get(key);
       if (prior && prior.instrumentId !== mapping.instrumentId) fail("Provider symbol mapping collision detected.");

@@ -1343,6 +1343,8 @@ jobs:
           END
           $upstox$;
           SQL
+      - name: Verify disconnect revokes stream leases across gateway replicas
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/upstox_oauth_state_generation.sql
       - name: Reject future and off-tick Options quotes
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
@@ -1748,6 +1750,14 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/protective_reservation_sell_guard.sql
       - name: Exercise concurrent protective fill versus cancel row-lock races
         run: bash supabase/tests/protective_fill_cancel_race.sh
+      - name: Prove disposable instrument-master replay registry uniqueness and idempotency
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/instrument_master_replay_registry_proof.sql
+      - name: Verify disposable instrument-master trust-anchor lifecycle and rotation rules
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/instrument_master_trust_anchor_lifecycle_proof.sql
+      - name: Verify disposable instrument-master evidence RLS and append-only audit controls
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/instrument_master_evidence_rls_append_only_proof.sql
+      - name: Exercise concurrent instrument-master replay registration across PostgreSQL sessions
+        run: bash supabase/tests/instrument_master_replay_registry_race.sh
       - name: Verify expected schema and RPC registration
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'

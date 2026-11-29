@@ -41,7 +41,7 @@ function istTimestamp(value) {
 function assertDependencies(client, resolveInstrument, now) {
   if (!client || typeof client !== "object" || typeof resolveInstrument !== "function" ||
       typeof now !== "function" ||
-      !["getQuote","getCandles","getDepth","getInstrumentMaster","openStream","getHealth"].every(k => typeof client[k] === "function")) {
+      !["getQuote","getCandles","getDepth","openStream","getHealth"].every(k => typeof client[k] === "function")) {
     throw new TypeError("Provider adapter requires a complete injected client, instrument resolver and clock.");
   }
 }
@@ -77,13 +77,44 @@ function normalizeCandles(rows) {
   }
   return candles;
 }
-function requireNativeInstrument(native, providerId, args) {
+function validSourceDate(value) {
+  if (typeof value !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+function isFreshAttestedSourceDate(value, nowMs, maxAgeMs = 7 * 24 * 60 * 60 * 1000) {
+  if (!validSourceDate(value) || !Number.isSafeInteger(nowMs) || nowMs <= 0 ||
+      !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) return false;
+  const sourceDateMs = Date.parse(value + "T00:00:00.000Z");
+  return sourceDateMs <= nowMs && nowMs - sourceDateMs <= maxAgeMs;
+}
+function hasAttestedNativeProvenance(native) {
+  const evidence = native?.sourceAttestation;
+  let sourceUrl;
+  try { sourceUrl = new URL(evidence?.sourceUrl); } catch {}
+  return Boolean(evidence &&
+    typeof evidence.authorityId === "string" && evidence.authorityId.trim() &&
+    typeof evidence.publicationReference === "string" && evidence.publicationReference.trim() &&
+    typeof evidence.sourceVersion === "string" && evidence.sourceVersion.trim() &&
+    typeof evidence.ingestionId === "string" && evidence.ingestionId.trim() &&
+    typeof evidence.sourceSha256 === "string" && /^[a-f0-9]{64}$/i.test(evidence.sourceSha256) &&
+    validSourceDate(evidence.sourceDate) &&
+    Number.isSafeInteger(evidence.attestedAtMs) && evidence.attestedAtMs > 0 &&
+    sourceUrl && sourceUrl.protocol === "https:");
+}
+function requireNativeInstrument(native, providerId, args, nowMs = Date.now(), maxSourceAgeMs = 7 * 24 * 60 * 60 * 1000) {
   if (!native || typeof native !== "object" || Array.isArray(native)) fail(providerId + " instrument mapping is missing.");
   if (!args || native.providerId !== providerId || native.instrumentId !== args.instrumentId || native.exchange !== args.exchange ||
       typeof native.providerInstrumentKey !== "string" || !native.providerInstrumentKey.trim() ||
       typeof native.providerSymbol !== "string" || !native.providerSymbol.trim() ||
       typeof native.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/i.test(native.sourceSha256) ||
-      typeof native.sourceDate !== "string" || !/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.test(native.sourceDate)) {
+      typeof native.sourceDate !== "string" || !/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.test(native.sourceDate) ||
+      !hasAttestedNativeProvenance(native) || !isFreshAttestedSourceDate(native.sourceDate, nowMs, maxSourceAgeMs) || native.sourceAttestation.sourceSha256 !== native.sourceSha256 ||
+      native.sourceAttestation.sourceDate !== native.sourceDate || native.sourceAttestation.ingestionId !== native.ingestionId ||
+      native.sourceAttestation.sourceVersion !== native.sourceVersion ||
+      native.sourceAttestation.publicationReference !== native.publicationReference ||
+      native.sourceAttestation.authorityId !== native.authorityId ||
+      native.sourceAttestation.sourceUrl !== native.sourceUrl) {
     fail(providerId + " native instrument mapping does not match the canonical instrument and exchange.", "instrument_mismatch");
   }
   if (providerId === "upstox" &&
@@ -94,7 +125,7 @@ function requireNativeInstrument(native, providerId, args) {
        typeof native.exchange !== "string" || !native.exchange.trim())) fail("Angel One instrument mapping is missing.");
   return native;
 }
-function makeBase(providerId, client, resolveInstrument, now) {
+function makeBase(providerId, client, resolveInstrument, now, attestor) {
   assertDependencies(client, resolveInstrument, now);
   return {
     providerId,
@@ -103,28 +134,25 @@ function makeBase(providerId, client, resolveInstrument, now) {
       return { healthy: !!(result && result.healthy === true), checkedAtMs:now() };
     },
     async getInstrumentMaster(args) {
-      const native=await client.getInstrumentMaster(args);
-      const rows=Array.isArray(native) ? native : native?.data;
-      if (!Array.isArray(rows) || !rows.length || rows.length > 200000) fail("Provider instrument master is unavailable.");
-      const instruments=rows.map(row => {
-        const mapped=client.normalizeInstrument ? client.normalizeInstrument(row) : null;
-        if (!mapped || typeof mapped.instrumentId !== "string" || !["NSE","BSE"].includes(mapped.exchange)) fail("Provider instrument master mapping is incomplete.");
-        return mapped;
-      });
-      const seen=new Set();
-      for (const item of instruments) {
-        if (seen.has(item.instrumentId)) fail("Provider instrument master contains duplicate identities.");
-        seen.add(item.instrumentId);
-      }
+      const { getAttestedInstrumentMaster } = require("./provider-instrument-master-attestation");
+      const attested = await getAttestedInstrumentMaster({ providerId, client, attestor, args, now });
       return { providerId, instrumentId:args.instrumentId, exchange:args.exchange,
         entitlementReference:args.entitlementReference, attribution:{displayName:providerId},
-        generatedAtMs:now(), sourceReference:providerId+"-instrument-master", instruments };
+        generatedAtMs:attested.generatedAtMs, sourceReference:attested.sourceReference,
+        sourceSha256:attested.sourceSha256, sourceDate:attested.sourceDate,
+        sourceUrl:attested.sourceUrl,
+        sourceVersion:attested.sourceVersion, ingestionId:attested.ingestionId,
+        authorityId:attested.authorityId, publicationReference:attested.publicationReference,
+        instruments:attested.instruments };
     },
     async openStream(args) {
-      const nativeInstrument=requireNativeInstrument(await resolveInstrument(args),providerId,args);
+      const nativeInstrument=requireNativeInstrument(await resolveInstrument(args),providerId,args,now());
       const stream=await client.openStream({ ...args, nativeInstrument });
       if (!stream || typeof stream.close !== "function" ||
           (typeof stream.subscribe !== "function" && typeof stream[Symbol.asyncIterator] !== "function")) {
+        if (stream && typeof stream.close === "function") {
+          try { await stream.close(); } catch {}
+        }
         fail("Provider stream transport did not return a closable stream.");
       }
       return { providerId, instrumentId:args.instrumentId, exchange:args.exchange,
@@ -133,10 +161,10 @@ function makeBase(providerId, client, resolveInstrument, now) {
   };
 }
 
-function createUpstoxMarketDataAdapter({ client, resolveInstrument, now=()=>Date.now(), maxAgeMs=15000 }) {
-  const base=makeBase("upstox",client,resolveInstrument,now);
+function createUpstoxMarketDataAdapter({ client, resolveInstrument, attestor, now=()=>Date.now(), maxAgeMs=15000 }) {
+  const base=makeBase("upstox",client,resolveInstrument,now,attestor);
   async function read(args) {
-    const native=requireNativeInstrument(await resolveInstrument(args),"upstox",args);
+    const native=requireNativeInstrument(await resolveInstrument(args),"upstox",args,now());
     return { native, payload:await client.getQuote({ instrumentKey:native.instrumentKey }) };
   }
   return Object.freeze({
@@ -168,7 +196,7 @@ function createUpstoxMarketDataAdapter({ client, resolveInstrument, now=()=>Date
         timestampMs, sourceSequence:"upstox:"+native.instrumentKey+":"+timestampMs, bids, asks };
     },
     async getCandles(args) {
-      const native=requireNativeInstrument(await resolveInstrument(args), "upstox", args);
+      const native=requireNativeInstrument(await resolveInstrument(args), "upstox", args, now());
       const payload=await client.getCandles({ ...args, instrumentKey:native.instrumentKey });
       if (!payload || payload.status!=="success" || !Array.isArray(payload.data?.candles)) fail("Upstox historical candles response is unsuccessful.");
       return { providerId:"upstox", instrumentId:args.instrumentId, exchange:args.exchange,
@@ -178,10 +206,10 @@ function createUpstoxMarketDataAdapter({ client, resolveInstrument, now=()=>Date
   });
 }
 
-function createAngelOneMarketDataAdapter({ client, resolveInstrument, now=()=>Date.now(), maxAgeMs=15000 }) {
-  const base=makeBase("angelone",client,resolveInstrument,now);
+function createAngelOneMarketDataAdapter({ client, resolveInstrument, attestor, now=()=>Date.now(), maxAgeMs=15000 }) {
+  const base=makeBase("angelone",client,resolveInstrument,now,attestor);
   async function read(args, mode="FULL") {
-    const native=requireNativeInstrument(await resolveInstrument(args),"angelone",args);
+    const native=requireNativeInstrument(await resolveInstrument(args),"angelone",args,now());
     if (typeof native.symbolToken !== "string" || !native.symbolToken ||
         typeof native.exchangeSegment !== "string" || !native.exchangeSegment) fail("Angel One instrument mapping is missing.");
     const payload=await client.getQuote({ mode, exchangeTokens:{ [native.exchangeSegment]:[native.symbolToken] } });
@@ -232,4 +260,6 @@ module.exports = {
   istTimestamp,
   normalizeDepth,
   normalizeCandles,
+  hasAttestedNativeProvenance,
+  isFreshAttestedSourceDate,
 };

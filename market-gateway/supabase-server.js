@@ -1,6 +1,7 @@
 "use strict";
 
 const express=require("express");
+const http=require("node:http");
 const WebSocket=require("ws");
 const protobuf=require("protobufjs");
 const crypto=require("node:crypto");
@@ -31,7 +32,7 @@ const {formatSseEvent,formatSseComment}=require("./lib/sse");
 const {fetchProviderWithTimeout}=require("./lib/provider-fetch");
 const {createSingleFlight}=require("./lib/single-flight");
 const {validateStreamInstrumentKeys}=require("./lib/stream-subscription");
-const {reserveUserStream,releaseUserStream}=require("./lib/stream-registry");
+const {reserveUserStream,releaseUserStream,registerUserStreamStop,stopUserStream}=require("./lib/stream-registry");
 const {writeSseFrame,resumeUpstream}=require("./lib/stream-backpressure");
 const {createStreamLifecycle}=require("./lib/stream-lifecycle");
 const {sendUpstoxSubscription}=require("./lib/upstox-subscription");
@@ -52,8 +53,22 @@ const {isUsableUpstoxTokenResponse}=require("../functions/lib/upstox-token-respo
 const {isUsableUpstoxOAuthCallback}=require("../functions/lib/upstox-oauth-callback-input");
 const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/market-data-rights-gate");
+const {assertUserBrokerFeedsEnabled,userBrokerFeedsEnabled}=require("./lib/user-broker-feed-gate");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
+const {createRuntimeMarketFeedWebSocketTicketStore}=require("./lib/market-feed-websocket-ticket-store");
+const {createAuthenticatedMarketFeedFanout}=require("./lib/authenticated-market-feed-fanout");
+const {createUserIsolatedMarketFeedWebSocketProxy}=require("./lib/user-isolated-market-feed-websocket");
+const {createOptionalMarketFeedRuntime}=require("./lib/optional-market-feed-runtime");
+const {createMarketFeedFanoutEventBridge}=require("./lib/market-feed-fanout-event-bridge");
+const {providerPaperTradingPolicy}=require("./lib/provider-paper-trading-policy");
+const {createInstrumentMasterRuntimeRegistry,nextDailyRefreshAt}=require("./lib/instrument-master-runtime-registry");
+const {createInstrumentMasterArtifactAttestor}=require("./lib/instrument-master-artifact-attestation");
+const {createOfficialOriginAndPayloadVerifier}=require("./lib/official-origin-and-payload-verifier");
+const {createUpstoxAuthenticatedSocketClient,createUpstoxSocketBridgeAdapter}=require("./lib/upstox-authenticated-socket-client");
+const {createFyersAuthenticatedSocketClient,createAngelOneAuthenticatedSocketClient,createUserBrokerSocketBridgeAdapters}=require("./lib/user-broker-authenticated-socket-clients");
+const {createCentralFeedProviderBridge}=require("./lib/central-feed-provider-bridge");
+const {createUserBrokerSessionEntitlementResolver}=require("./lib/central-market-feed");
 
 const PORT=Number(process.env.PORT||8080);
 const SUPABASE_URL=process.env.SUPABASE_URL;
@@ -97,7 +112,71 @@ const paperIntradayLimitWorkerStatus={enabled:false,intervalMs:null,lastRunAt:nu
 const paperFuturesLimitWorkerStatus={enabled:false,intervalMs:null,lastRunAt:null,lastCycle:null};
 const paperOptionLimitWorkerStatus={enabled:false,intervalMs:null,lastRunAt:null,lastCycle:null};
 const activeUserStreams=new Map();
+let marketFeedRuntime=null;
+let marketFeedFanout=null;
+let marketFeedEventBridge=null;
+let marketFeedWebSocketProxy=null;
+let marketFeedTicketStore=null;
+let instrumentMasterRuntimeRegistry=null;
+let resolveUserBrokerSessionEntitlement=null;
+let marketFeedProviderBridges=null;
+let instrumentMasterRefreshTimer=null;
+let httpServer=null;
 function fetchProvider(url,options={},timeoutMs=15000){return fetchProviderWithTimeout(fetch,url,options,timeoutMs);}
+function canonicalExchange(instrumentId){
+  if(typeof instrumentId!=="string")return null;
+  const parts=instrumentId.split(":");
+  return parts[1]==="NSE"||parts[1]==="BSE"?parts[1]:null;
+}
+async function authorizeMarketFeedInstrument({principal,providerId,instrumentId}={}){
+  if(process.env.ENABLE_USER_BROKER_FEEDS!=="true"||!principal||principal.userId!==principal.tenantId)
+    return {allowed:false};
+  const exchange=canonicalExchange(instrumentId);
+  if(!exchange||!instrumentMasterRuntimeRegistry)return {allowed:false};
+  try{instrumentMasterRuntimeRegistry.getResolver().resolve({providerId,instrumentId,exchange});}
+  catch(_){return {allowed:false};}
+  const entitlement=await resolveUserBrokerSessionEntitlement({
+    principal,userId:principal.userId,tenantId:principal.tenantId,providerId,instrumentId,exchange
+  });
+  if(!entitlement||entitlement.mode!=="per_user_broker_session"||entitlement.approved!==true||
+     entitlement.paperTradingAllowed!==true||entitlement.redistributionAllowed!==false)
+    return {allowed:false};
+  return {allowed:true,entitlementReference:entitlement.reference};
+}
+function scheduleInstrumentMasterRefresh(){
+  if(instrumentMasterRefreshTimer)clearTimeout(instrumentMasterRefreshTimer);
+  const delay=Math.max(1000,nextDailyRefreshAt(Date.now())-Date.now());
+  instrumentMasterRefreshTimer=setTimeout(async()=>{
+    try{await instrumentMasterRuntimeRegistry.refresh();console.log("Daily attested instrument registry refreshed",JSON.stringify(instrumentMasterRuntimeRegistry.getStatus()));}
+    catch(error){console.error("Daily instrument registry refresh failed:",error.message);}
+    finally{scheduleInstrumentMasterRefresh();}
+  },delay);
+  instrumentMasterRefreshTimer.unref?.();
+}
+async function openUserProviderStreams({principal,ticket}={}){
+  if(!marketFeedProviderBridges||!instrumentMasterRuntimeRegistry)throw Object.assign(new Error("Provider stream runtime is not ready."),{status:503,code:"provider_stream_runtime_unavailable"});
+  const resolver=instrumentMasterRuntimeRegistry.getResolver();
+  const instruments=[];
+  for(const instrumentId of ticket.instruments){
+    const exchange=canonicalExchange(instrumentId);
+    if(!exchange)throw Object.assign(new Error("Canonical instrument exchange is invalid."),{status:422});
+    const mapping=resolver.resolve({providerId:ticket.providerId,instrumentId,exchange});
+    const authorization=await authorizeMarketFeedInstrument({principal,providerId:ticket.providerId,instrumentId});
+    if(!authorization.allowed)throw Object.assign(new Error("Active user broker session or instrument entitlement is unavailable."),{status:403,code:"market_feed_subscription_denied"});
+    instruments.push({instrumentId,exchange,entitlementReference:authorization.entitlementReference});
+  }
+  const bridge=marketFeedProviderBridges[ticket.providerId];
+  if(!bridge)throw Object.assign(new Error("Provider stream adapter is unavailable."),{status:503});
+  return bridge.openStream({
+    principal,instruments,
+    onEvent:event=>{
+      const channel="s-trade:market-data:"+encodeURIComponent(event.instrumentId);
+      return marketFeedRuntime.publish(channel,event);
+    },
+    onError:error=>console.warn("Provider stream event error",JSON.stringify({providerId:ticket.providerId,code:error?.code||"provider_stream_error"})),
+  });
+}
+
 function errorStatus(error){
   if(Number.isInteger(error?.status))return error.status;
   if(error?.name==="TimeoutError"||error?.name==="AbortError")return 504;
@@ -169,7 +248,17 @@ async function getUpstoxAccessToken(userId){
   if(!connectionUsable(connection))throw Object.assign(new Error("Upstox token expired. Reconnect your account."),{status:403});
   return {token:decryptToken(connection.tokenCiphertext),connection};
 }
+async function getUpstoxBrokerFeedAccessToken(userId){
+  // Private, user-isolated broker feed sessions use the authenticated user's
+  // own active connection; the shared-vendor REST rights gate remains intact.
+  const connection=await getConnection(userId);
+  if(!connection||!connectionUsable(connection))
+    throw Object.assign(new Error("The authenticated user's Upstox broker session is unavailable."),{status:403,code:"upstox_broker_session_unavailable"});
+  return decryptToken(connection.tokenCiphertext);
+}
 async function getQuote(accessToken,instrumentKey){
+  assertUserBrokerFeedsEnabled(process.env);
+  assertMarketDataRightsApproved(process.env);
   const url="https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:instrumentKey});
   const response=await fetchProvider(url,{headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"}});
   if(!response.ok)throw upstoxHttpError(response);
@@ -192,10 +281,36 @@ app.use("/angel-one",createAngelOneRouter({
   macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,
   sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB"
 }));
+app.post("/market-feed/tickets",async(req,res)=>{
+  try{
+    assertUserBrokerFeedsEnabled(process.env);
+    const {user}=await auth(req);
+    const providerId=req.body?.providerId;
+    const instruments=req.body?.instruments;
+    if(!["upstox","fyers","angelone"].includes(providerId)||!Array.isArray(instruments)||
+       instruments.length<1||instruments.length>50||
+       instruments.some(id=>typeof id!=="string")||new Set(instruments).size!==instruments.length)
+      return res.status(400).json({error:"A supported provider and 1-50 unique canonical instrument IDs are required.",code:"invalid_market_feed_ticket_request"});
+    if(!marketFeedTicketStore||!instrumentMasterRuntimeRegistry)
+      return res.status(503).json({error:"Market-feed runtime is not ready.",code:"market_feed_runtime_unavailable"});
+    const principal=Object.freeze({userId:user.id,tenantId:user.id,providerId});
+    for(const instrumentId of instruments){
+      const decision=await authorizeMarketFeedInstrument({principal,providerId,instrumentId});
+      if(!decision.allowed)return res.status(403).json({error:"Active broker session or attested instrument mapping is unavailable.",code:"market_feed_subscription_denied"});
+    }
+    const issued=await marketFeedTicketStore.issue({userId:user.id,tenantId:user.id,providerId,instruments});
+    res.set("Cache-Control","private, no-store");
+    return res.status(201).json({ticket:issued.ticket,expiresAtMs:issued.expiresAtMs,websocketPath:"/market-feed/ws",subprotocol:"s-trade.v1"});
+  }catch(error){sendError(res,error,"Market-feed ticket could not be issued.");}
+});
 app.get("/health",(_req,res)=>res.json({
   ok:true,service:"zenura-supabase-market-gateway",authProvider:"supabase",
-  feedProtocol:"upstox-v3",marketDataEnabled:!!marketDataRightsApproval(process.env),marketDataBlockReason:marketDataRightsApproval(process.env)?null:"written_provider_and_regulatory_approval_required",instrumentMasterLoaded:instrumentCache.length>0,
+  feedProtocol:"upstox-v3",userBrokerFeedsEnabled:userBrokerFeedsEnabled(process.env),marketDataEnabled:!!marketDataRightsApproval(process.env),marketDataBlockReason:marketDataRightsApproval(process.env)?null:"written_provider_and_regulatory_approval_required",instrumentMasterLoaded:instrumentCache.length>0,
   instrumentMasterUpdatedAt:instrumentCacheUpdatedAt||null,
+  marketFeedRuntime:marketFeedRuntime?marketFeedRuntime.getStatus():{mode:"not_started"},
+  marketFeedWebSocket:marketFeedWebSocketProxy?marketFeedWebSocketProxy.getStatus():{mounted:false},
+  marketFeedTicketStore:marketFeedTicketStore?marketFeedTicketStore.getStatus():{mode:"not_started"},
+  instrumentMasterRuntime:instrumentMasterRuntimeRegistry?instrumentMasterRuntimeRegistry.getStatus():{ready:false},
   limitWorker:{...paperLimitWorkerStatus},intradayLimitWorker:{...paperIntradayLimitWorkerStatus},futuresLimitSubmissionEnabled:process.env.PAPER_FUTURES_LIMIT_ENABLED==="true",futuresLimitWorker:{...paperFuturesLimitWorkerStatus},optionsLimitSubmissionEnabled:process.env.PAPER_OPTIONS_LIMIT_ENABLED==="true",optionsLimitWorker:{...paperOptionLimitWorkerStatus},protectiveWorker:{...paperProtectiveWorkerStatus}
 }));
 
@@ -272,6 +387,10 @@ app.delete("/upstox/connection",async(req,res)=>{
     }catch(_error){providerToken=null;}
     const {data,error}=await serviceDb.rpc("disconnect_upstox_connection",{p_user_id:user.id,p_now_ms:Date.now()});
     if(error)throw Object.assign(new Error("Upstox connection could not be safely revoked."),{status:503});
+    // The database revocation is authoritative for every gateway replica.
+    // Stop this instance immediately; remote replicas discover the revoked lease
+    // when their independent 20-second heartbeat next calls the renewal RPC.
+    stopUserStream(activeUserStreams,user.id);
     const providerRevoked=providerToken
       ?await revokeUpstoxAccessToken(providerToken,{fetchProvider,readProviderJson})
       :null;
@@ -1105,6 +1224,8 @@ app.get("/paper/futures/portfolio",async(req,res)=>{
 // Paper Investing routes were retired under the approved Paper Trading-only product scope.
 
 app.post("/stream",async(req,res)=>{
+  try{assertUserBrokerFeedsEnabled(process.env);assertMarketDataRightsApproved(process.env);}
+  catch(error){return sendError(res,error,"User broker market feeds are disabled.");}
   let upstream,heartbeat,uid=null,reservation=null,leaseId=null,leaseAcquired=false;
   let reconnectTimer=null,reconnectInFlight=false,reconnectAttempts=0,socketGeneration=0;
   const lifecycle=createStreamLifecycle(()=>{
@@ -1134,11 +1255,22 @@ app.post("/stream",async(req,res)=>{
     if(lifecycle.closed||res.destroyed||res.writableEnded)return;
     uid=user.id;reservation=reserveUserStream(activeUserStreams,uid);
     if(!reservation)return res.status(429).json({error:"A live market stream is already active for this account."});
+    registerUserStreamStop(activeUserStreams,uid,reservation,()=>{
+      const stopped=stop();
+      if(stopped&&!res.writableEnded){
+        if(!res.headersSent)res.status(410).json({error:"Upstox connection was disconnected."});
+        else res.end();
+      }
+      return stopped;
+    });
     leaseId=crypto.randomUUID();
     const acquired=await serviceDb.rpc("acquire_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now(),p_ttl_ms:30000});
     leaseAcquired=acquired.data===true&&!acquired.error;
     if(!leaseAcquired)return res.status(429).json({error:"A live market stream is already active for this account."});
     if(lifecycle.closed||res.destroyed||res.writableEnded){await serviceDb.rpc("release_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now()}).catch(()=>{});leaseAcquired=false;return;}
+    // The shared Supabase lease is the cross-instance source of truth. A false
+    // renewal means this connection was revoked/replaced elsewhere; a renewal
+    // error also fails closed. Redis runtime notifications are not provisioned.
     heartbeat=createLeaseHeartbeat({
       renew:async()=>{const result=await serviceDb.rpc("renew_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now(),p_ttl_ms:30000});return !result.error&&result.data===true;},
       onRenewed:()=>{if(res.headersSent&&!lifecycle.closed&&!res.destroyed&&!res.writableEnded)writeSseFrame(res,upstream,formatSseComment("keep-alive"));},
@@ -1383,7 +1515,95 @@ async function start(){
     throw new Error("ALLOWED_ORIGINS must contain the exact HTTPS origin of ZENURA_APP_REDIRECT_URI.");
   }
   await loadProto();
-  app.listen(PORT,"0.0.0.0",()=>console.log("Supabase-native ZENURA market gateway listening on",PORT));
+  if(httpServer)throw new Error("Supabase gateway HTTP server is already started.");
+
+  // Redis is optional for single-instance development. If REDIS_URL is missing
+  // or Redis cannot be reached within the bounded timeout, the runtime remains
+  // available with a process-local Map transport. This fallback is not a
+  // multi-instance ticket store and must never be reported as such.
+  marketFeedRuntime=createOptionalMarketFeedRuntime({
+    redisUrl:process.env.REDIS_URL,
+    logger:(event,details)=>console.warn(event,JSON.stringify(details)),
+  });
+  await marketFeedRuntime.ready();
+
+  marketFeedTicketStore=createRuntimeMarketFeedWebSocketTicketStore({runtime:marketFeedRuntime});
+  instrumentMasterRuntimeRegistry=createInstrumentMasterRuntimeRegistry({
+    attestor:createInstrumentMasterArtifactAttestor({
+      verifySourceArtifact:createOfficialOriginAndPayloadVerifier(),
+    }),
+  });
+  resolveUserBrokerSessionEntitlement=createUserBrokerSessionEntitlementResolver({serviceDb,env:process.env});
+  marketFeedFanout=createAuthenticatedMarketFeedFanout({
+    authenticate:async credential=>{
+      if(!credential||typeof credential.userId!=="string"||typeof credential.tenantId!=="string"||
+         typeof credential.providerId!=="string")throw Object.assign(new Error("Market-feed ticket principal is invalid."),{code:"market_feed_authentication_failed",status:401});
+      return Object.freeze({userId:credential.userId,tenantId:credential.tenantId,providerId:credential.providerId});
+    },
+    authorizeInstrument:authorizeMarketFeedInstrument,
+  });
+  const resolverForAdapter=args=>instrumentMasterRuntimeRegistry.getResolver().resolve({
+    providerId:args.providerId,instrumentId:args.instrumentId,exchange:args.exchange||canonicalExchange(args.instrumentId),
+  });
+  const upstoxSocket=createUpstoxAuthenticatedSocketClient({
+    getAccessToken:getUpstoxBrokerFeedAccessToken,
+    fetchProvider,readProviderJson,FeedResponse,
+  });
+  const brokerEncryptionKey=process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY;
+  const fyersSocket=process.env.FYERS_CLIENT_ID&&brokerEncryptionKey
+    ?createFyersAuthenticatedSocketClient({serviceDb,encryptionKey:brokerEncryptionKey,clientId:process.env.FYERS_CLIENT_ID})
+    :{openStream:async()=>{throw Object.assign(new Error("FYERS socket credentials are not configured."),{status:503,code:"fyers_socket_not_configured"});}};
+  const angelSocket=process.env.ANGEL_ONE_SMARTAPI_KEY&&brokerEncryptionKey
+    ?createAngelOneAuthenticatedSocketClient({serviceDb,encryptionKey:brokerEncryptionKey,apiKey:process.env.ANGEL_ONE_SMARTAPI_KEY})
+    :{openStream:async()=>{throw Object.assign(new Error("Angel One socket credentials are not configured."),{status:503,code:"angelone_socket_not_configured"});}};
+  const userBrokerAdapters=createUserBrokerSocketBridgeAdapters({
+    clients:{fyers:fyersSocket,angelone:angelSocket},resolveInstrument:resolverForAdapter,
+  });
+  const upstoxAdapter=createUpstoxSocketBridgeAdapter({client:upstoxSocket,resolveInstrument:args=>resolverForAdapter({...args,providerId:"upstox"})});
+  const attachStream=async({stream,onEvent,onError})=>{
+    const subscription=stream.subscribe((event,error)=>{
+      if(error){onError(error);return;}
+      if(event)Promise.resolve(onEvent(event)).catch(onError);
+    });
+    return Object.freeze({close:async()=>subscription.unsubscribe()});
+  };
+  marketFeedProviderBridges=Object.freeze(Object.fromEntries([
+    upstoxAdapter,userBrokerAdapters.fyers,userBrokerAdapters.angelone,
+  ].map(adapter=>[adapter.providerId,createCentralFeedProviderBridge({adapter,attachStream})])));
+  marketFeedEventBridge=createMarketFeedFanoutEventBridge({
+    transport:marketFeedRuntime,
+    fanout:marketFeedFanout,
+  });
+  httpServer=http.createServer(app);
+  marketFeedWebSocketProxy=createUserIsolatedMarketFeedWebSocketProxy({
+    server:httpServer,
+    ticketStore:marketFeedTicketStore,
+    fanout:marketFeedFanout,
+    eventBridge:marketFeedEventBridge,
+    providerStreamBridge:{openStream:openUserProviderStreams},
+    allowedOrigins:ALLOWED_ORIGINS,
+    isEnabled:()=>userBrokerFeedsEnabled(process.env),
+    logger:(event,details)=>console.warn(event,JSON.stringify(details)),
+  });
+  httpServer.once("close",()=>{
+    marketFeedWebSocketProxy?.close();
+    if(instrumentMasterRefreshTimer)clearTimeout(instrumentMasterRefreshTimer);
+    marketFeedFanout?.close();
+    void marketFeedEventBridge?.close();
+    void marketFeedRuntime?.close();
+  });
+  await new Promise((resolve,reject)=>{
+    httpServer.once("error",reject);
+    httpServer.listen(PORT,"0.0.0.0",()=>{
+      httpServer.removeListener("error",reject);
+      console.log("Supabase-native ZENURA market gateway listening on",PORT);
+      resolve();
+    });
+  });
+  instrumentMasterRuntimeRegistry.refresh().then(()=>{
+    console.log("Initial attested instrument registry loaded",JSON.stringify(instrumentMasterRuntimeRegistry.getStatus()));
+  }).catch(error=>console.error("Initial attested instrument registry load failed:",error.message));
+  scheduleInstrumentMasterRefresh();
   refreshInstrumentCache().catch(error=>console.error("Initial instrument refresh failed:",error.message));
   if(process.env.PAPER_PROTECTIVE_WORKER_ENABLED==="true"){
     const intervalMs=Math.max(2000,Math.min(15000,Number(process.env.PAPER_PROTECTIVE_WORKER_INTERVAL_MS)||5000));

@@ -5,23 +5,71 @@ on:
     branches:
       - feature/s-trade-affiliate-premium-entitlements-2026-11-29
       - feature/s-trade-chat117-market-data-contract-verification-2026-11-29
+      - feature/s-trade-instrument-master-attestor-integration-tests-2026-11-29
     paths:
       - "market-gateway/lib/*market*data*"
       - "market-gateway/lib/instrument-master-download.js"
+      - "market-gateway/lib/instrument-master-runtime-registry.js"
+      - "market-gateway/lib/official-origin-and-payload-verifier.js"
+      - "market-gateway/test/official-origin-and-payload-verifier.test.js"
+      - "market-gateway/lib/instrument-master-pinned-https.js"
+      - "market-gateway/lib/instrument-master-url-policy.js"
+      - "market-gateway/lib/instrument-master-provider-sources.js"
+      - "market-gateway/lib/instrument-master-provider-parsers.js"
+      - "market-gateway/lib/instrument-master-provider-normalizers.js"
+      - "market-gateway/lib/instrument-master-ingestion.js"
+      - "market-gateway/lib/instrument-identity.js"
       - "market-gateway/lib/provider-*"
       - "market-gateway/lib/fyers-*"
       - "market-gateway/lib/resilient-market-stream.js"
       - "market-gateway/lib/central-market-feed.js"
+      - "market-gateway/supabase-server.js"
+      - "market-gateway/package.json"
+      - "market-gateway/lib/central-feed-provider-bridge.js"
+      - "market-gateway/lib/user-broker-authenticated-socket-clients.js"
+      - "market-gateway/lib/upstox-authenticated-socket-client.js"
+      - "market-gateway/lib/market-feed-fanout-event-bridge.js"
+      - "market-gateway/lib/optional-market-feed-runtime.js"
       - "market-gateway/lib/redis-market-feed-transport.js"
+      - "market-gateway/lib/redis-market-feed-subscriber.js"
+      - "market-gateway/lib/redis-subscriber-lifecycle.js"
+      - "market-gateway/lib/authenticated-market-feed-fanout.js"
+      - "market-gateway/lib/lease-heartbeat.js"
+      - "market-gateway/lib/redis-subscriber-lifecycle.js"
+      - "market-gateway/lib/stream-lease.js"
+      - "market-gateway/lib/user-broker-feed-gate.js"
+      - "market-gateway/lib/market-feed-websocket-ticket-store.js"
+      - "market-gateway/lib/user-isolated-market-feed-websocket.js"
       - "market-gateway/test/*market*data*"
       - "market-gateway/test/instrument-master-artifact-attestation.test.js"
+      - "market-gateway/test/instrument-master-runtime-registry.test.js"
       - "market-gateway/test/instrument-master-download.test.js"
+      - "market-gateway/test/instrument-master-pinned-https.test.js"
+      - "market-gateway/test/instrument-master-url-policy.test.js"
+      - "market-gateway/test/instrument-master-provider-sources.test.js"
+      - "market-gateway/test/instrument-master-provider-parsers.test.js"
+      - "market-gateway/test/instrument-master-provider-normalizers.test.js"
       - "market-gateway/test/instrument-master-download-attestor.integration.test.js"
+      - "market-gateway/test/instrument-master-ingestion.test.js"
+      - "market-gateway/test/instrument-identity.test.js"
       - "market-gateway/test/provider-*"
       - "market-gateway/test/fyers-*"
       - "market-gateway/test/resilient-market-stream.test.js"
       - "market-gateway/test/central-market-feed.test.js"
+      - "market-gateway/test/central-feed-provider-bridge.test.js"
+      - "market-gateway/test/market-feed-fanout-event-bridge.test.js"
+      - "market-gateway/test/market-feed-runtime-ticket-store.test.js"
+      - "market-gateway/test/optional-market-feed-runtime.test.js"
       - "market-gateway/test/redis-market-feed-transport.test.js"
+      - "market-gateway/test/redis-market-feed-subscriber.test.js"
+      - "market-gateway/test/redis-subscriber-lifecycle.test.js"
+      - "market-gateway/test/authenticated-market-feed-fanout.test.js"
+      - "market-gateway/test/lease-heartbeat.test.js"
+      - "market-gateway/test/redis-subscriber-lifecycle.test.js"
+      - "market-gateway/test/stream-lease.test.js"
+      - "market-gateway/test/stream-lease-cross-instance.integration.test.js"
+      - "market-gateway/test/user-broker-feed-gate.test.js"
+      - "market-gateway/test/user-isolated-market-feed-websocket.test.js"
       - ".github/workflows/s-trade-market-data-tests.yml"
   push:
     branches:
@@ -30,6 +78,7 @@ on:
       - feature/s-trade-chat117-instrument-master-attestation-2026-11-29
       - feature/s-trade-instrument-master-artifact-envelope-2026-11-29
       - feature/s-trade-instrument-master-attestor-integration-tests-2026-11-29
+      - feature/s-trade-instrument-master-ingestion-attestation-2026-11-29
     paths:
       - "market-gateway/**"
       - ".github/workflows/s-trade-market-data-tests.yml"
@@ -55,18 +104,79 @@ jobs:
         run: |
           node --check lib/instrument-master-artifact-attestation.js
           node --check lib/instrument-master-download.js
+          node --check lib/instrument-master-runtime-registry.js
+          node --check test/instrument-master-runtime-registry.test.js
+          node --check lib/official-origin-and-payload-verifier.js
+          node --check test/official-origin-and-payload-verifier.test.js
+          node --check lib/instrument-master-pinned-https.js
+          node --check lib/instrument-master-url-policy.js
+          node --check lib/instrument-master-provider-sources.js
+          node --check lib/instrument-master-provider-parsers.js
+          node --check lib/instrument-master-provider-normalizers.js
+          node --check lib/instrument-master-ingestion.js
+          node --check lib/instrument-identity.js
+          node --check test/instrument-identity.test.js
+          node --check lib/provider-instrument-master-attestation.js
+          node --check test/instrument-master-ingestion.test.js
+          node --check test/instrument-master-download.test.js
+          node --check test/instrument-master-pinned-https.test.js
+          node --check test/instrument-master-url-policy.test.js
+          node --check test/instrument-master-provider-sources.test.js
+          node --check test/instrument-master-provider-parsers.test.js
+          node --check test/instrument-master-provider-normalizers.test.js
+          node --check test/provider-market-data-adapters.test.js
+          node --check test/fyers-market-data-adapter.test.js
           node --check test/instrument-master-download-attestor.integration.test.js
           node --check lib/provider-market-data-adapters.js
           node --check lib/fyers-market-data-adapter.js
           node --check lib/provider-paper-trading-policy.js
           node --check lib/market-data-provider-router.js
           node --check lib/central-market-feed.js
+          node --check lib/central-feed-provider-bridge.js
+          node --check lib/user-broker-authenticated-socket-clients.js
+          node --check lib/upstox-authenticated-socket-client.js
+          node --check lib/market-feed-fanout-event-bridge.js
+          node --check lib/optional-market-feed-runtime.js
           node --check lib/redis-market-feed-transport.js
           node --check lib/resilient-market-stream.js
+          node --check lib/redis-market-feed-subscriber.js
+          node --check lib/redis-subscriber-lifecycle.js
+          node --check lib/authenticated-market-feed-fanout.js
+          node --check lib/lease-heartbeat.js
+          node --check lib/stream-lease.js
+          node --check lib/user-broker-feed-gate.js
+          node --check test/user-broker-feed-gate.test.js
+          node --check lib/market-feed-websocket-ticket-store.js
+          node --check lib/user-isolated-market-feed-websocket.js
+          node --check test/user-isolated-market-feed-websocket.test.js
+          node --check test/central-feed-provider-bridge.test.js
+          node --check test/market-feed-fanout-event-bridge.test.js
+          node --check test/market-feed-runtime-ticket-store.test.js
+          node --check test/optional-market-feed-runtime.test.js
+          node --check lib/stream-registry.js
+          node --check test/stream-registry.test.js
+          node --check supabase-server.js
+          node --check test/redis-market-feed-subscriber.test.js
+          node --check test/redis-subscriber-lifecycle.test.js
+          node --check test/authenticated-market-feed-fanout.test.js
+          node --check test/lease-heartbeat.test.js
+          node --check test/stream-lease.test.js
+          node --check test/stream-lease-cross-instance.integration.test.js
       - name: Run deterministic Workstream 5 and failover regression tests
         run: |
           node --test \
+            test/official-origin-and-payload-verifier.test.js \
+            test/instrument-master-runtime-registry.test.js \
             test/instrument-master-artifact-attestation.test.js \
+            test/instrument-master-ingestion.test.js \
+            test/instrument-identity.test.js \
+            test/instrument-master-download.test.js \
+            test/instrument-master-pinned-https.test.js \
+            test/instrument-master-url-policy.test.js \
+            test/instrument-master-provider-sources.test.js \
+            test/instrument-master-provider-parsers.test.js \
+            test/instrument-master-provider-normalizers.test.js \
+            test/instrument-master-download-attestor.integration.test.js \
             test/provider-market-data-adapters.test.js \
             test/fyers-market-data-adapter.test.js \
             test/fyers-connection-management.test.js \
@@ -85,14 +195,24 @@ jobs:
             test/provider-reconnect-isolation.integration.test.js \
             test/resilient-market-stream.test.js \
             test/central-market-feed.test.js \
+            test/central-feed-provider-bridge.test.js \
+            test/market-feed-fanout-event-bridge.test.js \
+            test/market-feed-runtime-ticket-store.test.js \
+            test/optional-market-feed-runtime.test.js \
             test/redis-market-feed-transport.test.js \
             test/redis-market-feed-subscriber.test.js \
+            test/redis-subscriber-lifecycle.test.js \
+            test/authenticated-market-feed-fanout.test.js \
+            test/lease-heartbeat.test.js \
             test/stream-auth-reconnect.integration.test.js \
             test/stream-backpressure.test.js \
             test/stream-lease.test.js \
+            test/stream-lease-cross-instance.integration.test.js \
             test/stream-lifecycle.test.js \
             test/stream-reconnect-policy.test.js \
             test/stream-registry.test.js \
             test/upstox-feed-decoder.test.js \
             test/upstox-stream-normalizer.test.js \
-            test/angelone-stream-decoder.test.js
+            test/angelone-stream-decoder.test.js \
+            test/user-broker-feed-gate.test.js \
+            test/user-isolated-market-feed-websocket.test.js

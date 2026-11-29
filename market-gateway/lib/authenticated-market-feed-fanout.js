@@ -12,7 +12,8 @@ function validPrincipal(value) {
   return !!value && typeof value.userId === "string" &&
     value.userId.trim().length > 0 && value.userId.length <= 160 &&
     typeof value.tenantId === "string" && value.tenantId.trim().length > 0 &&
-    value.tenantId.length <= 160;
+    value.tenantId.length <= 160 &&
+    typeof value.providerId === "string" && /^[a-z][a-z0-9_-]{1,39}$/.test(value.providerId);
 }
 
 function createAuthenticatedMarketFeedFanout({
@@ -31,6 +32,7 @@ function createAuthenticatedMarketFeedFanout({
   }
 
   const connections = new Map();
+  const pendingSubscriptions = new Map();
   let nextConnectionId = 1;
   let closed = false;
 
@@ -61,49 +63,75 @@ function createAuthenticatedMarketFeedFanout({
     const principal = await authenticate(credential);
     if (!validPrincipal(principal)) denied("Authenticated principal is invalid.", "market_feed_authentication_failed", 401);
 
-    const approved = new Set();
-    for (const instrumentId of requested) {
-      const decision = await authorizeInstrument({
-        principal: Object.freeze({ userId: principal.userId, tenantId: principal.tenantId }),
-        instrumentId,
-      });
-      if (!decision || decision.allowed !== true ||
-          typeof decision.entitlementReference !== "string" ||
-          !decision.entitlementReference.trim()) {
-        denied("Instrument subscription is not authorized.", "market_feed_subscription_denied", 403);
+    const principalKey = JSON.stringify([principal.userId, principal.tenantId]);
+    const attempt = { revoked: false };
+    let pending = pendingSubscriptions.get(principalKey);
+    if (!pending) {
+      pending = new Set();
+      pendingSubscriptions.set(principalKey, pending);
+    }
+    pending.add(attempt);
+
+    try {
+      const approved = new Set();
+      for (const instrumentId of requested) {
+        const decision = await authorizeInstrument({
+          principal: Object.freeze({ userId: principal.userId, tenantId: principal.tenantId, providerId: principal.providerId }),
+          providerId: principal.providerId,
+          instrumentId,
+        });
+        if (!decision || decision.allowed !== true ||
+            typeof decision.entitlementReference !== "string" ||
+            !decision.entitlementReference.trim()) {
+          denied("Instrument subscription is not authorized.", "market_feed_subscription_denied", 403);
+        }
+        approved.add(instrumentId);
       }
-      approved.add(instrumentId);
+
+      // Revocation can race with the asynchronous per-instrument authorization.
+      // Do not register a connection whose authorization began before revocation.
+      if (attempt.revoked) {
+        denied("Market-feed subscription was revoked during authorization.", "market_feed_subscription_revoked", 403);
+      }
+      if (closed) denied("Market-feed fanout is closed.", "market_feed_fanout_closed", 503);
+      if (connections.size >= maxConnections) {
+        denied("Market-feed connection capacity has been reached.", "market_feed_capacity", 503);
+      }
+
+      const connectionId = String(nextConnectionId++);
+      const entry = {
+        principal: Object.freeze({ userId: principal.userId, tenantId: principal.tenantId, providerId: principal.providerId }),
+        instruments: approved,
+        send,
+      };
+      connections.set(connectionId, entry);
+      let active = true;
+
+      return Object.freeze({
+        connectionId,
+        unsubscribe() {
+          if (!active) return false;
+          active = false;
+          return remove(connectionId);
+        },
+      });
+    } finally {
+      pending.delete(attempt);
+      if (pending.size === 0) pendingSubscriptions.delete(principalKey);
     }
-
-    if (closed) denied("Market-feed fanout is closed.", "market_feed_fanout_closed", 503);
-    if (connections.size >= maxConnections) {
-      denied("Market-feed connection capacity has been reached.", "market_feed_capacity", 503);
-    }
-
-    const connectionId = String(nextConnectionId++);
-    const entry = {
-      principal: Object.freeze({ userId: principal.userId, tenantId: principal.tenantId }),
-      instruments: approved,
-      send,
-    };
-    connections.set(connectionId, entry);
-    let active = true;
-
-    return Object.freeze({
-      connectionId,
-      unsubscribe() {
-        if (!active) return false;
-        active = false;
-        return remove(connectionId);
-      },
-    });
   }
 
   async function dispatch(event) {
     if (closed || !event || typeof event !== "object" ||
-        typeof event.instrumentId !== "string" || !INSTRUMENT_ID.test(event.instrumentId)) return 0;
+        typeof event.instrumentId !== "string" || !INSTRUMENT_ID.test(event.instrumentId) ||
+        typeof event.userId !== "string" || !event.userId ||
+        typeof event.tenantId !== "string" || !event.tenantId ||
+        typeof event.providerId !== "string" || !event.providerId) return 0;
     let delivered = 0;
     const targets = [...connections.entries()].filter(([, entry]) =>
+      entry.principal.userId === event.userId &&
+      entry.principal.tenantId === event.tenantId &&
+      entry.principal.providerId === event.providerId &&
       entry.instruments.has(event.instrumentId));
     for (const [connectionId, entry] of targets) {
       if (connections.get(connectionId) !== entry) continue;
@@ -120,6 +148,10 @@ function createAuthenticatedMarketFeedFanout({
   function revokePrincipal({ userId, tenantId }) {
     if (typeof userId !== "string" || typeof tenantId !== "string") {
       throw new TypeError("Both userId and tenantId are required for revocation.");
+    }
+    const principalKey = JSON.stringify([userId, tenantId]);
+    for (const attempt of pendingSubscriptions.get(principalKey) || []) {
+      attempt.revoked = true;
     }
     let removed = 0;
     for (const [connectionId, entry] of connections) {

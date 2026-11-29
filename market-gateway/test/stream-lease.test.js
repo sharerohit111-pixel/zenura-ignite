@@ -28,8 +28,9 @@ test("only current lease owner can renew or release",async()=>{
  assert.equal(await releaseStreamLease(db,"u1","wrong"),false);
  assert.equal(await renewStreamLease(db,"u1","a",{now:1100,leaseMs:2000}),true);
  assert.equal(db.docs.get("indianMarketStreamLeases/u1").expiresAtMs,3100);
- assert.equal(await releaseStreamLease(db,"u1","a"),true);
- assert.equal(db.docs.has("indianMarketStreamLeases/u1"),false);
+ assert.equal(await releaseStreamLease(db,"u1","a",{now:1200}),true);
+ assert.equal(db.docs.has("indianMarketStreamLeases/u1"),true);
+ assert.equal(db.docs.get("indianMarketStreamLeases/u1").revoked,true);
 });
 test("expired lease cannot be renewed",async()=>{
  const db=fakeDb();
@@ -87,4 +88,38 @@ test("lease release requires the matching UID as well as lease ID",async()=>{
  db.docs.set(ref,{uid:"someone-else",leaseId:"shared-lease-id",expiresAtMs:5000});
  assert.equal(await releaseStreamLease(db,"u1","shared-lease-id"),false);
  assert.equal(db.docs.has(ref),true);
+});
+
+test("same lease ID cannot resurrect a revoked or expired connection generation",async()=>{
+ const db=fakeDb();
+ await acquireStreamLease(db,"u1","same-id",{now:1000,leaseMs:1000});
+ const ref="indianMarketStreamLeases/u1";
+ db.docs.set(ref,{...db.docs.get(ref),revoked:true});
+ assert.equal(await acquireStreamLease(db,"u1","same-id",{now:1100,leaseMs:5000}),false);
+ assert.equal(db.docs.get(ref).revoked,true);
+ db.docs.set(ref,{uid:"u1",leaseId:"expired-id",expiresAtMs:2000,updatedAtMs:1000});
+ assert.equal(await acquireStreamLease(db,"u1","expired-id",{now:2000,leaseMs:5000}),false);
+ assert.equal(db.docs.get(ref).expiresAtMs,2000);
+ assert.equal(await acquireStreamLease(db,"u1","new-generation",{now:2000,leaseMs:5000}),true);
+ assert.equal(db.docs.get(ref).leaseId,"new-generation");
+});
+test("reacquiring the same active lease ID is idempotent and does not extend expiry",async()=>{
+ const db=fakeDb();
+ await acquireStreamLease(db,"u1","same-id",{now:1000,leaseMs:3000});
+ assert.equal(await acquireStreamLease(db,"u1","same-id",{now:1500,leaseMs:9000}),true);
+ assert.equal(db.docs.get("indianMarketStreamLeases/u1").expiresAtMs,4000);
+});
+
+
+test("released lease ID cannot reacquire the revoked connection generation",async()=>{
+ const db=fakeDb();
+ const ref="indianMarketStreamLeases/u1";
+ assert.equal(await acquireStreamLease(db,"u1","released-id",{now:1000,leaseMs:5000}),true);
+ assert.equal(await releaseStreamLease(db,"u1","released-id",{now:1100}),true);
+ assert.equal(await acquireStreamLease(db,"u1","released-id",{now:1200,leaseMs:5000}),false);
+ assert.equal(db.docs.get(ref).revoked,true);
+ assert.equal(db.docs.get(ref).revokedAtMs,1100);
+ assert.equal(await acquireStreamLease(db,"u1","new-generation",{now:1200,leaseMs:5000}),true);
+ assert.equal(db.docs.get(ref).leaseId,"new-generation");
+ assert.equal(db.docs.get(ref).revoked,undefined);
 });

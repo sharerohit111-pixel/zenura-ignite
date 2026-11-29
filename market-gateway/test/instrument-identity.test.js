@@ -16,6 +16,19 @@ function equity(overrides = {}) {
     tickSizePaise: 5, lotSize: 1, ...overrides,
   };
 }
+function attestMaster(master, { sourceUrl = "https://provider.example/master.gz", sourceVersion = "v2", ingestionId = "ingestion-test-0001", authorityId = "trusted-test-authority", publicationReference = "pub-2026-11-24" } = {}) {
+  const metadata = { sourceUrl, sourceVersion, ingestionId, authorityId, publicationReference };
+  return {
+    ...master, ...metadata,
+    instruments: master.instruments.map(item => Object.freeze({
+      ...item,
+      ...metadata,
+      sourceSha256: master.sourceSha256,
+      sourceDate: master.sourceDate,
+      sourceAttestation: Object.freeze({ ...metadata, sourceSha256: master.sourceSha256, sourceDate: master.sourceDate, attestedAtMs: NOW - 500 }),
+    })),
+  };
+}
 function future(overrides = {}) {
   return {
     segment: "NSE_FO", instrumentType: "FUTURE", providerInstrumentKey: "NSE_FO|ABC-FUT",
@@ -54,14 +67,105 @@ test("builds a provenance-bound master and rejects stale, future or duplicate id
   assert.throws(() => buildInstrumentMaster({ ...META, sourceDate: "2026-11-01", records: [equity()] }));
   assert.throws(() => buildInstrumentMaster({ ...META, records: [equity(), equity({ providerInstrumentKey: "another-key" })] }));
 });
+test("preserves captured-artifact attestation through native symbol mapping", () => {
+  const base = buildInstrumentMaster({ ...META, records: [equity()] });
+  const attested = attestMaster(base);
+  const evidence = attested.instruments[0].sourceAttestation;
+  const [mapping] = buildProviderSymbolMap([attested]);
+  assert.equal(mapping.sourceUrl, evidence.sourceUrl);
+  assert.equal(mapping.sourceVersion, evidence.sourceVersion);
+  assert.equal(mapping.ingestionId, evidence.ingestionId);
+  assert.equal(mapping.authorityId, evidence.authorityId);
+  assert.equal(mapping.publicationReference, evidence.publicationReference);
+  assert.equal(mapping.sourceAttestation, evidence);
+});
+test("rejects symbol mapping from a structurally valid but unattested master", () => {
+  const raw = buildInstrumentMaster({ ...META, records: [equity()] });
+  assert.throws(() => buildProviderSymbolMap([raw]), { code: "instrument_master_unverified" });
+  const tampered = attestMaster(raw);
+  const bad = {
+    ...tampered,
+    instruments: [Object.freeze({
+      ...tampered.instruments[0],
+      sourceAttestation: Object.freeze({ ...tampered.instruments[0].sourceAttestation, sourceUrl: "https://other.example/master.gz" }),
+    })],
+  };
+  assert.throws(() => buildProviderSymbolMap([bad]), { code: "instrument_master_unverified" });
+  for (const evidenceField of ["sourceSha256", "sourceDate"]) {
+    const mismatchedEvidence = {
+      ...tampered,
+      instruments: [Object.freeze({
+        ...tampered.instruments[0],
+        sourceAttestation: Object.freeze({
+          ...tampered.instruments[0].sourceAttestation,
+          [evidenceField]: evidenceField === "sourceSha256" ? "f".repeat(64) : "2026-11-23",
+        }),
+      })],
+    };
+    assert.throws(() => buildProviderSymbolMap([mismatchedEvidence]), { code: "instrument_master_unverified" });
+  }
+
+  const wrongProvider = {
+    ...tampered,
+    instruments: [Object.freeze({ ...tampered.instruments[0], providerId: "angelone" })],
+  };
+  assert.throws(() => buildProviderSymbolMap([wrongProvider]), { code: "instrument_master_unverified" });
+  const wrongExchange = {
+    ...tampered,
+    instruments: [Object.freeze({ ...tampered.instruments[0], exchange: "BSE" })],
+  };
+  assert.throws(() => buildProviderSymbolMap([wrongExchange]), { code: "instrument_master_unverified" });
+  const missingNativeKey = {
+    ...tampered,
+    instruments: [Object.freeze({ ...tampered.instruments[0], providerInstrumentKey: "" })],
+  };
+  assert.throws(() => buildProviderSymbolMap([missingNativeKey]), { code: "instrument_master_unverified" });
+  for (const field of ["sourceSha256", "sourceDate", "sourceUrl", "sourceVersion", "ingestionId", "authorityId", "publicationReference"]) {
+    const mismatchedRow = {
+      ...tampered,
+      instruments: [Object.freeze({ ...tampered.instruments[0], [field]: "tampered-value" })],
+    };
+    assert.throws(() => buildProviderSymbolMap([mismatchedRow]), { code: "instrument_master_unverified" });
+  }
+  assert.throws(() => buildProviderSymbolMap([{ ...tampered, sourceDate: "2026-02-31" }]));
+});
 test("maps provider-specific symbols to the same canonical identity", () => {
-  const upstox = buildInstrumentMaster({ ...META, records: [equity()] });
-  const kite = buildInstrumentMaster({
+  const upstox = attestMaster(buildInstrumentMaster({ ...META, records: [equity()] }));
+  const kite = attestMaster(buildInstrumentMaster({
     ...META, providerId: "kite",
     records: [equity({ providerInstrumentKey: "NSE|12345", providerSymbol: "ABC" })],
-  });
+  }), { sourceUrl: "https://kite.example/master.gz", ingestionId: "kite-ingestion-1", publicationReference: "kite-publication" });
   const mappings = buildProviderSymbolMap([upstox, kite]);
   assert.equal(mappings.length, 2);
   assert.equal(mappings[0].instrumentId, mappings[1].instrumentId);
   assert.throws(() => buildProviderSymbolMap([upstox, upstox]), /Duplicate provider mapping key/);
+});
+
+test("provider symbol map rejects canonical identity tampering after artifact attestation", () => {
+  const base = buildInstrumentMaster({ ...META, records: [equity()] });
+  const attested = attestMaster(base);
+  const tampered = {
+   ...attested,
+   instruments: [Object.freeze({ ...attested.instruments[0], instrumentId: "EQ:NSE:INE999999999" })],
+  };
+  assert.throws(() => buildProviderSymbolMap([tampered]), { code: "instrument_master_unverified" });
+});
+
+test("provider symbol keys are exchange-scoped but collide within one provider and exchange", () => {
+  const nse = attestMaster(buildInstrumentMaster({
+   ...META, records: [equity({ providerInstrumentKey: "SHARED-NATIVE-KEY" })],
+  }));
+  const bse = attestMaster(buildInstrumentMaster({
+   ...META, exchange: "BSE",
+   records: [equity({ segment: "BSE_EQ", providerInstrumentKey: "SHARED-NATIVE-KEY" })],
+  }), { sourceUrl: "https://provider.example/bse-master.gz", ingestionId: "bse-ingestion-1", publicationReference: "bse-publication" });
+  const exchangeScoped = buildProviderSymbolMap([nse, bse]);
+  assert.equal(exchangeScoped.length, 2);
+  assert.deepEqual(exchangeScoped.map(x => x.exchange).sort(), ["BSE", "NSE"]);
+
+  const conflicting = attestMaster(buildInstrumentMaster({
+   ...META, sourceSha256: "b".repeat(64),
+   records: [equity({ providerInstrumentKey: "SHARED-NATIVE-KEY", isin: "INE987654321", symbol: "XYZ", providerSymbol: "XYZ-EQ" })],
+  }), { sourceUrl: "https://provider.example/second-master.gz", ingestionId: "second-ingestion-1", publicationReference: "second-publication" });
+  assert.throws(() => buildProviderSymbolMap([nse, conflicting]), /collision/i);
 });

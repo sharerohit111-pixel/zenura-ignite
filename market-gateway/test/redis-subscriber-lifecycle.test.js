@@ -66,11 +66,11 @@ test("reconnect ready creates one new generation subscription", async () => {
   assert.equal(h.lifecycle.getStatus().generation, old + 1);
   h.client.emit("end");
   assert.equal(h.lifecycle.getStatus().state, "unavailable");
-  assert.equal(h.lifecycle.getStatus().generation, old + 1);
+  assert.equal(h.lifecycle.getStatus().generation, old + 2);
   h.client.emit("ready");
   await h.lifecycle.onReady();
   assert.deepEqual(h.calls.filter((x) => x[0] === "subscribe"), [
-    ["subscribe", 0], ["subscribe", 1],
+    ["subscribe", 0], ["subscribe", 2],
   ]);
   assert.equal(h.lifecycle.getStatus().state, "ready");
 });
@@ -172,4 +172,34 @@ test("external overflow invalidation marks feed unavailable and invalidates gene
   assert.deepEqual(h.calls.filter((x) => x[0] === "unavailable").at(-1), [
     "unavailable", "market_feed_queue_overflow", current + 1,
   ]);
+});
+
+
+
+test("end during a reconnect subscription invalidates its late completion", async () => {
+  let finishReconnectSubscription;
+  const subscriptions = [];
+  const h = harness({
+    ensureSubscription: ({ generation, isCurrent }) => {
+      subscriptions.push(generation);
+      if (generation === 0) return Promise.resolve();
+      return new Promise((resolve) => { finishReconnectSubscription = resolve; });
+    },
+  });
+  await h.lifecycle.start();
+  h.client.emit("ready");
+  await h.lifecycle.onReady();
+  h.client.emit("reconnecting");
+  const reconnecting = h.lifecycle.onReady();
+  await Promise.resolve();
+  assert.equal(h.lifecycle.getStatus().state, "subscribing");
+  const reconnectGeneration = h.lifecycle.getStatus().generation;
+  h.client.emit("end");
+  assert.equal(h.lifecycle.getStatus().state, "unavailable");
+  assert.equal(h.lifecycle.getStatus().generation, reconnectGeneration + 1);
+  finishReconnectSubscription();
+  await reconnecting;
+  assert.equal(h.lifecycle.getStatus().state, "unavailable");
+  assert.equal(h.lifecycle.getStatus().subscribedGeneration, -1);
+  assert.deepEqual(subscriptions, [0, reconnectGeneration]);
 });

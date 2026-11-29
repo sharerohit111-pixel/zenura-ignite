@@ -57,10 +57,42 @@ test("rejects malformed, non-chronological and future candles", () => {
 });
 
 test("rejects stale or duplicate instrument master identities", () => {
+  const digest = "a".repeat(64);
   const valid = {
+    providerId: "upstox",
     generatedAtMs: NOW - 1000,
-    sourceReference: "official-master-2026-11-24",
-    instruments: [{ instrumentId: "NSE_EQ|AAA", exchange: "NSE" }],
+    sourceReference: "official-master-2027-01-15",
+    sourceSha256: digest,
+    sourceDate: "2027-01-15",
+    sourceVersion: "v2027-01-15",
+    ingestionId: "ingest-shapes-1",
+    authorityId: "trusted-authority",
+    publicationReference: "official-master-2027-01-15",
+    sourceUrl: "https://provider.example/instruments.json",
+    instruments: [{
+      providerId: "upstox",
+      instrumentId: "NSE_EQ|AAA",
+      exchange: "NSE",
+      providerInstrumentKey: "NSE_EQ|AAA",
+      providerSymbol: "AAA",
+      sourceSha256: digest,
+      sourceDate: "2027-01-15",
+      ingestionId: "ingest-shapes-1",
+      sourceVersion: "v2027-01-15",
+      sourceUrl: "https://provider.example/instruments.json",
+      authorityId: "trusted-authority",
+      publicationReference: "official-master-2027-01-15",
+      sourceAttestation: {
+        authorityId: "trusted-authority",
+        publicationReference: "official-master-2027-01-15",
+        sourceUrl: "https://provider.example/instruments.json",
+        sourceVersion: "v2027-01-15",
+        ingestionId: "ingest-shapes-1",
+        sourceSha256: digest,
+        sourceDate: "2027-01-15",
+        attestedAtMs: NOW - 500,
+      },
+    }],
   };
   assert.doesNotThrow(() => validateInstrumentMasterResult(valid, NOW));
   assert.throws(() => validateInstrumentMasterResult({ ...valid, generatedAtMs: NOW + 1 }, NOW), { code: "invalid_market_data" });

@@ -1,0 +1,71 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  istDate, nextDailyRefreshAt, buildRegistrySnapshots, createInstrumentMasterRuntimeRegistry,
+} = require("../lib/instrument-master-runtime-registry");
+
+const NOW = Date.UTC(2026, 10, 29, 12, 0, 0);
+const SHA = "a".repeat(64);
+
+function snapshot(providerId, sourceUrl) {
+  const sourceVersion = "official-master-2026-11-29";
+  const sourceDate = "2026-11-29";
+  const ingestionId = providerId + ":runtime:2026-11-29";
+  const authorityId = "official-origin-and-payload-policy-v1";
+  const publicationReference = sourceUrl + "#sha256=" + SHA;
+  const sourceAttestation = Object.freeze({
+    authorityId, publicationReference, sourceSha256: SHA, sourceDate,
+    sourceUrl, sourceVersion, ingestionId, attestedAtMs: NOW,
+  });
+  const isin = "INE0ABC01016";
+  const instrument = Object.freeze({
+    providerId, exchange: "NSE", segment: "NSE_EQ", instrumentType: "EQUITY",
+    providerInstrumentKey: providerId + "-key", providerSymbol: providerId + "-symbol",
+    symbol: "TEST", tickSizePaise: 5, lotSize: 1, isin,
+    instrumentId: "EQ:NSE:" + isin,
+    sourceSha256: SHA, sourceDate, sourceUrl, sourceVersion, ingestionId,
+    authorityId, publicationReference, sourceAttestation,
+  });
+  return Object.freeze({
+    providerId, sourceSha256: SHA, sourceDate, sourceVersion, ingestionId,
+    authorityId, publicationReference, sourceUrl, instruments: Object.freeze([instrument]),
+  });
+}
+
+test("IST date and next 08:30 IST boundary are deterministic", () => {
+  assert.equal(istDate(Date.UTC(2026, 10, 29, 3, 0)), "2026-11-29");
+  assert.equal(nextDailyRefreshAt(Date.UTC(2026, 10, 29, 2, 59, 59)), Date.UTC(2026, 10, 29, 3, 0));
+  assert.equal(nextDailyRefreshAt(Date.UTC(2026, 10, 29, 3, 0)), Date.UTC(2026, 10, 30, 3, 0));
+});
+
+test("registry groups mixed FYERS source artifacts and requires both providers", () => {
+  const upstox = snapshot("upstox", "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz");
+  const fyers = snapshot("fyers", "https://public.fyers.in/sym_details/NSE_CM_sym_master.json");
+  const registry = buildRegistrySnapshots(upstox, fyers);
+  assert.equal(registry.length, 2);
+  assert.deepEqual(registry.map(item => item.providerId).sort(), ["fyers", "upstox"]);
+  assert.throws(() => buildRegistrySnapshots(upstox, { instruments: [] }), /both Upstox and FYERS/i);
+});
+
+test("runtime registry atomically installs unified resolver only after both loaders succeed", async () => {
+  const upstox = snapshot("upstox", "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz");
+  const fyers = snapshot("fyers", "https://public.fyers.in/sym_details/NSE_CM_sym_master.json");
+  const registry = createInstrumentMasterRuntimeRegistry({
+    now: () => NOW,
+    attestor: { attest: async () => ({}) },
+    upstoxLoader: async () => upstox,
+    fyersLoader: async () => fyers,
+  });
+  assert.throws(() => registry.getResolver(), error => error.code === "instrument_master_registry_unavailable");
+  const status = await registry.refresh();
+  assert.equal(status.ready, true);
+  assert.equal(status.snapshotCount, 2);
+  assert.equal(registry.getResolver().resolve({
+    providerId: "upstox", instrumentId: "EQ:NSE:INE0ABC01016", exchange: "NSE",
+  }).instrumentKey, "upstox-key");
+  assert.equal(registry.getResolver().resolve({
+    providerId: "fyers", instrumentId: "EQ:NSE:INE0ABC01016", exchange: "NSE",
+  }).symbol, "fyers-symbol");
+});

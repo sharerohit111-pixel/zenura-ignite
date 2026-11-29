@@ -31,7 +31,7 @@ function createInstrumentMasterArtifactAttestor({ verifySourceArtifact, now = ()
   }
 
   return Object.freeze({
-    async attest({ providerId, artifactBytes, sourceUrl, sourceVersion, sourceDate, ingestionId } = {}) {
+    async attest({ providerId, artifactBytes, sourceUrl, sourceVersion, sourceDate, ingestionId, httpStatus } = {}) {
       if (typeof providerId !== "string" || !/^[a-z][a-z0-9_-]{1,39}$/.test(providerId) ||
           !(artifactBytes instanceof Uint8Array) || artifactBytes.byteLength === 0 ||
           artifactBytes.byteLength > 50 * 1024 * 1024 ||
@@ -53,6 +53,7 @@ function createInstrumentMasterArtifactAttestor({ verifySourceArtifact, now = ()
           sourceVersion,
           sourceDate,
           sha256: digest,
+          httpStatus,
         });
       } catch {
         fail("Trusted source-artifact verification failed.");

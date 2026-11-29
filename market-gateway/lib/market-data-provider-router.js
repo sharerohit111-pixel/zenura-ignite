@@ -88,18 +88,55 @@ function validateCandlesResult(result, nowMs) {
 }
 
 function validateInstrumentMasterResult(result, nowMs) {
-  if (!Number.isSafeInteger(result.generatedAtMs) || result.generatedAtMs <= 0 ||
+  const date = typeof result?.sourceDate === "string" ? result.sourceDate : "";
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00.000Z") : null;
+  const validDate = parsedDate && parsedDate.toISOString().slice(0, 10) === date;
+  const sourceDateMs = validDate ? parsedDate.getTime() : null;
+  const sourceDateFresh = sourceDateMs !== null && sourceDateMs <= nowMs &&
+    nowMs - sourceDateMs <= MAX_INSTRUMENT_MASTER_AGE_MS;
+  let masterSourceUrl;
+  try { masterSourceUrl = new URL(result?.sourceUrl); } catch {}
+  if (!masterSourceUrl || masterSourceUrl.protocol !== "https:" || !masterSourceUrl.hostname ||
+      !Number.isSafeInteger(result.generatedAtMs) || result.generatedAtMs <= 0 ||
       result.generatedAtMs > nowMs || nowMs - result.generatedAtMs > MAX_INSTRUMENT_MASTER_AGE_MS ||
       typeof result.sourceReference !== "string" || !result.sourceReference.trim() ||
+      typeof result.sourceSha256 !== "string" || !/^[a-f0-9]{64}$/.test(result.sourceSha256) ||
+      !validDate || !sourceDateFresh || typeof result.sourceVersion !== "string" || !result.sourceVersion.trim() ||
+      typeof result.ingestionId !== "string" || !result.ingestionId.trim() ||
+      typeof result.authorityId !== "string" || !result.authorityId.trim() ||
+      typeof result.publicationReference !== "string" || !result.publicationReference.trim() ||
+      result.sourceReference !== result.publicationReference ||
       !Array.isArray(result.instruments) || result.instruments.length === 0 ||
       result.instruments.length > MAX_INSTRUMENTS) {
-    fail("Instrument master is missing, stale, unprovenanced or outside safe bounds.", "invalid_market_data", 409);
+    fail("Instrument master is missing, stale, unprovenanced, unattested or outside safe bounds.", "invalid_market_data", 409);
   }
   const seen = new Set();
   for (const item of result.instruments) {
+    const evidence = item?.sourceAttestation;
+    let sourceUrl;
+    try { sourceUrl = new URL(evidence?.sourceUrl); } catch {}
     if (!item || typeof item.instrumentId !== "string" || !item.instrumentId.trim() ||
-        !["NSE", "BSE"].includes(item.exchange) || seen.has(item.instrumentId)) {
-      fail("Instrument master contains invalid or duplicate instrument identities.", "invalid_market_data", 409);
+        !["NSE", "BSE"].includes(item.exchange) ||
+        typeof item.providerInstrumentKey !== "string" || !item.providerInstrumentKey.trim() ||
+        typeof item.providerSymbol !== "string" || !item.providerSymbol.trim() ||
+        seen.has(item.instrumentId) ||
+        item.providerId !== result.providerId || item.sourceSha256 !== result.sourceSha256 ||
+        item.sourceDate !== result.sourceDate || item.sourceUrl !== result.sourceUrl ||
+        item.authorityId !== result.authorityId || !evidence ||
+        evidence.authorityId !== result.authorityId ||
+        evidence.publicationReference !== result.publicationReference ||
+        evidence.sourceVersion !== result.sourceVersion ||
+        evidence.ingestionId !== result.ingestionId ||
+        evidence.sourceSha256 !== result.sourceSha256 ||
+        evidence.sourceDate !== result.sourceDate ||
+        item.ingestionId !== result.ingestionId ||
+        item.sourceVersion !== result.sourceVersion ||
+        item.publicationReference !== result.publicationReference ||
+        !Number.isSafeInteger(evidence.attestedAtMs) || evidence.attestedAtMs <= 0 ||
+        evidence.attestedAtMs > nowMs ||
+        !sourceUrl || sourceUrl.protocol !== "https:" || !sourceUrl.hostname ||
+        evidence.sourceUrl !== result.sourceUrl) {
+      fail("Instrument master contains invalid identities or provenance not bound to its attested artifact.", "invalid_market_data", 409);
     }
     seen.add(item.instrumentId);
   }
@@ -187,8 +224,9 @@ class MarketDataProviderRouter {
         continue;
       }
 
+      let result;
       try {
-        const result = await provider[method]({
+        result = await provider[method]({
           ...args,
           userId,
           instrumentId,
@@ -217,6 +255,11 @@ class MarketDataProviderRouter {
         this.healthRegistry?.recordSuccess(providerId);
         return accepted;
       } catch (error) {
+        // A rejected stream must not leak an upstream socket/subscription while
+        // the router fails over to another provider.
+        if (capability === "stream" && result?.stream && typeof result.stream.close === "function") {
+          try { await result.stream.close(); } catch {}
+        }
         this.healthRegistry?.recordFailure(providerId, error?.code || "provider_request_failed");
         if (!isTransientProviderFailure(error) && error?.code !== "stale_market_data" &&
             error?.code !== "invalid_market_data" && error?.code !== "instrument_mismatch") throw error;

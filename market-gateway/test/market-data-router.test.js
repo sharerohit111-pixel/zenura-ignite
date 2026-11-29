@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { MarketDataProviderRouter, validateProviderPlan } = require("../lib/market-data-provider-router");
+const { MarketDataProviderRouter, validateProviderPlan, validateInstrumentMasterResult } = require("../lib/market-data-provider-router");
 const { ProviderRateLimitPolicy } = require("../lib/provider-rate-limit");
 
 const NOW = 1_800_000_000_000;
@@ -54,6 +54,99 @@ function makeRouter(providers, entitlementResolver = async ({ providerId }) => (
 }
 const request = { userId: "user-1", instrumentId: "NSE_EQ|INE002A01018", exchange: "NSE" };
 
+
+
+test("instrument-master router accepts only per-row provenance bound to one attested artifact", () => {
+  const digest = "a".repeat(64);
+  const result = {
+    providerId: "vendor-primary", generatedAtMs: NOW - 100,
+    sourceReference: "publication-2027-01-15", sourceSha256: digest,
+    sourceDate: "2027-01-15", sourceVersion: "v2027-01-15",
+    ingestionId: "ingest-001", authorityId: "trusted-authority",
+    publicationReference: "publication-2027-01-15",
+    sourceUrl: "https://provider.example/instruments.gz",
+    instruments: [{
+      providerId: "vendor-primary", instrumentId: "EQ:NSE:INE002A01018",
+      exchange: "NSE", providerInstrumentKey: "NSE_EQ|INE002A01018",
+      providerSymbol: "RELIANCE-EQ", sourceSha256: digest, sourceDate: "2027-01-15",
+      ingestionId: "ingest-001", sourceVersion: "v2027-01-15",
+      sourceUrl: "https://provider.example/instruments.gz",
+      authorityId: "trusted-authority",
+      publicationReference: "publication-2027-01-15",
+      sourceAttestation: {
+        authorityId: "trusted-authority",
+        publicationReference: "publication-2027-01-15",
+        sourceUrl: "https://provider.example/instruments.gz",
+        sourceVersion: "v2027-01-15", ingestionId: "ingest-001", sourceSha256: digest, sourceDate: "2027-01-15", attestedAtMs: NOW - 50,
+      },
+    }],
+  };
+  assert.doesNotThrow(() => validateInstrumentMasterResult(result, NOW));
+  assert.throws(() => validateInstrumentMasterResult({ ...result, sourceDate: "2027-01-07", instruments: result.instruments.map(item => ({ ...item, sourceDate: "2027-01-07", sourceAttestation: { ...item.sourceAttestation, sourceDate: "2027-01-07" } })) }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({ ...result, sourceDate: "2027-01-16", instruments: result.instruments.map(item => ({ ...item, sourceDate: "2027-01-16", sourceAttestation: { ...item.sourceAttestation, sourceDate: "2027-01-16" } })) }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0], providerInstrumentKey: "" }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0], providerSymbol: "" }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result,
+    instruments: [{
+      ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, sourceSha256: "b".repeat(64) },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result,
+    instruments: [{
+      ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, sourceDate: "2026-11-28" },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, sourceSha256: "b".repeat(64),
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, sourceUrl: "http://provider.example/instruments.gz",
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, sourceUrl: undefined,
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0], sourceAttestation: undefined }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, attestedAtMs: NOW + 1 },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, attestedAtMs: undefined },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0], ingestionId: "different-ingestion" }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, sourceUrl: "http://provider.example/file" },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0],
+      sourceAttestation: { ...result.instruments[0].sourceAttestation, sourceUrl: "https://other.example/file" },
+    }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0], sourceUrl: "https://other.example/file" }],
+  }, NOW), { code: "invalid_market_data" });
+  assert.throws(() => validateInstrumentMasterResult({
+    ...result, instruments: [{ ...result.instruments[0], authorityId: "different-authority" }],
+  }, NOW), { code: "invalid_market_data" });
+});
 
 test("global dual approval gate cannot be replaced by a caller-supplied no-op", async () => {
   const previous = {
@@ -220,4 +313,45 @@ test("synthetic Demo fixtures cannot be admitted as a live provider or fallback"
   const router = makeRouter([["synthetic-demo", demo]]);
   await assert.rejects(router.route("quote", {}, request), { code: "market_data_unavailable" });
   assert.equal(calls, 0);
+});
+
+test("routes a stream only when provider identity and a closable subscription handle match the request",async()=>{
+ const upstream=provider("vendor-primary",async()=>quote("vendor-primary"));
+ let calls=0;
+ upstream.openStream=async()=>{calls++;return {
+  providerId:"vendor-primary",instrumentId:request.instrumentId,exchange:request.exchange,
+  entitlementReference:"entitlement-vendor-primary",attribution:{displayName:"vendor-primary"},
+  stream:{close(){},subscribe(){}},
+ };};
+ const router=makeRouter([["vendor-primary",upstream]]);
+ const result=await router.route("stream",{},request);
+ assert.equal(calls,1);
+ assert.equal(result.instrumentId,request.instrumentId);
+ assert.equal(result.exchange,request.exchange);
+ assert.equal(typeof result.stream.close,"function");
+ assert.equal(typeof result.stream.subscribe,"function");
+});
+test("closes rejected provider stream handles before attempting fallback", async () => {
+ let closed = 0;
+ const upstream = provider("vendor-primary", async () => quote("vendor-primary"));
+ upstream.openStream = async () => ({
+  providerId: "vendor-primary", instrumentId: "EQ:BSE:WRONG", exchange: "BSE",
+  entitlementReference: "entitlement-vendor-primary", attribution: { displayName: "vendor-primary" },
+  stream: { close: async () => { closed += 1; }, subscribe() {} },
+ });
+ const router = makeRouter([["vendor-primary", upstream]]);
+ await assert.rejects(router.route("stream", {}, request), { code: "market_data_unavailable", status: 503 });
+ assert.equal(closed, 1);
+});
+test("rejects stream subscriptions returned for a different canonical instrument",async()=>{
+ const upstream=provider("vendor-primary",async()=>quote("vendor-primary"));
+ let calls=0;
+ upstream.openStream=async()=>{calls++;return {
+  providerId:"vendor-primary",instrumentId:"EQ:BSE:INE002A01018",exchange:"BSE",
+  entitlementReference:"entitlement-vendor-primary",attribution:{displayName:"vendor-primary"},
+  stream:{close(){},subscribe(){}},
+ };};
+ const router=makeRouter([["vendor-primary",upstream]]);
+ await assert.rejects(router.route("stream",{},request),{code:"market_data_unavailable",status:503});
+ assert.equal(calls,1);
 });

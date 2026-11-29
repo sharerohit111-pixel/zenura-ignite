@@ -77,6 +77,16 @@
     "Equity protective worker is enabled. Orders are simulated; share quantity is rechecked at execution and is not reserved.":"इक्विटी सुरक्षात्मक वर्कर सक्षम है। ऑर्डर सिमुलेटेड हैं; निष्पादन के समय शेयर मात्रा दोबारा जाँची जाती है और रिज़र्व नहीं होती।",
     "NSE/BSE cash equities only · SELL-to-close · Simulated execution.":"केवल NSE/BSE कैश इक्विटी · SELL-to-close · सिमुलेटेड निष्पादन।","CANCEL":"रद्द करें",
     "Protective order cancelled.":"सुरक्षात्मक ऑर्डर रद्द कर दिया गया।","Protective cancellation failed.":"सुरक्षात्मक ऑर्डर रद्द नहीं हो सका।","Protective order rejected.":"सुरक्षात्मक ऑर्डर अस्वीकार हुआ।"
+    ,"SUPPORTED BROKER CONNECTIONS":"समर्थित ब्रोकर कनेक्शन"
+    ,"Connect your broker account":"अपना ब्रोकर खाता कनेक्ट करें"
+    ,"Use your own broker account to connect through the secure Paper Trading workspace. Broker login does not place real-money orders.":"सुरक्षित पेपर ट्रेडिंग वर्कस्पेस से अपना ब्रोकर खाता कनेक्ट करें। ब्रोकर लॉगिन से वास्तविक पैसे का ऑर्डर नहीं जाता।"
+    ,"Connect Account":"खाता कनेक्ट करें"
+    ,"Open Account ↗":"खाता खोलें ↗"
+    ,"Account-opening links may be referral links. ZENURA IGNITE may receive a commission or other benefit. Brokerage, taxes and statutory charges are separate and governed by the broker.":"खाता खोलने के लिंक रेफरल लिंक हो सकते हैं। ZENURA IGNITE को कमीशन या अन्य लाभ मिल सकता है। ब्रोकरेज, टैक्स और वैधानिक शुल्क अलग हैं और ब्रोकर के नियमों के अनुसार होंगे।"
+    ,"Connect your own Upstox account from the Paper Trading workspace.":"पेपर ट्रेडिंग वर्कस्पेस से अपना Upstox खाता कनेक्ट करें।"
+    ,"Authorize your FYERS account securely from the Paper Trading workspace.":"पेपर ट्रेडिंग वर्कस्पेस से अपना FYERS खाता सुरक्षित रूप से अधिकृत करें।"
+    ,"Connect Angel One with Client ID, PIN and current TOTP.":"Client ID, PIN और वर्तमान TOTP से Angel One कनेक्ट करें।"
+
   });
   const textState=new WeakMap(),attrState=new WeakMap();
   const originalTitle=document.title;

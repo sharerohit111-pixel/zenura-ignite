@@ -1,6 +1,9 @@
 "use strict";
 const {createHash}=require("node:crypto");
 const {gunzipSync}=require("node:zlib");
+const {createPinnedHttpsFetch,resolvePublicAddress}=require("./instrument-master-pinned-https");
+const {fetchApprovedInstrumentMaster}=require("./instrument-master-url-policy");
+const {UPSTOX_INSTRUMENT_MASTER_URLS,ANGEL_ONE_INSTRUMENT_MASTER_URLS,FYERS_INSTRUMENT_MASTER_URLS}=require("./instrument-master-provider-sources");
 
 const MAX_COMPRESSED_BYTES=64*1024*1024;
 const MAX_DECOMPRESSED_BYTES=256*1024*1024;
@@ -30,12 +33,16 @@ async function readBoundedBody(response,{maxCompressedBytes=MAX_COMPRESSED_BYTES
 
 function parseInstrumentMaster(compressed,{maxDecompressedBytes=MAX_DECOMPRESSED_BYTES}={}){
  let json;
+ const bytes=Buffer.from(compressed||[]);
  try{
-  json=gunzipSync(compressed,{maxOutputLength:maxDecompressedBytes}).toString("utf8");
+  if(bytes.byteLength>maxDecompressedBytes)
+   throw Object.assign(new Error("Instrument master payload exceeds the safe size limit."),{code:"ERR_BUFFER_TOO_LARGE"});
+  const isGzip=bytes.byteLength>=2&&bytes[0]===0x1f&&bytes[1]===0x8b;
+  json=(isGzip?gunzipSync(bytes,{maxOutputLength:maxDecompressedBytes}):bytes).toString("utf8");
  }catch(error){
   if(error?.code==="ERR_BUFFER_TOO_LARGE")
    throw new Error("Instrument master decompressed data exceeds the safe size limit.");
-  throw new Error("Instrument master gzip payload is invalid.");
+  throw new Error("Instrument master compressed payload is invalid.");
  }
  try{return JSON.parse(json);}
  catch{throw new Error("Instrument master JSON payload is invalid.");}
@@ -89,15 +96,15 @@ async function downloadInstrumentMasterArtifact(response,{
  if(!Number.isSafeInteger(capturedAtMs)||capturedAtMs<=0)
   throw new Error("Instrument master capture clock is invalid.");
  const sha256=createHash("sha256").update(artifactBytes).digest("hex");
- const payload=parseInstrumentMaster(artifactBytes,{maxDecompressedBytes});
+ // Capture bytes only. Do not decompress or parse provider-controlled content
+ // until a separately trusted attestor has accepted this exact byte snapshot.
  const capturedBytes=Buffer.from(artifactBytes);
  return Object.freeze({
   ...metadata,
   capturedAtMs,
   byteLength:capturedBytes.byteLength,
   sha256,
-  get artifactBytes(){return Buffer.from(capturedBytes);},
-  payload
+  get artifactBytes(){return Buffer.from(capturedBytes);}
  });
 }
 
@@ -108,25 +115,31 @@ async function downloadInstrumentMasterArtifact(response,{
 async function attestDownloadedInstrumentMasterArtifact({
  artifact,attestor,providerId,sourceVersion,sourceDate,ingestionId
 }={}){
- if(!artifact||typeof artifact!=="object"||
-    typeof artifact.sourceUrl!=="string"||
-    typeof artifact.sha256!=="string"||!/^[a-f0-9]{64}$/.test(artifact.sha256)||
-    !Number.isSafeInteger(artifact.byteLength)||artifact.byteLength<=0||
-    typeof attestor?.attest!=="function"){
+ if(!artifact||typeof artifact!=="object"||typeof attestor?.attest!=="function"){
   throw new TypeError("A captured instrument-master artifact and trusted attestor are required.");
  }
- const bytes=artifact.artifactBytes;
- if(!Buffer.isBuffer(bytes)||bytes.byteLength!==artifact.byteLength||
-    createHash("sha256").update(bytes).digest("hex")!==artifact.sha256){
+ // Snapshot every caller-controlled field exactly once before validation or
+ // the asynchronous verifier boundary. Never re-read the original artifact.
+ const sourceUrl=artifact.sourceUrl;
+ const sourceSha256=artifact.sha256;
+ const byteLength=artifact.byteLength;
+ const capturedAtMs=artifact.capturedAtMs;
+ const bytes=Buffer.from(artifact.artifactBytes||[]);
+ if(typeof sourceUrl!=="string"||
+    typeof sourceSha256!=="string"||!/^[a-f0-9]{64}$/.test(sourceSha256)||
+    !Number.isSafeInteger(byteLength)||byteLength<=0||
+    !Buffer.isBuffer(bytes)||bytes.byteLength!==byteLength||
+    !Number.isSafeInteger(capturedAtMs)||capturedAtMs<=0||
+    createHash("sha256").update(bytes).digest("hex")!==sourceSha256){
   throw new Error("Captured instrument-master artifact bytes do not match their recorded digest.");
  }
  const attestation=await attestor.attest({
-  providerId,artifactBytes:bytes,sourceUrl:artifact.sourceUrl,
-  sourceVersion,sourceDate,ingestionId
+  providerId,artifactBytes:Buffer.from(bytes),sourceUrl,
+  sourceVersion,sourceDate,ingestionId,httpStatus:artifact.httpStatus
  });
  if(!attestation||attestation.providerId!==providerId||
-    attestation.sourceUrl!==artifact.sourceUrl||
-    attestation.sourceSha256!==artifact.sha256||
+    attestation.sourceUrl!==sourceUrl||
+    attestation.sourceSha256!==sourceSha256||
     attestation.sourceVersion!==sourceVersion||
     attestation.sourceDate!==sourceDate||
     attestation.ingestionId!==ingestionId||
@@ -134,11 +147,53 @@ async function attestDownloadedInstrumentMasterArtifact({
     typeof attestation.publicationReference!=="string"||!attestation.publicationReference.trim()){
   throw new Error("Trusted attestation does not bind to the captured instrument-master artifact.");
  }
- return Object.freeze({artifact,attestation});
+ const verifiedArtifact=Object.freeze({
+  sourceUrl,sha256:sourceSha256,byteLength,capturedAtMs,
+  // Parse only after trusted attestation succeeds; malformed or hostile bytes
+  // never reach a provider parser before the authenticity boundary.
+  payload:parseInstrumentMaster(bytes),
+  get artifactBytes(){return Buffer.from(bytes);}
+ });
+ return Object.freeze({artifact:verifiedArtifact,attestation});
+}
+
+
+/**
+ * Secure Upstox-style gzip JSON downloader. The transport resolves and validates
+ * every DNS answer, pins the selected public IP at socket-connect time, and
+ * retains TLS hostname verification. No ordinary global fetch is accepted.
+ */
+async function downloadApprovedInstrumentMasterArtifact(sourceUrl,{
+ approvedSources,lookupAll,timeoutMs=15000,dnsTimeoutMs=5000,now=()=>Date.now(),
+ maxCompressedBytes=MAX_COMPRESSED_BYTES,maxDecompressedBytes=MAX_DECOMPRESSED_BYTES
+}={}){
+ const fetchPinned=createPinnedHttpsFetch(lookupAll?{lookupAll,dnsTimeoutMs}:{dnsTimeoutMs});
+ const response=await fetchApprovedInstrumentMaster(fetchPinned,sourceUrl,{
+  approvedSources,
+  validateTarget:({hostname})=>resolvePublicAddress(hostname,lookupAll,{dnsTimeoutMs}),
+  timeoutSignal:ms=>AbortSignal.timeout(ms),
+  timeoutMs
+ });
+ return downloadInstrumentMasterArtifact(response,{maxCompressedBytes,maxDecompressedBytes,now});
+}
+
+async function downloadApprovedUpstoxInstrumentMasterArtifact(sourceUrl,options={}) {
+ return downloadApprovedInstrumentMasterArtifact(sourceUrl,{...options,approvedSources:UPSTOX_INSTRUMENT_MASTER_URLS});
+}
+async function downloadApprovedAngelOneInstrumentMasterArtifact(sourceUrl,options={}) {
+ return downloadApprovedInstrumentMasterArtifact(sourceUrl,{...options,approvedSources:ANGEL_ONE_INSTRUMENT_MASTER_URLS});
+}
+async function downloadApprovedFyersInstrumentMasterArtifact(sourceUrl,options={}) {
+ return downloadApprovedInstrumentMasterArtifact(sourceUrl,{...options,approvedSources:FYERS_INSTRUMENT_MASTER_URLS});
 }
 
 module.exports={
  downloadInstrumentMaster,
+ downloadApprovedInstrumentMasterArtifact,
+ downloadApprovedUpstoxInstrumentMasterArtifact,
+ downloadApprovedAngelOneInstrumentMasterArtifact,
+ downloadApprovedFyersInstrumentMasterArtifact,
+ parseInstrumentMaster,
  downloadInstrumentMasterArtifact,
  attestDownloadedInstrumentMasterArtifact,
  MAX_COMPRESSED_BYTES,

@@ -4,11 +4,18 @@ This guide prepares FYERS v3 OAuth and Angel One SmartAPI session configuration 
 
 ## Safety boundary
 
-- Keep PR #328 Draft and unmerged.
+- Keep PR #373 Draft and unmerged.
 - Do not add provider credentials to Git, GitHub Pages, frontend environment files, build arguments, or browser storage.
 - Do not deploy from a PR branch. The current gateway deployment workflow is restricted to `main` and requires manual dispatch.
 - Keep broker session/order functionality separate from market-data rights approval. A successful account connection does not grant market-data redistribution rights or authorize real orders.
 - Demo / Replay must remain usable without either broker being configured.
+
+## User broker feed activation kill switch
+
+- `ENABLE_USER_BROKER_FEEDS` defaults to `false` (unset is also treated as false).
+- Set it to the exact string `true` only in a controlled environment after provider-specific written rights, regulatory clearance, entitlement checks and operational readiness have been independently verified.
+- The flag gates the existing Upstox `/stream` and quote-fetch paths. It does not enable provider OAuth by itself, bypass the market-data rights gate, authorize redistribution, or permit real broker orders.
+- The current PR intentionally keeps the flag false; no provider feed is activated by this code change.
 
 ## Existing gateway environment names
 

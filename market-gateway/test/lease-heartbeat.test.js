@@ -27,3 +27,57 @@ test("overlapping renewal ticks are ignored",async()=>{
 test("heartbeat validates its configuration",()=>{
  assert.throws(()=>createLeaseHeartbeat({renew:null}),TypeError);
 });
+
+
+test("stopping during an in-flight renewal suppresses late renewal callbacks", async () => {
+  const timer = fakeTimer();
+  let finishRenewal;
+  let renewed = 0;
+  let lost = 0;
+  const pending = new Promise((resolve) => { finishRenewal = resolve; });
+  const heartbeat = createLeaseHeartbeat({
+    renew: () => pending,
+    onRenewed: () => { renewed += 1; },
+    onLost: () => { lost += 1; },
+    schedule: timer.schedule,
+    cancel: timer.cancel,
+  });
+  const ticking = timer.fire();
+  await Promise.resolve();
+  assert.equal(heartbeat.stop(), true);
+  finishRenewal(true);
+  await ticking;
+  assert.equal(timer.cleared, true);
+  assert.equal(renewed, 0);
+  assert.equal(lost, 0);
+});
+
+
+test("hung lease renewal times out and closes the heartbeat instead of remaining active forever",async()=>{
+ const timer=fakeTimer();
+ let expireTimeout;
+ let cancelledTimeout=false;
+ let errors=0;
+ const heartbeat=createLeaseHeartbeat({
+  renew:()=>new Promise(()=>{}),
+  timeoutMs:8000,
+  onError:error=>{assert.equal(error.code,"stream_lease_renewal_timeout");errors++;},
+  schedule:timer.schedule,
+  cancel:timer.cancel,
+  scheduleTimeout:(callback,ms)=>{assert.equal(ms,8000);expireTimeout=callback;return 8;},
+  cancelTimeout:id=>{assert.equal(id,8);cancelledTimeout=true;},
+ });
+ const ticking=timer.fire();
+ await Promise.resolve();
+ assert.equal(typeof expireTimeout,"function");
+ expireTimeout();
+ await ticking;
+ assert.equal(errors,1);
+ assert.equal(cancelledTimeout,true);
+ assert.equal(timer.cleared,true);
+ assert.equal(heartbeat.stop(),false);
+});
+
+test("lease heartbeat validates renewal timeout bounds",()=>{
+ assert.throws(()=>createLeaseHeartbeat({renew:async()=>true,timeoutMs:0}),TypeError);
+});
