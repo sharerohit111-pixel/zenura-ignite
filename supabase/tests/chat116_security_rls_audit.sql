@@ -127,7 +127,7 @@ BEGIN
     WHERE p.oid=to_regprocedure('public.rls_auto_enable()');
     IF v_bad NOT LIKE '%cmd.schema_name IN (''public'')%'
        OR v_bad NOT LIKE '%pg_catalog.pg_class%'
-       OR v_bad NOT LIKE '%format(''%I.%I''%' THEN
+       OR v_bad NOT LIKE '%format(''alter table if exists %I.%I enable row level security''%' THEN
       RAISE EXCEPTION 'rls_auto_enable dynamic DDL no longer uses catalog-resolved, identifier-quoted names';
     END IF;
   END IF;
