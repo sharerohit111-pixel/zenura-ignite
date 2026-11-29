@@ -1,9 +1,11 @@
 "use strict";
 
-const test=require("node:test");\nconst {createHash}=require("node:crypto");
+const test=require("node:test");
+const {createHash}=require("node:crypto");
 const assert=require("node:assert/strict");
 const { createUpstoxMarketDataAdapter, createAngelOneMarketDataAdapter, istTimestamp }=require("../lib/provider-market-data-adapters");
-const { normalizeMarketDataSnapshot }=require("../lib/market-data-provider-contract");\nconst attestor={attest:async x=>({providerId:x.providerId,sourceUrl:x.sourceUrl,sourceSha256:createHash("sha256").update(x.artifactBytes).digest("hex"),sourceVersion:x.sourceVersion,sourceDate:x.sourceDate,ingestionId:x.ingestionId,authorityId:"test-authority",publicationReference:"test-publication"})};
+const { normalizeMarketDataSnapshot }=require("../lib/market-data-provider-contract");
+const attestor={attest:async x=>({providerId:x.providerId,sourceUrl:x.sourceUrl,sourceSha256:createHash("sha256").update(x.artifactBytes).digest("hex"),sourceVersion:x.sourceVersion,sourceDate:x.sourceDate,ingestionId:x.ingestionId,authorityId:"test-authority",publicationReference:"test-publication"})};
 const NOW=Date.parse("2026-11-24T04:30:00Z");
 const args={userId:"user-1",instrumentId:"EQ:NSE:INE002A01018",exchange:"NSE",entitlementReference:"rights-ref",sourceVersion:"v1",sourceDate:"2026-11-24",ingestionId:"upstream-test-1"};
 const upNative={providerId:"upstox",instrumentKey:"NSE_EQ|INE002A01018",providerInstrumentKey:"NSE_EQ|INE002A01018",providerSymbol:"RELIANCE-EQ",instrumentId:args.instrumentId,exchange:args.exchange,sourceDate:"2026-11-24",sourceSha256:"a".repeat(64)};
