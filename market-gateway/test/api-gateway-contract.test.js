@@ -33,3 +33,15 @@ test("intraday LIMIT cancellation delegates identity injection to the verified r
   assert.match(route, /cancel_paper_intraday_limit_order/);
   assert.doesNotMatch(route, /p_user_id\s*:\s*user\.id/);
 });
+
+test("cash order history uses tenant-scoped keyset pagination with a lookahead row", () => {
+  const start = source.indexOf('app.get("/paper/orders"');
+  const end = source.indexOf('app.get("/paper/portfolio"', start);
+  assert.ok(start >= 0 && end > start, "cash order history route must exist");
+  const route = source.slice(start, end);
+  assert.match(route, /decodeHistoryCursor\(req\.query\.cursor\)/);
+  assert.match(route, /\.eq\("user_id",user\.id\)/);
+  assert.match(route, /\.order\("created_at",\{ascending:false\}\)\.order\("order_id",\{ascending:false\}\)/);
+  assert.match(route, /\.limit\(limit\+1\)/);
+  assert.match(route, /hasMore,nextCursor/);
+});
