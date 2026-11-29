@@ -58,7 +58,7 @@ function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map()}={}){
  else if(derivative&&["CE","PE"].includes(row.instrumentType)) instrumentType="OPTION";
  else if(derivative&&["FUT","FUTIDX","FUTSTK","FUTCOM"].includes(row.instrumentType)) instrumentType="FUTURE";
  else fail(provider,"Upstox instrument type or segment is outside the supported NSE/BSE equity and F&O identity model.");
- const tickSizePaise=paise(row.tickSize,"Upstox tick_size",provider);
+ const tickSizePaise=paise(row.tickSize,"Upstox tick_size",provider,{alreadyPaise:true});
  let underlyingInstrumentId,expiryDate,strikePricePaise;
  if(instrumentType!=="EQUITY"){
   underlyingInstrumentId=underlyingId(underlyingByProviderKey,row.underlyingKey,provider);
