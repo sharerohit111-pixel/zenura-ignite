@@ -21,6 +21,8 @@ for (const [range,prefix] of [
 
 function mappedIpv4(address) {
   const value=address.toLowerCase().split("%")[0];
+  const dotted=value.match(/^::ffff:(\\d{1,3}(?:\\.\\d{1,3}){3})$/);
+  if(dotted) return dotted[1];
   if (!value.includes(":")) return null;
   const halves=value.split("::");
   if (halves.length>2) return null;
@@ -77,7 +79,7 @@ function createPinnedHttpsFetch({lookupAll=dns.lookup}={}) {
       const finishError=error=>{if(!settled){settled=true;reject(error);}};
       const request=https.request({
         protocol:"https:",hostname:url.hostname,port:443,path:url.pathname+url.search,
-        method:"GET",headers:options.headers,servername:url.hostname,agent:false,
+        method:"GET",headers:options.headers,servername:isIP(url.hostname)?undefined:url.hostname,agent:false,
         signal:options.signal,
         lookup(_hostname,lookupOptions,callback) {
           const result={address:pinned.address,family:pinned.family};
