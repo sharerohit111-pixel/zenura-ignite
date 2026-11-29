@@ -372,4 +372,6 @@ module.exports = {
   validateInstrumentList,
   validateFeedPrincipal,
   validEntitlement,
+  BROKER_CONNECTION_NAMES,
+  createUserBrokerSessionEntitlementResolver,
 };
