@@ -197,6 +197,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/market_worker_least_privilege_and_fencing.sql
       - name: Reconcile Indian-market Futures ledger cash, charges, realized P&L and margin
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/futures_market_order_accounting.sql
+      - name: Verify Futures MARGIN_CALL blocks increases but permits reduce-only exits
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/futures_margin_call_reduce_only.sql
       - name: Verify immutable completed Futures MARKET receipts and mutable LIMIT lifecycle
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/futures_market_receipt_immutability.sql
       - name: Exercise atomic Futures LIMIT submit, reservation, cancel and expiry
