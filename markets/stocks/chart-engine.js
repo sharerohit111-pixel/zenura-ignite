@@ -272,10 +272,12 @@
       const bars=cached.bars.map(bar=>({...bar}));
       if(type==="init"||!timestamp)lastBar=bars.at(-1)||null;
       else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
+      current.onDataStatus?.({phase:"loaded",source:"cache",count:bars.length,timeframe:current.timeframe,instrument:current.instrument.instrument_key});
       callback(bars,{forward:type==="forward"&&bars.length>=500,backward:type==="backward"&&bars.length>=500});
       return;
     }
     if(cached)candleCache.delete(cacheKey);
+    current.onDataStatus?.({phase:"loading",source:"network",timeframe:current.timeframe,instrument:current.instrument.instrument_key});
     const token=await current.getAccessToken();
     if(context!==current)return callback([],{forward:false,backward:false});
     const params=new URLSearchParams({
@@ -299,6 +301,7 @@
     while(candleCache.size>100)candleCache.delete(candleCache.keys().next().value);
     if(type==="init"||!timestamp)lastBar=bars.at(-1)||null;
     else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
+    current.onDataStatus?.({phase:bars.length?"loaded":"empty",source:"network",count:bars.length,timeframe:current.timeframe,instrument:current.instrument.instrument_key});
     callback(bars,{forward:type==="forward"&&bars.length>=500,backward:type==="backward"&&bars.length>=500});
   }
   function setTheme(theme){
@@ -340,6 +343,7 @@
         getBars:async params=>{
           try{await loadBars(params);}
           catch(error){
+            context?.onDataStatus?.({phase:"error",message:error?.message||"Candle request failed.",timeframe:context?.timeframe,instrument:context?.instrument?.instrument_key});
             params.callback([],false);
             context?.onError?.(error);
           }
