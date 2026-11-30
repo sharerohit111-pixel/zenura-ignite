@@ -160,3 +160,6 @@
   .derivative-positions-table tbody tr td[data-label="UNREALIZED P&L"]{background:#e8f5ef;border-radius:7px;padding:10px 7px;}
   .derivative-positions-table tbody tr td[data-label="UNREALIZED P&L"]{grid-column:1/-1;}
 }
+
+/* Keep open F&O positions as a distinct, immediately visible Portfolio card. */
+.derivative-portfolio-panel{margin-top:14px;}
