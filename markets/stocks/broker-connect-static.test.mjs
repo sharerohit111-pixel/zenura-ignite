@@ -6,6 +6,8 @@ const html = readFileSync("markets/stocks/index.html", "utf8");
 const modal = readFileSync("markets/stocks/broker-connect-modal.js", "utf8");
 const referrals = readFileSync("markets/stocks/broker-referrals.js", "utf8");
 const connector = readFileSync("markets/stocks/connect.js", "utf8");
+const stocks = readFileSync("markets/stocks/stocks.js", "utf8");
+const chartEngine = readFileSync("markets/stocks/chart-engine.js", "utf8");
 
 test("broker modal markup and scripts are present in safe load order", () => {
   assert.match(html, /id="broker-connect-overlay"/);
@@ -61,4 +63,20 @@ test("broker modal traps keyboard focus and supports Escape dismissal", () => {
   assert.match(modal, /first\.focus\(\)/);
   assert.match(modal, /returnFocusTo\.focus\(\)/);
   assert.match(modal, /data-close-broker-modal.*?\.focus\(\)/s);
+});
+
+
+test("chart refresh never detaches the KLineChart-owned canvas", () => {
+  const loadCandles = stocks.slice(stocks.indexOf("async function loadCandles()"), stocks.indexOf("timeframeButtons.forEach"));
+  assert.ok(loadCandles.length > 0, "loadCandles implementation must exist");
+  assert.doesNotMatch(loadCandles, /chart\\.textContent\\s*=/);
+  assert.doesNotMatch(loadCandles, /chart\\.append\\(/);
+  assert.match(loadCandles, /Loading historical candles/);
+  assert.match(chartEngine, /chart\\.setSymbol\\([\\s\\S]*?chart\\.setPeriod\\([\\s\\S]*?chart\\.setDataLoader\\(/);
+});
+
+test("cash-equity selection clears stale signed-out paper-order status", () => {
+  assert.match(stocks, /const cashEquity=!!selected&&\\['NSE_EQ','BSE_EQ'\\]\\.includes\\(selected\\.segment\\)&&selected\\.instrument_type==='EQ'/);
+  assert.match(stocks, /if\\(allowed&&\\/\\^Sign in to place a private paper order/);
+  assert.match(stocks, /paperBuy\\.disabled=!allowed;paperSell\\.disabled=!allowed/);
 });
