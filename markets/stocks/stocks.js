@@ -857,7 +857,7 @@
   const chart=document.getElementById('market-chart');
   const chartStatus=document.getElementById('chart-status');
   const timeframeButtons=[...document.querySelectorAll('[data-timeframe]')];
-  let activeTimeframe='1m',chartRequest=0;
+  let activeTimeframe='1m',chartRequest=0,chartDataState='idle';
   const frames={'1m':['minutes',1,7],'5m':['minutes',5,14],'15m':['minutes',15,30],'1h':['hours',1,90],'1D':['days',1,365]};
   function localDate(offset=0){
     const d=new Date();d.setDate(d.getDate()+offset);
@@ -868,6 +868,7 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     if(!connector?.getIdToken||!uid){chartStatus.textContent='Sign in to load historical candles';return;}
     const request=++chartRequest,instrument={...selected},timeframe=activeTimeframe;
+    chartDataState='pending';
     // Never clear the chart container here: KLineChart owns its canvas/DOM.
     // Clearing textContent on a subsequent symbol/auth refresh detaches that canvas
     // while the existing chart instance is reused, leaving a permanently blank plot.
@@ -880,6 +881,15 @@
         container:chart,instrument,timeframe,gateway,
         getAccessToken:()=>connector.getIdToken(),
         supabase:window.ZENURA_SUPABASE,
+        onDataStatus:status=>{
+          if(request!==chartRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrument.instrument_key)return;
+          chartDataState=status.phase;
+          const label=timeframe;
+          if(status.phase==='loading')chartStatus.textContent='Requesting '+label+' candles from Upstox…';
+          else if(status.phase==='loaded')chartStatus.textContent='Loaded '+status.count+' candles · '+label+(status.source==='cache'?' · cache':' · Upstox');
+          else if(status.phase==='empty')chartStatus.textContent='Upstox returned 0 candles · '+label;
+          else if(status.phase==='error')chartStatus.textContent='Candle request failed · '+(status.message||'Unknown error');
+        },
         onTimeframeChange:next=>{
           activeTimeframe=next;
           timeframeButtons.forEach(button=>button.classList.toggle('active',button.dataset.timeframe===next));
@@ -892,7 +902,8 @@
         }
       });
       if(request!==chartRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrument.instrument_key)return;
-      chartStatus.textContent=chart.dataset.dataError?'Historical data unavailable · '+chart.dataset.dataError:'Professional chart · Upstox V3 · '+timeframe;
+      if(chart.dataset.dataError)chartStatus.textContent='Historical data unavailable · '+chart.dataset.dataError;
+      else if(chartDataState==='pending')chartStatus.textContent='Chart ready · waiting for '+timeframe+' candles…';
     }catch(error){
       if(request!==chartRequest||connector.getUserId()!==uid)return;
       chartStatus.textContent='Chart data unavailable · '+(error.message||'Could not load historical candles.');
