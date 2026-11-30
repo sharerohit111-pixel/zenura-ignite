@@ -582,13 +582,39 @@
     try{
       const token=await connector.getIdToken();
       if(request!==optionChainRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrumentKey||optionExpiry.value!==expiry)return;
-      const params=new URLSearchParams({instrument_key:instrumentKey,expiry_date:expiry});
+      // Upstox option-chain requires a concrete YYYY-MM-DD expiry, not UI aliases
+      // such as "current_week". Resolve the selected underlying against the
+      // authenticated user's own instrument search before requesting the chain.
+      let expiryDate=expiry;
+      if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiryDate)){
+        const searchParams=new URLSearchParams({
+          kind:'options',exchange:'NSE',q:selected.trading_symbol||selected.name||'NIFTY',limit:'30'
+        });
+        const searchResponse=await fetch(gateway+'/instruments?'+searchParams,{
+          headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'
+        });
+        const searchData=await searchResponse.json().catch(()=>({}));
+        if(!searchResponse.ok)throw new Error(searchData.error||'Could not resolve option expiries ('+searchResponse.status+').');
+        const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+        const expiries=[...new Set((searchData.results||[]).map(item=>{
+          const value=item.expiry;
+          if(typeof value==='number'||/^\\d{10,13}$/.test(String(value||''))){
+            const ms=Number(value)<1e12?Number(value)*1000:Number(value);
+            return new Date(ms).toISOString().slice(0,10);
+          }
+          return typeof value==='string'?value.slice(0,10):'';
+        }).filter(value=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&value>=today))].sort();
+        if(!expiries.length)throw new Error('Upstox returned no upcoming option expiry dates for this underlying.');
+        const expiryIndex=expiry==='next_week'?1:expiry==='far_week'||expiry==='far_month'?2:0;
+        expiryDate=expiries[Math.min(expiryIndex,expiries.length-1)];
+      }
+      const params=new URLSearchParams({instrument_key:instrumentKey,expiry_date:expiryDate});
       const response=await fetch(gateway+'/option-chain?'+params,{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
       if(!response.ok)throw new Error('Option chain unavailable ('+response.status+').');
       const payload=await response.json();
       if(request!==optionChainRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrumentKey||optionExpiry.value!==expiry)return;
       renderOptionChain(payload.data||[]);
-      optionStatus.textContent='Provider response · '+(payload.data?.length||0)+' strikes · '+expiry;
+      optionStatus.textContent='Provider response · '+(payload.data?.length||0)+' strikes · '+expiryDate;
     }catch(error){if(request===optionChainRequest&&connector.getUserId()===uid&&selected?.instrument_key===instrumentKey&&optionExpiry.value===expiry)optionStatus.textContent=error.message||'Option chain request failed.';}
     finally{if(request===optionChainRequest)optionButton.disabled=false;}
   }
