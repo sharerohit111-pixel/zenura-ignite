@@ -454,8 +454,12 @@ app.get("/instruments",async(req,res)=>{
     if(!filters)return res.status(400).json({error:"Unsupported instrument category."});
     if(!["ALL","NSE","BSE","MCX"].includes(exchange))return res.status(400).json({error:"Unsupported exchange."});
     const {token}=await getUpstoxAccessToken(user.id);
+    // Upstox Instrument Search accepts concrete exchange codes, not the
+    // UI's synthetic ALL selector. Expand ALL to the supported cash/F&O
+    // exchanges so a default search never sends exchanges=ALL upstream.
+    const providerExchanges=exchange==="ALL"?"NSE,BSE":exchange;
     const params=new URLSearchParams({
-      query:q,exchanges:exchange,segments:filters.segments,
+      query:q,exchanges:providerExchanges,segments:filters.segments,
       page_number:String(page),records:String(records)
     });
     if(filters.instrument_types)params.set("instrument_types",filters.instrument_types);
