@@ -26,7 +26,7 @@
     rows.forEach(item=>{
       const b=document.createElement('button');b.type='button';b.className='instrument-row'+(selected?.instrument_key===item.instrument_key?' active':'');
       const n=document.createElement('b');n.textContent=item.trading_symbol||item.name||item.instrument_key;
-      const d=document.createElement('small');d.textContent=[item.exchange,item.instrument_type,item.expiry?new Date(Number(item.expiry)).toLocaleDateString('en-IN'):''].filter(Boolean).join(' · ');
+      const d=document.createElement('small');const expiry=item.expiry?(typeof item.expiry==='number'||/^\\d{10,13}$/.test(String(item.expiry))?new Date(Number(item.expiry)):new Date(String(item.expiry)+'T00:00:00')):null;d.textContent=[item.exchange,item.instrument_type,expiry&&!Number.isNaN(expiry.getTime())?expiry.toLocaleDateString('en-IN'):''].filter(Boolean).join(' · ');
       b.append(n,d);b.addEventListener('click',()=>select(item));list.append(b);
     });
   }
