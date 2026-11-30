@@ -957,7 +957,7 @@ app.post("/paper/derivative/short-market-orders",async(req,res)=>{
       p_lot_size:contract.lotSize,p_lots:lots,p_side:side,
       p_execution_price_paise:normalized.pricePaise,p_open_margin_paise:openMarginPaise,
       p_charges_paise:charges.totalChargesPaise,p_quote_timestamp_ms:normalized.tradeTimeMs,
-      p_now_ms:nowMs
+      p_now_ms:nowMs,p_product:product
     });
     if(result.error)throw Object.assign(new Error(result.error.message||"Short Options settlement was rejected."),
       {status:["22023","22003","23514","23505","P0002"].includes(result.error.code)?409:503,code:result.error.code});
