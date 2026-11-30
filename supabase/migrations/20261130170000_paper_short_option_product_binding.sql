@@ -102,9 +102,11 @@ begin
     p_quote_timestamp_ms,p_now_ms
   );
 
-  update public.paper_short_option_positions
-     set product=p_product
-   where user_id=p_user_id and instrument_key=p_instrument_key;
+  if not v_has_order then
+    update public.paper_short_option_positions
+       set product=p_product
+     where user_id=p_user_id and instrument_key=p_instrument_key;
+  end if;
   update public.paper_short_option_orders
      set product=p_product
    where user_id=p_user_id and idempotency_key=p_idempotency_key;
