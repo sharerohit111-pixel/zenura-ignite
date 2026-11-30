@@ -43,7 +43,7 @@ test("Short Options fills refresh cash, margin, portfolio, combined P&L and F&O 
   assert.match(stocks, /window\.addEventListener\('zenura:paper-order-settled',\(\)=>refreshPaperViews\(\)\)/);
   assert.match(stocks, /refreshPaperViews\(\)\{await Promise\.all\(\[loadPaperAccount\(\)/);
   assert.match(gateway, /availableCashPaise:availablePaperCash\(data\)/);
-  assert.match(stocks, /Available '\+inrPaise\(data\.availableCashPaise\)\+' · Reserved margin '/);
+  assert.match(stocks, /Available '\+\(Number\.isSafeInteger\(data\.availableCashPaise\)\?inrPaise\(data\.availableCashPaise\):'—'\)\+' · Reserved margin '/);
 });
 
 test("Short Options exit failures report in the Options status region", () => {
