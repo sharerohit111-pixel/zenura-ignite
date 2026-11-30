@@ -126,3 +126,25 @@
 .stocks-page .product-mode-nav a{color:#a9c1d4;text-decoration:none}
 .stocks-page .product-mode-nav a.active{color:#7cebd0}
 @media(max-width:520px){.stocks-page .top{gap:10px}.stocks-page .brand{flex:1 1 100%}.stocks-page .product-mode-nav{order:2;width:auto}.stocks-page .back{order:3;margin-left:auto}}
+
+/* Keep all live F&O valuation fields visible on narrow Android screens. */
+.derivative-portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}
+.derivative-positions-table{min-width:650px;}
+.derivative-pnl-positive{color:#087f5b!important;font-weight:800;}
+.derivative-pnl-negative{color:#c0392b!important;font-weight:800;}
+.derivative-pnl-flat{font-weight:800;}
+@media(max-width:650px){
+  .derivative-position-scroll{overflow:visible;}
+  .derivative-positions-table{min-width:0;width:100%;border-collapse:separate;border-spacing:0 9px;}
+  .derivative-positions-table thead{display:none;}
+  .derivative-positions-table tbody{display:grid;gap:9px;}
+  .derivative-positions-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:8px 11px;border:1px solid #dce8e5;border-radius:12px;background:#f5faf8;}
+  .derivative-positions-table tbody tr td{display:flex;flex-direction:column;gap:4px;min-width:0;padding:9px 3px;border-bottom:1px solid #e2ece8;white-space:normal;overflow-wrap:anywhere;color:#17332e;font-size:12px;}
+  .derivative-positions-table tbody tr td::before{content:attr(data-label);font-size:9px;letter-spacing:.55px;font-weight:800;color:#708b83;}
+  .derivative-positions-table tbody tr td:first-child{grid-column:1/-1;font-weight:800;font-size:13px;}
+  .derivative-positions-table tbody tr td:last-child{border-bottom:0;}
+  .derivative-positions-table tbody tr td[colspan]{grid-column:1/-1;display:block;}
+  .derivative-positions-table tbody tr td[colspan]::before{content:none;}
+  .derivative-positions-table .derivative-pnl-positive{color:#087f5b!important;}
+  .derivative-positions-table .derivative-pnl-negative{color:#c0392b!important;}
+}
