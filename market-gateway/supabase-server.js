@@ -671,7 +671,6 @@ app.post("/paper/orders",async(req,res)=>{
     if(!["BUY","SELL"].includes(side))return res.status(400).json({error:"Only BUY and SELL paper orders are supported."});
     if(!["MARKET","LIMIT"].includes(orderType))return res.status(400).json({error:"Only MARKET and LIMIT paper orders are supported."});
     if(product===null)return res.status(400).json({error:"product must be DELIVERY or INTRADAY."});
-    if(orderType==="LIMIT"&&product==="INTRADAY"&&!paperIntradayLimitWorkerStatus.enabled)return res.status(503).json({error:"Intraday LIMIT execution worker is not enabled on this gateway yet."});
     if(!Number.isSafeInteger(quantity)||quantity<1||quantity>1000000)return res.status(400).json({error:"Quantity must be a whole number between 1 and 1,000,000."});
     let limitPricePaise;
     if(orderType==="LIMIT"){
@@ -1765,7 +1764,7 @@ async function start(){
     runWorker().catch(()=>{});const timer=setInterval(runWorker,intervalMs);timer.unref?.();
     console.log("Paper equity protective worker enabled; interval",intervalMs,"ms");
   }
-  if(process.env.PAPER_INTRADAY_LIMIT_WORKER_ENABLED==="true"){
+  if(process.env.PAPER_INTRADAY_LIMIT_WORKER_ENABLED!=="false"){
     const intervalMs=Math.max(1000,Math.min(10000,Number(process.env.PAPER_INTRADAY_LIMIT_WORKER_INTERVAL_MS)||2000));
     paperIntradayLimitWorkerStatus.enabled=true;paperIntradayLimitWorkerStatus.intervalMs=intervalMs;
     let workerBusy=false,nextWorkerRunAt=0,backoffMs=intervalMs;
