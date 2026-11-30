@@ -172,3 +172,8 @@
 .combined-pnl-card b[data-pnl="negative"]{color:#cf5148;}
 .combined-pnl-card p{margin:0;font-size:10px;line-height:1.5;color:var(--muted,#829bb0);}
 @media(max-width:600px){.combined-pnl-card{padding:14px;}}
+
+/* Keep cash, options and futures order-history tables inside Orders & History only. */
+.order-history-group{margin-top:18px;padding-top:14px;border-top:1px solid #203b54;}
+.order-history-group .history-heading{border-top:0;padding-top:0;}
+.order-history-group .history-heading h2,.order-history-group .history-heading h3{margin-bottom:4px;}
