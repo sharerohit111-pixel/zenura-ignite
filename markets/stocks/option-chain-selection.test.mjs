@@ -31,5 +31,6 @@ test("manual option-chain refresh rediscovers contracts and expiries before refr
   assert.match(source,/refresh\.addEventListener\("click",\(\)=>\{if\(selectedUnderlying\)loadContracts\(\);\}\)/);
   assert.match(source,/if\(!data\.expiries\?\.length\)\{\s*\/\/ Keep retry available[\s\S]*?refresh\.disabled=false;/);
   assert.match(source,/catch\(error\)\{if\(request===contractSeq&&selectedUnderlying\?\.instrument_key===key\)\{refresh\.disabled=false;/);
+  assert.match(source,/expiry\.value=data\.expiries\.includes\(preferredExpiry\)\?preferredExpiry:data\.expiries\[0\];/);
   assert.match(source,/await loadChain\(\);/);
 });
