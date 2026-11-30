@@ -33,19 +33,23 @@ test("Short Options MARKET route never trusts client-supplied execution price or
 });
 
 
-test("Short Options idempotency binds product mode and replays before session/provider work",()=>{
+test("Short Options idempotency replays before instrument-master refresh, session and broker provider calls",()=>{
   const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
   const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
   const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
   assert.ok(start>=0&&end>start);
   const route=gateway.slice(start,end);
-  const fingerprint=route.indexOf("makeOrderFingerprint({instrumentKey,side,quantity:metadata.quantity,product})");
   const priorLookup=route.indexOf('.from("paper_short_option_orders")');
+  const replayFingerprint=route.indexOf("makeOrderFingerprint({instrumentKey,side,quantity:prior.quantity,product})");
+  const instrumentRefresh=route.indexOf("ensureInstrumentCacheAvailable()");
+  const metadata=route.indexOf("validateDerivativeContract(instrument");
   const session=route.indexOf("loadVerifiedExchangeSession");
   const token=route.indexOf("getUpstoxAccessToken(user.id)");
-  assert.ok(fingerprint>=0&&priorLookup>fingerprint&&session>priorLookup&&token>session,
-    "idempotency lookup must precede session and provider calls");
-  assert.match(route,/prior\.request_fingerprint!==fingerprint/);
+  assert.ok(priorLookup>=0&&replayFingerprint>priorLookup&&instrumentRefresh>replayFingerprint
+    &&metadata>instrumentRefresh&&session>metadata&&token>session,
+    "idempotency replay must complete before instrument refresh, exchange session and broker calls");
+  assert.match(route,/prior\.request_fingerprint!==replayFingerprint/);
+  assert.match(route,/prior\.instrument_key!==instrumentKey\|\|prior\.side!==side\|\|prior\.lots!==lots/);
 });
 
 test("Short Options BUY close does not request opening margin; SELL open requires it before atomic settlement",()=>{
