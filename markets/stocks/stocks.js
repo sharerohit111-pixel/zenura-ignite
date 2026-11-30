@@ -10,6 +10,13 @@
   const gateway=(document.querySelector('meta[name="market-gateway-url"]')?.content||'').trim().replace(/\/+$/,'');
   const labels={indices:'Indices',equities:'Equities',futures:'Futures',options:'Options'};
   let activeList='indices',items=[],selected=null,streamAbort=null,debounce=null,reconnectTimer=null,staleTimer=null,reconnectAttempt=0,lastQuoteText='',instrumentLoadSeq=0;
+  let instrumentPage=0,instrumentTotalPages=1,instrumentQuery='';
+  const instrumentMore=document.createElement('button');
+  instrumentMore.type='button';instrumentMore.textContent='LOAD MORE INSTRUMENTS';
+  instrumentMore.style.cssText='display:none;width:100%;margin:8px 0;padding:11px;border:1px solid #49617e;border-radius:9px;background:transparent;color:inherit;font-weight:700;';
+  list.insertAdjacentElement('afterend',instrumentMore);
+  instrumentMore.addEventListener('click',()=>loadInstruments({append:true}));
+  const defaultQueries={indices:'NIFTY',equities:'RELIANCE',futures:'NIFTY',options:'NIFTY'};
   function clearFeedTimers(){if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}if(staleTimer){clearTimeout(staleTimer);staleTimer=null;}}
   function message(text){list.textContent='';const el=document.createElement('div');el.className='empty';el.textContent=text;list.append(el);}
   function escapeText(v){return String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
@@ -23,23 +30,39 @@
       b.append(n,d);b.addEventListener('click',()=>select(item));list.append(b);
     });
   }
-  async function loadInstruments(){
-    const request=++instrumentLoadSeq,requestedList=activeList,requestedQuery=search.value.trim();
+  async function loadInstruments({append=false}={}){
+    const request=++instrumentLoadSeq,requestedList=activeList,typedQuery=search.value.trim();
+    const requestedQuery=typedQuery||defaultQueries[requestedList]||'NIFTY';
+    if(!append){instrumentPage=1;instrumentQuery=requestedQuery;items=[];}
+    else if(requestedQuery!==instrumentQuery)return;
+    const page=append?instrumentPage+1:1;
     if(!gateway){message('Market gateway URL is not configured yet.');return;}
     const connector=window.ZENURA_MARKET_CONNECTOR;
-    if(!connector?.getIdToken||!connector?.getUserId?.()){message('Sign in to load the official market instrument list.');return;}
-    message('Loading official Upstox instrument master…');
-    const params=new URLSearchParams({kind:requestedList,limit:'100'});
-    if(requestedQuery)params.set('q',requestedQuery);
+    if(!connector?.getIdToken||!connector?.getUserId?.()){message('Sign in to search Upstox instruments.');instrumentMore.style.display='none';return;}
+    if(!append)message('Searching Upstox '+labels[requestedList]+'…');
+    instrumentMore.disabled=true;instrumentMore.textContent='LOADING…';
+    const params=new URLSearchParams({kind:requestedList,limit:'30',page:String(page),q:requestedQuery});
     try{
       const token=await connector.getIdToken();
-      if(request!==instrumentLoadSeq||requestedList!==activeList||requestedQuery!==search.value.trim())return;
+      if(request!==instrumentLoadSeq||requestedList!==activeList||requestedQuery!==(search.value.trim()||defaultQueries[requestedList]||'NIFTY'))return;
       const response=await fetch(gateway+'/instruments?'+params.toString(),{headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'});
       if(!response.ok){const failure=await response.json().catch(()=>({}));throw new Error(failure.error||'Instrument service unavailable ('+response.status+').');}
       const data=await response.json();
-      if(request!==instrumentLoadSeq||requestedList!==activeList||requestedQuery!==search.value.trim())return;
-      items=data.results||[];render(items);
-    }catch(error){if(request===instrumentLoadSeq&&requestedList===activeList&&requestedQuery===search.value.trim())message(error.message||'Could not load instruments.');}
+      if(request!==instrumentLoadSeq||requestedList!==activeList||requestedQuery!==(search.value.trim()||defaultQueries[requestedList]||'NIFTY'))return;
+      const rows=data.results||[];
+      items=append?items.concat(rows):rows;
+      instrumentPage=page;
+      instrumentTotalPages=Number(data.page?.total_pages)||1;
+      render(items);
+      instrumentMore.style.display=instrumentPage<instrumentTotalPages?'block':'none';
+      instrumentMore.disabled=false;instrumentMore.textContent='LOAD MORE INSTRUMENTS ('+instrumentPage+'/'+instrumentTotalPages+')';
+    }catch(error){
+      if(request===instrumentLoadSeq&&requestedList===activeList){
+        if(!append)message(error.message||'Could not load instruments.');
+        instrumentMore.style.display='none';
+      }
+      instrumentMore.disabled=false;instrumentMore.textContent='LOAD MORE INSTRUMENTS';
+    }
   }
   const watchAdd=document.getElementById('watchlist-add'),watchStatus=document.getElementById('watchlist-status'),watchBody=document.getElementById('saved-watchlist'),watchSelect=document.getElementById('watchlist-select');
   let savedWatchlist=[],watchQuotes=new Map(),activeWatchlist=watchSelect.value,watchlistLoadSeq=0,watchQuoteSeq=0;
@@ -738,7 +761,7 @@
   }
   tabs.forEach(tab=>tab.addEventListener('click',()=>{
     clearFeedTimers();if(streamAbort){streamAbort.abort();streamAbort=null;}
-    tabs.forEach(x=>x.classList.toggle('active',x===tab));activeList=tab.dataset.list;selected=null;window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:null}}));resetOptionChain('Select an underlying instrument to load an option chain.');updateFuturesMarginButton();chartRequest++;
+    tabs.forEach(x=>x.classList.toggle('active',x===tab));activeList=tab.dataset.list;instrumentMore.style.display='none';selected=null;window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:null}}));resetOptionChain('Select an underlying instrument to load an option chain.');updateFuturesMarginButton();chartRequest++;
     title.textContent='No instrument selected';symbol.textContent='Choose an instrument';price.textContent='—';updatePaperButtons();renderSavedWatchlist();loadInstruments();
   }));
   search.addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(loadInstruments,250);});
