@@ -84,6 +84,10 @@ test("Authenticated Short Options MARKET HTTP BUY and SELL idempotent replays re
   delete require.cache[serverPath];
   Module._load=function(request,parent,isMain){
     if(request==="@supabase/supabase-js")return {createClient:(_url,key)=>key===process.env.SUPABASE_SERVICE_ROLE_KEY?serviceClient:userClient};
+    // This test covers authenticated HTTP replay only; keep background workers inert
+    // so worker startup dependencies cannot mask the route behavior under test.
+    if(request==="./lib/paper-intraday-limit-worker"&&parent?.filename===serverPath)
+      return {createPaperIntradayLimitWorker:()=>async()=>({locked:true,scanned:0,filled:0})};
     return originalLoad.call(this,request,parent,isMain);
   };
   let server;
