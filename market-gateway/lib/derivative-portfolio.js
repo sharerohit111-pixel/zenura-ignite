@@ -11,8 +11,8 @@ function calculateDerivativePortfolio({positions,quotes,marginSnapshots=[],now=D
  }
  const marginByKey=new Map();
  for(const m of marginSnapshots){
-  if(!m||typeof m.instrumentKey!=="string"||marginByKey.has(m.instrumentKey)||!Number.isSafeInteger(m.requiredMarginPaise)||m.requiredMarginPaise<1||!Number.isSafeInteger(m.observedAtMs)||m.observedAtMs>now||now-m.observedAtMs>maxMarginAgeMs||typeof m.source!=="string"||!m.source.trim())fail("Invalid, duplicate or stale derivative margin snapshot.");
-  marginByKey.set(m.instrumentKey,m);
+  if(!m||typeof m.instrumentKey!=="string"||marginByKey.has(m.instrumentKey)||!Number.isSafeInteger(m.requiredMarginPaise)||m.requiredMarginPaise<1||!Number.isSafeInteger(m.observedAtMs)||m.observedAtMs>now||typeof m.source!=="string"||!m.source.trim())fail("Invalid or duplicate derivative margin snapshot.");
+  if(now-m.observedAtMs<=maxMarginAgeMs)marginByKey.set(m.instrumentKey,m);
  }
  const seen=new Set();let marketValuePaise=0,unrealizedPnlPaise=0,reservedMarginPaise=0,marginUnavailable=false;
  const valued=[];
@@ -32,8 +32,8 @@ function calculateDerivativePortfolio({positions,quotes,marginSnapshots=[],now=D
   if(!Number.isSafeInteger(signedValue)||!Number.isSafeInteger(pnl))fail("Derivative portfolio valuation exceeds safe calculation limits.");
   let requiredMargin=0,marginAgeMs=null;
   if(p.instrumentType==="FUT"||p.netQuantity<0){
-   const m=marginByKey.get(p.instrumentKey);if(!m)fail("A fresh broker margin snapshot is required for every futures or short-option position.");
-   requiredMargin=m.requiredMarginPaise;marginAgeMs=now-m.observedAtMs;
+   const m=marginByKey.get(p.instrumentKey);if(!m)marginUnavailable=true;
+   else{requiredMargin=m.requiredMarginPaise;marginAgeMs=now-m.observedAtMs;}
   }
   marketValuePaise+=p.instrumentType==="FUT"?0:signedValue;
   unrealizedPnlPaise+=pnl;reservedMarginPaise+=requiredMargin;
