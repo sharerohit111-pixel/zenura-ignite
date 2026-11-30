@@ -32,3 +32,12 @@ test("validates full-feed and index-feed LTPC variants",()=>{
   assert.equal(filterFreshMarketFeeds({feeds:{[KEY]:feed}},[KEY],{now:NOW})!==null,true);
  }
 });
+
+test("normalizes epoch-second trade timestamps to milliseconds",()=>{
+ const seconds=Math.floor(NOW/1000);
+ assert.equal(require("../lib/market-feed-validation").normalizeTradeTimeMs(seconds),seconds*1000);
+ assert.equal(isFreshMarketFeedQuote(quote({ltt:String(Math.floor((NOW-1000)/1000))}),{now:NOW}),true);
+});
+test("still rejects stale epoch-second timestamps",()=>{
+ assert.equal(isFreshMarketFeedQuote(quote({ltt:String(Math.floor((NOW-20000)/1000))}),{now:NOW}),false);
+});
