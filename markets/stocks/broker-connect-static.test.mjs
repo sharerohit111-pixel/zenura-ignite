@@ -82,7 +82,7 @@ test("chart refresh never detaches the KLineChart-owned canvas", () => {
 
 test("cash-equity selection accepts official NSE/BSE equity keys and clears stale signed-out status", () => {
   assert.match(stocks, /function isCashEquityInstrument\(item\)/);
-  assert.match(stocks, /String\(item\.segment\|\|item\.instrument_key\|\|'\'\)\.split\('\|'\)\[0\]\.toUpperCase\(\)/);
+  assert.ok(stocks.includes("String(item.segment||item.instrument_key||'').split('|')[0].toUpperCase()"));
   assert.match(stocks, /\['NSE_EQ','BSE_EQ'\]\.includes\(segment\)/);
   assert.match(stocks, /type==='EQ'\|\|type==='EQUITY'/);
   assert.match(stocks, /const cashEquity=isCashEquityInstrument\(selected\)/);
