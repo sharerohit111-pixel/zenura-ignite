@@ -358,7 +358,7 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++derivativeHistoryRequest;
     const body=document.getElementById('derivative-history');
     if(!body||!gateway||!connector?.getIdToken||!uid)return;
-    tableMessage(body,6,'Loading F&O order history…');
+    tableMessage(body,11,'Loading F&O order history…');
     try{
       const token=await connector.getIdToken();
       if(request!==derivativeHistoryRequest||connector.getUserId()!==uid)return;
@@ -380,7 +380,7 @@
         body.append(tr);
       });
     }catch(error){
-      if(request===derivativeHistoryRequest&&connector.getUserId()===uid)tableMessage(body,6,error.message||'Could not load F&O order history.');
+      if(request===derivativeHistoryRequest&&connector.getUserId()===uid)tableMessage(body,11,error.message||'Could not load F&O order history.');
     }
   }
   document.addEventListener('visibilitychange',()=>{
