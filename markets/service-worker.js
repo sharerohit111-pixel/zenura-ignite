@@ -1,11 +1,11 @@
 "use strict";
 const BASE=new URL("./",self.registration.scope);
-const CACHE_NAME="zenura-markets-shell-v4";
+const CACHE_NAME="zenura-markets-shell-v5";
 const SHELL=[
  "", "index.html","portal.css","pwa-register.js","language-toggle.js","language-toggle.js",
  "stocks/","stocks/index.html","stocks/stocks.css","stocks/workspace-shell.css","stocks/workspace-shell.js","stocks/broker-connect-modal.css","stocks/broker-connect-modal.js","stocks/order-workspace.css","stocks/chart-theme.css",
  "stocks/sse-parser.js","stocks/live-quote.js","stocks/reconnect-policy.js","stocks/paper-order-retry-policy.js",
- "stocks/chart-indicators.js","stocks/chart-engine.js","stocks/stocks.js","stocks/order-workspace.js","stocks/chart-theme.js",
+ "stocks/chart-indicators.js","stocks/chart-engine.js?v=20261130-chart-cache-bust-9","stocks/stocks.js?v=20261130-chart-cache-bust-9","stocks/order-workspace.js","stocks/chart-theme.js",
  "stocks/supabase-client.js","stocks/connect.js","stocks/email-auth.js",
  "manifest.webmanifest","../crypto/icon.svg"
 ].map(path=>new URL(path,BASE).toString());
