@@ -146,7 +146,7 @@
     activePaperOrderType=type==='LIMIT'?'LIMIT':'MARKET';
     paperOrderTypeButtons.forEach(button=>{const active=button.dataset.orderType===activePaperOrderType;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
     if(paperLimitPrice){paperLimitPrice.disabled=activePaperOrderType!=='LIMIT';paperLimitPrice.closest('label')?.toggleAttribute('hidden',activePaperOrderType!=='LIMIT');}
-    if(paperLimitNotice){paperLimitNotice.hidden=activePaperOrderType!=='LIMIT';paperLimitNotice.textContent='LIMIT orders can be placed as pending paper orders. They execute only when the applicable market session and price conditions are met.';}
+    if(paperLimitNotice){paperLimitNotice.hidden=activePaperOrderType!=='LIMIT';paperLimitNotice.textContent='LIMIT orders are accepted as pending paper orders. Automatic execution is currently disabled; they will not fill until a separately approved worker is enabled.';}
   }
   paperOrderTypeButtons.forEach(button=>button.addEventListener('click',()=>setPaperOrderType(button.dataset.orderType)));
   paperProductMode?.addEventListener('change',()=>setPaperOrderType(activePaperOrderType));
