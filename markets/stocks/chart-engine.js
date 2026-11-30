@@ -272,7 +272,7 @@
       const bars=cached.bars.map(bar=>({...bar}));
       if(type==="init"||!timestamp)lastBar=bars.at(-1)||null;
       else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
-      current.onDataStatus?.({phase:"loaded",source:"cache",count:bars.length,timeframe:current.timeframe,instrument:current.instrument.instrument_key});
+      current.onDataStatus?.({phase:bars.length?"loaded":"empty",source:"cache",count:bars.length,timeframe:current.timeframe,instrument:current.instrument.instrument_key});
       callback(bars,{forward:type==="forward"&&bars.length>=500,backward:type==="backward"&&bars.length>=500});
       return;
     }
