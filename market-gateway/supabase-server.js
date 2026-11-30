@@ -188,9 +188,16 @@ function errorStatus(error){
 function sendError(res,error,fallback){
   if(res.headersSent)return;
   if(Number.isInteger(error?.retryAfterSeconds))res.set("Retry-After",String(error.retryAfterSeconds));
+  const status=errorStatus(error);
+  // Safe diagnostics: never log request headers, tokens, provider payloads, or user data.
+  console.error("Gateway request failed",JSON.stringify({
+    method:res.req?.method||null,path:res.req?.route?.path||res.req?.path||null,
+    status,errorName:typeof error?.name==="string"?error.name:"Error",
+    code:typeof error?.code==="string"?error.code:null
+  }));
   const body={error:error.status?error.message:fallback};
   if(typeof error?.code==="string")body.code=error.code;
-  res.status(errorStatus(error)).json(body);
+  res.status(status).json(body);
 }
 function decryptToken(box){return decryptUpstoxToken(box,ENC_KEY);}
 function auth(req){
