@@ -284,13 +284,6 @@
       registerCustomOverlays(lib);
       chart.setStyles(chartStyles(activeTheme,activeChartType));
       chart.createIndicator("VOL");activeIndicators.add("VOL");
-      chart.setDataLoader({
-        getBars:async params=>{
-          try{await loadBars(params);}catch(error){params.callback([],false);options.onError?.(error);}
-        },
-        subscribeBar:({callback})=>{barCallback=callback;},
-        unsubscribeBar:()=>{barCallback=null;lastBar=null;}
-      });
       const observer=new ResizeObserver(()=>{try{chart?.resize();}catch(_){}});
       observer.observe(container);
       container.__zenuraResizeObserver=observer;
@@ -304,6 +297,20 @@
     chart.setSymbol({ticker:options.instrument.trading_symbol||options.instrument.instrument_key,pricePrecision:2,volumePrecision:0});
     const period=PERIODS[options.timeframe]||PERIODS["1m"];
     chart.setPeriod({type:period.type,span:period.span});
+    if(!container.__zenuraDataLoaderReady){
+      chart.setDataLoader({
+        getBars:async params=>{
+          try{await loadBars(params);}
+          catch(error){
+            params.callback([],false);
+            context?.onError?.(error);
+          }
+        },
+        subscribeBar:({callback})=>{barCallback=callback;},
+        unsubscribeBar:()=>{barCallback=null;lastBar=null;}
+      });
+      container.__zenuraDataLoaderReady=true;
+    }
     await loadPreferences();
     await loadSavedDrawings();
     await loadTemplates();
