@@ -119,8 +119,8 @@ test("same-user auth refresh preserves the selected chart and paper-order worksp
 });
 
 test("deployed chart and stock scripts use cache-busted asset URLs", () => {
-  assert.match(html, /chart-engine\.js\?v=20261130-mobile-resize-8/);
-  assert.match(html, /stocks\.js\?v=20261130-standard-limit-6/);
+  assert.match(html, /chart-engine\.js\?v=20261130-chart-cache-bust-9/);
+  assert.match(html, /stocks\.js\?v=20261130-chart-cache-bust-9/);
 });
 
 test("paper MARKET BUY and SELL share one guarded submit path", () => {
