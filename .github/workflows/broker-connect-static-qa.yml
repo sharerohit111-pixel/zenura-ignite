@@ -32,4 +32,4 @@ jobs:
           node --check markets/broker-home.js
           node --check markets/language-toggle.js
       - name: Run isolated Broker Connect static regression tests
-        run: node --test markets/stocks/broker-connect-static.test.mjs markets/broker-home.test.mjs
+        run: node --test markets/stocks/broker-connect-static.test.mjs markets/broker-home.test.mjs markets/stocks/option-chain-selection.test.mjs
