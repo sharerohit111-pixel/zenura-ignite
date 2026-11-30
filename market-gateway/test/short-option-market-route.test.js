@@ -167,3 +167,24 @@ test("Short Options route requires authenticated identity and returns private no
   assert.match(route,/res\.set\("Cache-Control","private, no-store"\)\.status\(settled\.idempotent_replay\?200:201\)\.json\(/);
   assert.match(route,/catch\(error\)\{sendError\(res,error,"Short Options MARKET order could not be completed\."\)\}/);
 });
+
+
+test("Short Options SQL permits SELL-to-open only with positive margin and BUY-to-close only within short quantity",()=>{
+  const migration=fs.readFileSync(path.join(__dirname,"../../supabase/migrations/20261130110000_paper_short_option_ledger_market_settlement.sql"),"utf8");
+  assert.match(migration,/if p_side='SELL' then[\s\S]*?if p_open_margin_paise<=0 then[\s\S]*?v_margin_add:=p_open_margin_paise/);
+  assert.match(migration,/if not v_has_position or v_quantity>v_old_qty then[\s\S]*?BUY-to-close quantity exceeds the existing short CE\/PE position/);
+  assert.match(migration,/v_cash_delta:=v_gross-p_charges_paise/);
+  assert.match(migration,/v_cash_delta:=\-\(v_gross\+p_charges_paise\)/);
+  assert.match(migration,/if v_new_qty=0 then[\s\S]*?delete from public\.paper_short_option_positions/);
+});
+
+test("Short Options SQL serializes account balances, enforces RLS, and exposes settlement only to service role",()=>{
+  const migration=fs.readFileSync(path.join(__dirname,"../../supabase/migrations/20261130110000_paper_short_option_ledger_market_settlement.sql"),"utf8");
+  assert.match(migration,/from public\.paper_accounts where user_id=p_user_id for update/);
+  assert.match(migration,/alter table public\.paper_short_option_positions enable row level security/);
+  assert.match(migration,/alter table public\.paper_short_option_orders enable row level security/);
+  assert.match(migration,/grant select on public\.paper_short_option_positions,public\.paper_short_option_orders to authenticated/);
+  assert.match(migration,/revoke all on function public\.execute_paper_short_option_market_order\([\s\S]*?\) from public,anon,authenticated/);
+  assert.match(migration,/\) to service_role/);
+  assert.match(migration,/simulation_only boolean not null default true check \(simulation_only is true\)/);
+});
