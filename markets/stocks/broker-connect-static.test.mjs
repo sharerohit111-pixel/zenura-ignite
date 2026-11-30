@@ -94,6 +94,16 @@ test("cash-equity selection accepts official NSE/BSE equity keys and clears stal
 });
 
 
+test("cash-equity ticket explains closed MARKET sessions and accepts pending DELIVERY LIMIT orders", () => {
+  assert.ok(stocks.includes("function isIndianMarketSessionOpen()"));
+  assert.ok(stocks.includes("MARKET orders cannot be placed now"));
+  assert.ok(stocks.includes("order_type:orderType"));
+  assert.ok(stocks.includes("limit_price_paise:limitPricePaise"));
+  assert.ok(stocks.includes("Intraday LIMIT worker is not enabled"));
+  assert.ok(stocks.includes("data.status!=='PENDING'"));
+  assert.ok(stocks.includes("activePaperOrderType"));
+});
+
 test("same-user auth refresh preserves the selected chart and paper-order workspace", () => {
   const start = stocks.indexOf("let activePrivateUserId=null;");
   const end = stocks.indexOf("window.ZENURA_INDIAN_MARKET", start);
