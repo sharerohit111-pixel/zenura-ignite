@@ -15,10 +15,12 @@ test("values fresh holdings in paise and computes equity and unrealized P&L",()=
 });
 test("uses last-traded prices for portfolio marks after market close",()=>{
  const result=buildPortfolioValuation({positions:pos,quotes:[{instrument_token:"NSE_EQ|ABC",last_price:110,last_trade_time:now-1000},{instrument_token:"NSE_EQ|XYZ",last_price:45,last_trade_time:now-61000}],cashPaise:500000,now});
- assert.equal(result.marketValuePaise,110000);
- assert.equal(result.equityPaise,610000);
- assert.equal(result.stalePositions,1);
- assert.equal(result.positions[1].valuationStatus,"stale_or_unavailable");
+ assert.equal(result.marketValuePaise,119000);
+ assert.equal(result.equityPaise,619000);
+ assert.equal(result.stalePositions,0);
+ assert.equal(result.delayedPositions,1);
+ assert.equal(result.valuationStatus,"last_traded");
+ assert.equal(result.positions[1].valuationStatus,"last_traded");
 });
 test("rejects unsafe aggregate values and invalid account data",()=>{
  assert.throws(()=>buildPortfolioValuation({positions:[["NSE_EQ|ABC",{quantity:1000000,averagePricePaise:1,costBasisPaise:1000000}]],quotes:[{instrument_token:"NSE_EQ|ABC",last_price:100000000,last_trade_time:now}],cashPaise:0,now}),/safe calculation limits/);
