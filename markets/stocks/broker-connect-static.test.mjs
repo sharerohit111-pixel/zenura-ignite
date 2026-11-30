@@ -106,3 +106,19 @@ test("deployed chart and stock scripts use cache-busted asset URLs", () => {
   assert.match(html, /chart-engine\.js\?v=20261130-auth-refresh-2/);
   assert.match(html, /stocks\.js\?v=20261130-auth-refresh-2/);
 });
+
+
+test("PWA exposes a user-triggered update control and checks the registered worker", () => {
+  const registration = readFileSync("markets/pwa-register.js", "utf8");
+  const worker = readFileSync("markets/service-worker.js", "utf8");
+  const landing = readFileSync("markets/index.html", "utf8");
+  assert.match(html, /\.\.\/pwa-register\.js/);
+  assert.match(landing, /\.\/pwa-register\.js/);
+  assert.match(registration, /CHECK \/ UPDATE/);
+  assert.match(registration, /registration\.update\(\)/);
+  assert.match(registration, /updateViaCache:\s*"none"/);
+  assert.match(registration, /controllerchange/);
+  assert.match(worker, /zenura-markets-shell-v5/);
+  assert.match(worker, /fetch\(request,\{cache:"no-store"\}\)/);
+  assert.match(worker, /caches\.delete\(key\)/);
+});
