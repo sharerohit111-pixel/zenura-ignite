@@ -192,3 +192,22 @@ test("Short Options SQL serializes account balances, enforces RLS, and exposes s
   assert.match(migration,/\) to service_role/);
   assert.match(migration,/simulation_only boolean not null default true check \(simulation_only is true\)/);
 });
+
+
+test("Short Options persists and enforces one Intraday/Delivery product per open contract",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const migration=fs.readFileSync(path.join(__dirname,"../../supabase/migrations/20261130170000_paper_short_option_product_binding.sql"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  const route=gateway.slice(start,end);
+  assert.match(route,/p_now_ms:nowMs,p_product:product/);
+  assert.match(route,/product:prior\.product\?\?"D"/);
+  assert.match(route,/side,product,quantity:contract\.quantity/);
+  assert.match(migration,/paper_short_option_positions[\s\S]*?add column if not exists product text not null default 'D'/);
+  assert.match(migration,/paper_short_option_orders[\s\S]*?add column if not exists product text not null default 'D'/);
+  assert.match(migration,/v_position_product<>p_product/);
+  assert.match(migration,/v_order_product<>p_product/);
+  assert.match(migration,/set product=p_product[\s\S]*?where user_id=p_user_id and instrument_key=p_instrument_key/);
+  assert.match(migration,/set product=p_product[\s\S]*?where user_id=p_user_id and idempotency_key=p_idempotency_key/);
+  assert.match(migration,/revoke all on function public\.execute_paper_short_option_market_order\([\s\S]*?bigint,text\)[\s\S]*?from public,anon,authenticated/);
+});
