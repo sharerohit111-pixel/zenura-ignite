@@ -18,3 +18,15 @@ body.stocks-page{background:var(--st-bg)!important;color:var(--st-ink)!important
 @media(min-width:900px){.st-main{padding-top:26px}.st-bottom-nav{left:50%;right:auto;bottom:14px;width:min(680px,calc(100% - 40px));transform:translateX(-50%);border:1px solid var(--st-line);border-radius:18px}.st-language-slot{bottom:106px!important}}
 @media(max-width:650px){.st-main{padding:13px 13px 26px}.st-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.st-shortcut{padding:11px;min-height:70px;font-size:12px}.st-view-head{align-items:flex-start}.stocks-page .top{margin-bottom:14px}.st-view .chart-panel{min-height:440px}.stocks-page .portfolio-metrics{grid-template-columns:1fr 1fr}.stocks-page .connection{padding:12px}.st-language-slot{right:12px!important;bottom:91px!important}}
 @media(prefers-reduced-motion:reduce){.st-view,.st-sidebar,.st-sidebar-backdrop{transition:none;animation:none}}
+
+
+/* Final mobile polish: the new app bar replaces the legacy terminal header. */
+.stocks-page .st-view[data-view="dashboard"]>.top{display:none!important}
+.stocks-page .st-view[data-view="dashboard"]>.stock-hero{padding-top:8px}
+.stocks-page .st-appbar{min-height:72px}
+.stocks-page .st-main{min-height:60vh}
+@media(max-width:520px){
+ .stocks-page .st-appbar{padding:10px 14px}
+ .stocks-page .st-main{padding-top:12px}
+ .stocks-page .st-bottom-nav button{font-size:9px}
+}
