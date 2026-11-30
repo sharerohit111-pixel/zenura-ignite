@@ -52,7 +52,7 @@ test("Authenticated Short Options MARKET HTTP BUY and SELL idempotent replays re
     const quantity=25;
     records.set(key,{
       order_id:makeOrderId(userId,key),
-      request_fingerprint:makeOrderFingerprint({instrumentKey,side,quantity,product:"D"}),
+      request_fingerprint:makeOrderFingerprint({instrumentKey,side,quantity,product:"DELIVERY"}),
       instrument_key:instrumentKey,side,lots:1,quantity,trading_symbol:"AUTH-TEST",
       execution_price_paise:1250,gross_paise:31250,charges_paise:25,
       cash_delta_paise:side==="SELL"?31225:-31275,
