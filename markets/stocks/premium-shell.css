@@ -71,7 +71,7 @@
 .stocks-page[data-app-theme="day"] .chart-toolbar button.active{background:#dff7ef!important;color:#087a5d!important}
 .stocks-page[data-app-theme="day"] .chart-theme-toggle{display:none}
 .stocks-page .chart-theme-toggle{display:none!important}
-.app-bottom-nav{position:fixed;z-index:40;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:color-mix(in srgb,var(--app-surface) 94%,transparent);border-top:1px solid var(--app-line);box-shadow:0 -8px 28px rgba(0,0,0,.07);backdrop-filter:blur(18px)}
+.app-bottom-nav{position:fixed;z-index:40;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:color-mix(in srgb,var(--app-surface) 94%,transparent);border-top:1px solid var(--app-line);box-shadow:0 -8px 28px rgba(0,0,0,.07);backdrop-filter:blur(18px)}
 .app-bottom-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:48px;color:var(--app-muted);text-decoration:none;font-size:9px;font-weight:750}
 .app-bottom-nav a svg{width:20px;height:20px}
 .app-bottom-nav a[aria-current="page"]{color:var(--app-accent-strong)}
