@@ -15,6 +15,7 @@ const {isUuid,makeOrderId,makeOrderFingerprint}=require("./lib/order-idempotency
 const {normalizeProductMode}=require("./lib/product-mode");
 const {parseLimitPricePaise}=require("./lib/limit-price");
 const {normalizeProviderQuote}=require("./lib/provider-quote");
+const {findMarketQuoteEntry}=require("./lib/market-quote-entry");
 const {isEligiblePaperLimitOrder,normalizeWorkerCursor,groupOrdersByUser}=require("./lib/paper-limit-worker");
 const {createPaperProtectiveWorker}=require("./lib/paper-protective-worker");
 const {createPaperIntradayLimitWorker}=require("./lib/paper-intraday-limit-worker");
@@ -1091,19 +1092,29 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
     if(accountError||!account)return res.status(404).json({error:"Indian paper account has not been initialized."});
     if(positionError)throw Object.assign(new Error("Derivative positions could not be loaded."),{status:503});
     const positions=(rows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise}));
-    if(!positions.length)return res.set("Cache-Control","private, no-store").json({positions:[],cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,realizedPnlPaise:account.realized_pnl_paise||0,valuationStatus:"no_open_positions",simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
+    if(!positions.length)return res.set("Cache-Control","private, no-store").json({positions:[],cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,realizedPnlPaise:account.realized_pnl_paise||0,valuationStatus:"no_open_positions",asOfMs:Date.now(),simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
+    await ensureInstrumentCacheAvailable();
+    const instrumentByKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
     const {token}=await getUpstoxAccessToken(user.id),keys=positions.map(p=>p.instrumentKey);
     const upstream=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
     const payload=await readProviderJson(upstream);
     if(!upstream.ok)throw upstoxHttpError(upstream);
     const quotes=[];
     for(const p of positions){
-      const entry=Object.values(payload?.data||{}).find(x=>x?.instrument_token===p.instrumentKey);
+      const entry=findMarketQuoteEntry(payload,p.instrumentKey);
       const q=normalizeProviderQuote(entry,p.instrumentKey,{maxAgeMs:15000});
       quotes.push({instrumentKey:p.instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
     }
     const valuation=calculateDerivativePortfolio({positions,quotes,now:Date.now()});
-    res.set("Cache-Control","private, no-store").json({...valuation,cashPaise:account.cash_paise,realizedPnlPaise:account.realized_pnl_paise||0,simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
+    const enrichedPositions=valuation.positions.map(position=>{
+      const instrument=instrumentByKey.get(position.instrumentKey);
+      return {...position,
+        tradingSymbol:instrument?.trading_symbol||instrument?.name||position.instrumentKey,
+        exchange:instrument?.exchange||null,expiry:instrument?.expiry??null,
+        strikePrice:instrument?.strike_price??null,lotSize:instrument?.lot_size??null
+      };
+    });
+    res.set("Cache-Control","private, no-store").json({...valuation,positions:enrichedPositions,asOfMs:Date.now(),cashPaise:account.cash_paise,realizedPnlPaise:account.realized_pnl_paise||0,simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
   }catch(error){sendError(res,error,"Derivative portfolio valuation could not be loaded.");}
 });
 
