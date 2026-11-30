@@ -177,16 +177,16 @@
         if(!Number.isSafeInteger(netQuantity)||netQuantity<=0)throw new Error('Only a positive long Equity holding can be exited by the supported SELL flow.');
         const active=currentProtectiveOrders.find(x=>x.instrumentKey===key&&x.product===position.product&&['ACTIVE','TRIGGERED'].includes(x.status));
         if(active)throw new Error('Cancel the active Stop Loss / Target first to release its reserved shares, then retry EXIT.');
-        url='/paper/orders';body={instrument_key:key,side:'SELL',quantity,product:position.product,order_type:'MARKET',idempotency_key:pendingKey};
+        url='/paper/orders';body={instrument_key:key,side:'SELL',quantity,product:position.product,order_type:'MARKET'};
       }else if(position.asset==='OPTIONS'){
         if(Number(position.netQuantity??position.quantity)<=0)throw new Error('Only a long CE/PE position can be exited by the supported Options SELL flow.');
         const lotSize=Number(position.lotSize),lots=quantity/lotSize;
         if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1)throw new Error('Verified Options lot size is missing or position quantity is not a whole number of lots.');
-        url='/paper/derivative/orders';body={instrument_key:key,side:'SELL',lots,order_type:'MARKET',idempotency_key:pendingKey};
+        url='/paper/derivative/orders';body={instrument_key:key,side:'SELL',lots,order_type:'MARKET'};
       }else if(position.asset==='FUTURES'){
         const lotSize=Number(position.lotSize),lots=quantity/lotSize,net=Number(position.netQuantity);
         if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1||!Number.isSafeInteger(net)||net===0)throw new Error('Verified Futures lot size or signed position quantity is invalid.');
-        url='/paper/futures/orders';body={instrument_key:key,side:net>0?'SELL':'BUY',lots,product:position.product,order_type:'MARKET',idempotency_key:pendingKey};
+        url='/paper/futures/orders';body={instrument_key:key,side:net>0?'SELL':'BUY',lots,product:position.product,order_type:'MARKET'};
       }else throw new Error('Unsupported position type.');
       const retry=window.ZenuraPaperOrderRetryPolicy,storageKey=retry.userScopedStorageKey(positionExitPendingStorageKey,uid);
       if(!storageKey)throw new Error('Could not identify the signed-in account for safe exit retry.');
