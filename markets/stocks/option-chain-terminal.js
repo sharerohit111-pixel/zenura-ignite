@@ -150,7 +150,14 @@
   function makeCell(value,cls=""){
     const td=document.createElement("td");td.textContent=value===null||value===undefined?"—":String(value);if(cls)td.className=cls;return td;
   }
+  function updateDisplayHeaders(){
+    const call=display.value==="greeks"?["IV","DELTA","GAMMA","THETA","VEGA","OI","VOL","LTP"]:["CHANGE","LTP","OI","VOL","IV","DELTA","BID","ASK"];
+    const put=display.value==="greeks"?["BID","ASK","DELTA","IV","VOL","OI","GAMMA","THETA"]:["BID","ASK","DELTA","IV","VOL","OI","LTP","CHANGE"];
+    call.forEach((label,index)=>{const cell=$("oc-call-col-"+index);if(cell)cell.textContent=label;});
+    put.forEach((label,index)=>{const cell=$("oc-put-col-"+index);if(cell)cell.textContent=label;});
+  }
   function renderChain(){
+    updateDisplayHeaders();
     const rows=[...chainRows].sort((a,b)=>Number(a.strike_price)-Number(b.strike_price));
     body.textContent="";
     if(!rows.length){const tr=document.createElement("tr"),td=makeCell("No option chain rows returned for this expiry.","oc-empty");td.colSpan=17;tr.append(td);body.append(tr);return;}
@@ -184,6 +191,9 @@
     $("oc-quick-ltp").textContent=money(selectedOption.market.ltp);
     $("oc-quick-iv").textContent=fmtIv(selectedOption.greeks.iv);
     $("oc-quick-delta").textContent=number(selectedOption.greeks.delta,4);
+    $("oc-quick-gamma").textContent=number(selectedOption.greeks.gamma,5);
+    $("oc-quick-theta").textContent=number(selectedOption.greeks.theta,4);
+    $("oc-quick-vega").textContent=number(selectedOption.greeks.vega,4);
     $("oc-quick-oi").textContent=number(selectedOption.market.oi,0);
     $("oc-quick-lot").textContent=number(contract.lot_size,0);
     $("oc-order-status").textContent="Selected verified "+type+" contract. BUY opens a virtual long position; SELL can close existing long quantity.";
@@ -214,6 +224,9 @@
           $("oc-quick-ltp").textContent=money(selectedOption.market.ltp);
           $("oc-quick-iv").textContent=fmtIv(selectedOption.greeks.iv);
           $("oc-quick-delta").textContent=number(selectedOption.greeks.delta,4);
+          $("oc-quick-gamma").textContent=number(selectedOption.greeks.gamma,5);
+          $("oc-quick-theta").textContent=number(selectedOption.greeks.theta,4);
+          $("oc-quick-vega").textContent=number(selectedOption.greeks.vega,4);
           $("oc-quick-oi").textContent=number(selectedOption.market.oi,0);
         }
       }
@@ -235,8 +248,8 @@
     try{pending=JSON.parse(sessionStorage.getItem(pendingStorageKey)||"null");}catch(_){}
     if(pending&&pending.fingerprint!==fingerprint){$("oc-order-status").textContent="A previous order response is uncertain. Retry that same contract, side and lot quantity first.";return;}
     const idempotencyKey=pending?.idempotencyKey||window.crypto.randomUUID();
-    if(!pending){try{sessionStorage.setItem(pendingStorageKey,JSON.stringify({fingerprint,idempotencyKey}));}catch(_){$("oc-order-status").textContent="Session storage unavailable. No order was sent.";return;}}
     if(!window.confirm(side+" "+lots+" lot(s) of "+(contract.trading_symbol||contract.instrument_key)+" as a PAPER MARKET order? No real broker order will be sent."))return;
+    if(!pending){try{sessionStorage.setItem(pendingStorageKey,JSON.stringify({fingerprint,idempotencyKey}));}catch(_){$("oc-order-status").textContent="Session storage unavailable. No order was sent.";return;}}
     orderBusy=true;$("oc-buy").disabled=true;$("oc-sell").disabled=true;$("oc-order-status").textContent="Checking fresh Upstox quote and processing simulated order…";
     try{
       const auth=await authHeaders();
