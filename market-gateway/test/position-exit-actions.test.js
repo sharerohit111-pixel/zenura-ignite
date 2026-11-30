@@ -50,3 +50,10 @@ test("Short Options exit failures report in the Options status region", () => {
   const stocks = fs.readFileSync(path.join(root, "markets/stocks/stocks.js"), "utf8");
   assert.match(stocks, /\['OPTIONS','SHORT_OPTIONS'\]\.includes\(position\.asset\)\?optionStatus:futuresOrderStatus/);
 });
+
+
+test("F&O order history loading and error states span all eleven columns", () => {
+  const stocks = fs.readFileSync(path.join(root, "markets/stocks/stocks.js"), "utf8");
+  assert.match(stocks, /tableMessage\(body,11,'Loading F&O order history/);
+  assert.match(stocks, /tableMessage\(body,11,error\.message\|\|'Could not load F&O order history/);
+});
