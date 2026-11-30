@@ -140,7 +140,7 @@
   });
   const watchRefresh=document.getElementById('watchlist-refresh');
   watchRefresh.addEventListener('click',loadWatchlistQuotes);
-  const paperOrderTypeButtons=[...document.querySelectorAll('[data-order-type]')],paperLimitPrice=document.getElementById('paper-limit-price'),paperLimitNotice=document.getElementById('limit-api-notice');
+  const paperProductMode=document.getElementById('paper-product-mode'),paperOrderTypeButtons=[...document.querySelectorAll('[data-order-type]')],paperLimitPrice=document.getElementById('paper-limit-price'),paperLimitNotice=document.getElementById('limit-api-notice'),paperCash=document.getElementById('paper-cash'),paperRealized=document.getElementById('paper-realized'),paperAccountStatus=document.getElementById('paper-account-status'),paperOrderStatus=document.getElementById('paper-order-status'),paperQuantity=document.getElementById('paper-quantity'),paperBuy=document.getElementById('paper-buy'),paperSell=document.getElementById('paper-sell');
   let activePaperOrderType='MARKET';
   function setPaperOrderType(type){
     activePaperOrderType=type==='LIMIT'?'LIMIT':'MARKET';
@@ -156,7 +156,7 @@
     const day=value.weekday,minutes=Number(value.hour)*60+Number(value.minute);
     return !['Sat','Sun'].includes(day)&&minutes>=555&&minutes<930;
   }
-  const paperProductMode=document.getElementById('paper-product-mode'),paperCash=document.getElementById('paper-cash'),paperRealized=document.getElementById('paper-realized'),paperAccountStatus=document.getElementById('paper-account-status'),paperOrderStatus=document.getElementById('paper-order-status'),paperQuantity=document.getElementById('paper-quantity'),paperBuy=document.getElementById('paper-buy'),paperSell=document.getElementById('paper-sell');
+
   function inrPaise(value){const amount=Number(value||0)/100,formatted=Math.abs(amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});return amount<0?'-₹'+formatted:'₹'+formatted;}
   let paperAccountRequest=0;
   async function loadPaperAccount(){
