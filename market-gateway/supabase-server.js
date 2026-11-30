@@ -1335,7 +1335,7 @@ app.post("/stream",async(req,res)=>{
     if(heartbeat)heartbeat.stop();
     res.removeListener("drain",onDrain);
     if(uid&&reservation)releaseUserStream(activeUserStreams,uid,reservation);
-    if(leaseAcquired&&uid&&leaseId)serviceDb.rpc("release_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now()}).catch(()=>{});
+    if(leaseAcquired&&uid&&leaseId)Promise.resolve().then(()=>serviceDb.rpc("release_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now()})).catch(()=>{});
     if(upstream&&upstream.readyState<WebSocket.CLOSING)upstream.close();
   });
   const onDrain=()=>resumeUpstream(upstream,lifecycle.closed);
@@ -1368,7 +1368,7 @@ app.post("/stream",async(req,res)=>{
     const acquired=await serviceDb.rpc("acquire_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now(),p_ttl_ms:30000});
     leaseAcquired=acquired.data===true&&!acquired.error;
     if(!leaseAcquired)return res.status(429).json({error:"A live market stream is already active for this account."});
-    if(lifecycle.closed||res.destroyed||res.writableEnded){await serviceDb.rpc("release_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now()}).catch(()=>{});leaseAcquired=false;return;}
+    if(lifecycle.closed||res.destroyed||res.writableEnded){await Promise.resolve().then(()=>serviceDb.rpc("release_paper_market_stream_lease",{p_user_id:uid,p_lease_id:leaseId,p_now_ms:Date.now()})).catch(()=>{});leaseAcquired=false;return;}
     // The shared Supabase lease is the cross-instance source of truth. A false
     // renewal means this connection was revoked/replaced elsewhere; a renewal
     // error also fails closed. Redis runtime notifications are not provisioned.
