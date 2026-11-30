@@ -237,6 +237,7 @@
     $("oc-order-status").textContent="Selected verified "+type+" contract. BUY opens a virtual long position; SELL can close existing long quantity.";
     $("oc-buy").disabled=false;$("oc-sell").disabled=false;
     $("oc-short-buy").disabled=false;$("oc-short-sell").disabled=false;
+    $("oc-short-buy").disabled=false;$("oc-short-sell").disabled=false;
     renderChain();
     panel.scrollIntoView({behavior:"smooth",block:"nearest"});
   }
@@ -323,7 +324,7 @@
     orderBusy=true;
     ["oc-buy","oc-sell","oc-short-buy","oc-short-sell"].forEach(id=>$(id).disabled=true);
     $("oc-order-status").dataset.state="info";
-    $("oc-order-status").textContent="Verifying fresh Upstox quote"+(side==="SELL"+" and opening margin":"")+" before simulated Short Options settlement…";
+    $("oc-order-status").textContent="Verifying fresh Upstox quote"+(side==="SELL"?" and opening margin":"")+" before simulated Short Options settlement…";
     try{
       const auth=await authHeaders();
       const response=await fetch(gateway+"/paper/derivative/short-market-orders",{
