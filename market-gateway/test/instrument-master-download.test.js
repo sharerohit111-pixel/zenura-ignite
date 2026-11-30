@@ -207,3 +207,19 @@ test("FYERS secure downloader blocks private DNS before opening a socket",async(
   lookupAll:async()=>[{address:"10.0.0.10",family:4}]
  }),error=>error.code==="instrument_master_ssrf_blocked");
 });
+
+test("retains bounded safe upstream response headers for HTTP failure diagnosis",async()=>{
+ const errorResponse=responseFor(Buffer.from("denied"),{
+  ok:false,status:403,url:"https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
+  headers:{server:"cloudflare","cf-ray":"abc123","x-request-id":"request-456","content-type":"text/html","x-correlation-id":"bad\\r\\nInjected: yes"}
+ });
+ await assert.rejects(downloadInstrumentMasterArtifact(errorResponse),error=>{
+  assert.equal(error.code,"instrument_master_upstream_http_error");
+  assert.match(error.message,/HTTP 403/);
+  assert.match(error.message,/server=cloudflare/);
+  assert.match(error.message,/cf-ray=abc123/);
+  assert.match(error.message,/x-request-id=request-456/);
+  assert.doesNotMatch(error.message,/Injected/);
+  return true;
+ });
+});
