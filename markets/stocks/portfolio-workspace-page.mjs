@@ -33,6 +33,7 @@ async function runRowAction(kind,row,button){
    if(!window.confirm("Exit this entire Paper Trading position at the current verified market quote?"))return;
    const side=row.side==="SHORT"?"BUY":"SELL",key=row.instrumentKey,qty=Number(row.quantity);
    if(!key||!Number.isSafeInteger(qty)||qty<1)throw new Error("Position details are incomplete; exit was blocked.");
+   if(row.asset==="EQUITY"&&protectiveOrders.some(x=>x.instrumentKey===key&&x.product===row.product&&["ACTIVE","TRIGGERED"].includes(x.status)))throw new Error("Cancel the active Stop Loss / Target first so its reserved shares can be released, then retry EXIT.");
    if(row.asset==="EQUITY"){
     await authRequest("/paper/orders","POST",{instrument_key:key,side,order_type:"MARKET",product:row.product,quantity:qty,idempotency_key:crypto.randomUUID()});
    }else if(row.asset==="FUTURES"){
