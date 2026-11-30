@@ -76,8 +76,10 @@ test("Paper Intraday LIMIT is available by default with a bounded paper-only exe
  assert.match(server,/PAPER_INTRADAY_LIMIT_WORKER_ENABLED!=="false"/);
  assert.match(server,/createPaperIntradayLimitWorker/);
  assert.match(server,/runPaperIntradayLimitWorker\(\{maxOrders:10\}\)/);
- assert.match(server,/p_state_key:"paper_intraday_limit_orders"/);
- assert.match(server,/execute_paper_intraday_limit_fill/);
+ const intradayWorker=fs.readFileSync(path.join(root,"lib/paper-intraday-limit-worker.js"),"utf8");
+ assert.match(intradayWorker,/p_state_key:"paper_intraday_limit_orders"/);
+ assert.match(intradayWorker,/execute_paper_intraday_limit_fill/);
+ assert.match(intradayWorker,/release_paper_market_worker_lease/);
  assert.match(server,/cancel_paper_intraday_limit_order/);
  assert.match(server,/paperIntradayLimitWorker:\{\.\.\.paperIntradayLimitWorkerStatus\}/);
 });
