@@ -197,9 +197,9 @@ app.get("/candles",async(req,res)=>{
       }
       let historicalCandles=[];
       if(fromDate&&fromDate<todayIst){
-        const yesterday=new Date(Date.now());
-        yesterday.setDate(yesterday.getDate()-1);
-        const historicalTo=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(yesterday);
+        const yesterday=new Date(todayIst+"T00:00:00Z");
+        yesterday.setUTCDate(yesterday.getUTCDate()-1);
+        const historicalTo=yesterday.toISOString().slice(0,10);
         const historicalUrl="https://api.upstox.com/v3/historical-candle/"+encodedKey+"/"+unit+"/"+interval+"/"+historicalTo+"/"+encodeURIComponent(fromDate);
         const historicalResponse=await fetchProvider(historicalUrl,{headers});
         const historicalPayload=await readProviderJson(historicalResponse);
