@@ -1191,7 +1191,7 @@ app.get("/paper/derivative/orders",async(req,res)=>{
 app.get("/paper/derivative/short-orders",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),raw=String(req.query.limit??"100");
-    if(!/^\\d+$/.test(raw)||Number(raw)<1)return res.status(400).json({error:"Short Options history limit must be from 1 to 100."});
+    if(!/^\d+$/.test(raw)||Number(raw)<1)return res.status(400).json({error:"Short Options history limit must be from 1 to 100."});
     const {data,error}=await userDb.from("paper_short_option_orders").select("*")
       .eq("user_id",user.id).order("created_at",{ascending:false}).limit(Math.min(Number(raw),100));
     if(error)throw Object.assign(new Error("Short Options order history could not be loaded."),{status:503});
