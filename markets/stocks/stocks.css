@@ -163,3 +163,12 @@
 
 /* Keep open F&O positions as a distinct, immediately visible Portfolio card. */
 .derivative-portfolio-panel{margin-top:14px;}
+
+/* Combined all-segment unrealized P&L stays prominent above individual portfolios. */
+.combined-pnl-card{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:14px 0;padding:16px 18px;border:1px solid rgba(53,190,157,.42);border-radius:13px;background:linear-gradient(110deg,rgba(19,82,70,.22),rgba(14,43,57,.18));}
+.combined-pnl-card small{display:block;font-size:9px;letter-spacing:1.2px;font-weight:900;color:#6fcfb4;}
+.combined-pnl-card b{display:block;margin-top:7px;font-size:clamp(25px,4vw,34px);letter-spacing:-.6px;overflow-wrap:anywhere;color:inherit;}
+.combined-pnl-card b[data-pnl="positive"]{color:#15966d;}
+.combined-pnl-card b[data-pnl="negative"]{color:#cf5148;}
+.combined-pnl-card p{margin:0;font-size:10px;line-height:1.5;color:var(--muted,#829bb0);}
+@media(max-width:600px){.combined-pnl-card{padding:14px;}}
