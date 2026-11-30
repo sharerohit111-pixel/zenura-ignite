@@ -207,6 +207,8 @@ test("Short Options persists and enforces one Intraday/Delivery product per open
   assert.match(migration,/paper_short_option_orders[\s\S]*?add column if not exists product text not null default 'D'/);
   assert.match(migration,/v_position_product<>p_product/);
   assert.match(migration,/v_order_product<>p_product/);
+  assert.ok(migration.indexOf("select product into v_order_product")<migration.indexOf("select product into v_position_product"),"historical idempotent order product must be checked before current position product");
+  assert.match(migration,/if not v_has_order then[\s\S]*?update public\.paper_short_option_positions/);
   assert.match(migration,/set product=p_product[\s\S]*?where user_id=p_user_id and instrument_key=p_instrument_key/);
   assert.match(migration,/set product=p_product[\s\S]*?where user_id=p_user_id and idempotency_key=p_idempotency_key/);
   assert.match(migration,/revoke all on function public\.execute_paper_short_option_market_order\([\s\S]*?bigint,text\)[\s\S]*?from public,anon,authenticated/);
