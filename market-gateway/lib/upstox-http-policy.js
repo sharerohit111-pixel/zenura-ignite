@@ -16,7 +16,17 @@ function parseRetryAfter(value,nowMs=Date.now()){
   return Math.min(MAX_RETRY_AFTER_SECONDS,Math.max(1,seconds));
 }
 
-function upstoxHttpError(response,{nowMs=Date.now()}={}){
+function providerDiagnostic(payload){
+ const candidate=Array.isArray(payload?.errors)?payload.errors[0]:payload?.error??payload?.errors;
+ if(!candidate||typeof candidate!=="object")return {};
+ const rawCode=candidate.errorCode??candidate.code??candidate.error_code;
+ const rawMessage=candidate.message??candidate.errorMessage??candidate.error_message;
+ const code=typeof rawCode==="string"||typeof rawCode==="number"?String(rawCode).replace(/[^A-Za-z0-9_.-]/g,"").slice(0,64):"";
+ const message=typeof rawMessage==="string"?rawMessage.replace(/[\\r\\n\\t]+/g," ").replace(/[^\\x20-\\x7E]/g,"").replace(/\\s{2,}/g," ").trim().slice(0,180):"";
+ return {...(code?{providerCode:code}:{}),...(message?{providerMessage:message}:{})};
+}
+
+function upstoxHttpError(response,{nowMs=Date.now(),payload=null}={}){
   const status=Number(response?.status);
   if(status===401)return Object.assign(new Error("Upstox authorization expired. Reconnect your Upstox account."),{
     status:401,code:"upstox_reconnect_required"
@@ -27,15 +37,16 @@ function upstoxHttpError(response,{nowMs=Date.now()}={}){
       status:429,code:"upstox_rate_limited",...(retryAfterSeconds===null?{}:{retryAfterSeconds})
     });
   }
-  if(status===403)return Object.assign(new Error("Upstox denied this API request. Check that Instrument Search and market-data access are enabled for the connected Upstox app, then reconnect."),{
-    status:403,code:"upstox_api_access_denied",providerStatus:403
+  const diagnostic=providerDiagnostic(payload);
+  if(status===403)return Object.assign(new Error("Upstox denied this API request. Check the connected app API permissions."+(diagnostic.providerMessage?" Provider: "+diagnostic.providerMessage:"")),{
+    status:403,code:"upstox_api_access_denied",providerStatus:403,...diagnostic
   });
-  if(status===400)return Object.assign(new Error("Upstox rejected the instrument or candle request. Refresh the instrument selection and retry."),{
-    status:400,code:"upstox_invalid_request",providerStatus:400
+  if(status===400)return Object.assign(new Error("Upstox rejected the instrument or candle request. Refresh the instrument selection and retry."+(diagnostic.providerMessage?" Provider: "+diagnostic.providerMessage:"")),{
+    status:400,code:"upstox_invalid_request",providerStatus:400,...diagnostic
   });
   return Object.assign(new Error("Upstox market-data request failed (HTTP "+(Number.isInteger(status)?status:"unknown")+")."),{
-    status:502,code:"upstream_provider_error",providerStatus:Number.isInteger(status)?status:null
+    status:502,code:"upstream_provider_error",providerStatus:Number.isInteger(status)?status:null,...diagnostic
   });
 }
 
-module.exports={parseRetryAfter,upstoxHttpError,MAX_RETRY_AFTER_SECONDS};
+module.exports={parseRetryAfter,upstoxHttpError,providerDiagnostic,MAX_RETRY_AFTER_SECONDS};
