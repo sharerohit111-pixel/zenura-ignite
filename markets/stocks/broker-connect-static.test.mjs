@@ -119,7 +119,7 @@ test("option-chain ticket exposes isolated Short Options MARKET actions", () => 
   assert.match(optionTerminal, /gateway\+"\/paper\/derivative\/short-market-orders"/);
   assert.match(optionTerminal, /JSON\.stringify\(\{instrument_key:selectedOption\.key,side,lots,product,idempotency_key:idempotencyKey\}\)/);
   assert.match(optionTerminal, /const shortPendingKey=pendingStorageKey\+":short"/);
-  assert.match(optionTerminal, /side==="SELL"\?"I"|"D"/);
+  assert.match(optionTerminal, /const product=\$\("oc-short-product"\)\.value==="I"\?"I":"D"/);
   assert.match(optionTerminal, /oc-short-buy.*submitShortMarketOrder\("BUY"\)/);
   assert.match(optionTerminal, /oc-short-sell.*submitShortMarketOrder\("SELL"\)/);
   assert.match(optionTerminal, /No real broker order will be sent/);
