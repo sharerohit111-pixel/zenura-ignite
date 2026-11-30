@@ -120,3 +120,39 @@ test("deployed chart and stock scripts use cache-busted asset URLs", () => {
   assert.match(html, /chart-engine\.js\?v=20261130-mobile-resize-8/);
   assert.match(html, /stocks\.js\?v=20261130-standard-limit-6/);
 });
+
+test("paper MARKET BUY and SELL share one guarded submit path", () => {
+  assert.match(stocks, /let paperOrderSubmitting=false,paperOrderSubmitSeq=0/);
+  assert.match(stocks, /async function submitPaperOrder\(side\)\s*\{\s*if\(paperOrderSubmitting\)return/);
+  assert.match(stocks, /paperBuy\.addEventListener\('click',\(\)=>submitPaperOrder\('BUY'\)\)/);
+  assert.match(stocks, /paperSell\.addEventListener\('click',\(\)=>submitPaperOrder\('SELL'\)\)/);
+  assert.match(stocks, /order_type:orderType/);
+  assert.match(stocks, /idempotency_key:pendingKey/);
+  assert.match(stocks, /if\(orderType==='MARKET'&&!isIndianMarketSessionOpen\(\)\)/);
+});
+
+test("paper MARKET submit requires durable retry identity before network request", () => {
+  const start = stocks.indexOf("async function submitPaperOrder(side)");
+  const end = stocks.indexOf("paperBuy.addEventListener", start);
+  const submit = stocks.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(submit.indexOf("writePendingPaperOrder") < submit.indexOf("fetch(gateway+'/paper/orders'"));
+  assert.match(submit, /if\(!window\.crypto\?\.randomUUID\)/);
+  assert.match(submit, /if\(!retryPolicy\)/);
+  assert.match(submit, /if\(paperOrderSubmitting\)return/);
+});
+
+test("paper order refresh reloads account, order history and combined P&L after accepted orders", () => {
+  assert.match(stocks, /async function refreshPaperViews\(\)\{await Promise\.all\(\[loadPaperPortfolio\(\),loadPaperHistory\(\),loadDerivativePortfolio\(\),loadDerivativeHistory\(\),loadFuturesPortfolio\(\),loadFuturesHistory\(\),loadCombinedPortfolio\(\)\]\)\}/);
+  const start = stocks.indexOf("async function submitPaperOrder(side)");
+  const end = stocks.indexOf("paperBuy.addEventListener", start);
+  const submit = stocks.slice(start, end);
+  assert.equal((submit.match(/await loadPaperAccount\(\);await refreshPaperViews\(\)/g)||[]).length, 2);
+});
+
+test("Android storage fallback preserves retry key across localStorage failures", () => {
+  assert.match(stocks, /const pendingOrderStorage=\(\(\)=>\{/);
+  assert.match(stocks, /try\{if\(window\.localStorage\)candidates\.push\(window\.localStorage\)\}catch\(_\)\{\}/);
+  assert.match(stocks, /try\{if\(window\.sessionStorage\)candidates\.push\(window\.sessionStorage\)\}catch\(_\)\{\}/);
+  assert.match(stocks, /setItem\(key,value\)\{[\s\S]*?for\(const storage of candidates\)[\s\S]*?storage\.setItem\(key,value\);return/);
+});
