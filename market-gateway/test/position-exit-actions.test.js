@@ -5,16 +5,18 @@ const fs = require("node:fs");
 const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 
-test("Live Positions wires authenticated simulated exits for Equity, Options and Futures", () => {
+test("Live Positions wires authenticated simulated exits for Equity, Long Options, Short Options and Futures", () => {
   const stocks = fs.readFileSync(path.join(root, "markets/stocks/stocks.js"), "utf8");
   const html = fs.readFileSync(path.join(root, "markets/stocks/index.html"), "utf8");
   const gateway = fs.readFileSync(path.join(root, "market-gateway/supabase-server.js"), "utf8");
-  for (const route of ["/paper/orders", "/paper/derivative/orders", "/paper/futures/orders"]) {
+  for (const route of ["/paper/orders", "/paper/derivative/orders", "/paper/derivative/short-market-orders", "/paper/futures/orders"]) {
     assert.ok(stocks.includes("'" + route + "'"), "missing exit route " + route);
   }
-  for (const asset of ["EQUITY", "OPTIONS", "FUTURES"]) {
-    assert.ok(stocks.includes("asset:'" + asset + "'"), "missing position adapter " + asset);
+  for (const asset of ["EQUITY", "OPTIONS", "SHORT_OPTIONS", "FUTURES"]) {
+    assert.ok(stocks.includes("'" + asset + "'"), "missing position adapter " + asset);
   }
+  assert.match(stocks, /asset===\x27SHORT_OPTIONS\x27/);
+  assert.match(stocks, /product:position\.product\|\|\x27D\x27/);
   assert.match(stocks, /createPositionProtection\(\{\.\.\.p,asset:'EQUITY'/);
   assert.match(stocks, /STOP_LOSS/);
   assert.match(stocks, /TARGET/);
