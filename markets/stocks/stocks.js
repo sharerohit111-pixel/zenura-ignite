@@ -1038,7 +1038,7 @@
     paperMarketValue.textContent='—';paperUnrealized.textContent='—';paperEquity.textContent='—';
     const combinedValue=document.getElementById('combined-portfolio-unrealized'),combinedStatus=document.getElementById('combined-portfolio-status');if(combinedValue)combinedValue.textContent='—';if(combinedStatus)combinedStatus.textContent='Sign in to view combined Stock + F&O + Futures P&L.';
     paperPortfolioStatus.textContent='Sign in to view your private portfolio.';
-    tableMessage(paperPositions,6,'Sign in to view holdings.');
+    tableMessage(paperPositions,7,'Sign in to view holdings.');
     tableMessage(paperHistory,10,'Sign in to view order history.');
     if(paperHistoryStatus)paperHistoryStatus.textContent='Sign in required';
     if(paperHistoryMore)paperHistoryMore.disabled=true;
