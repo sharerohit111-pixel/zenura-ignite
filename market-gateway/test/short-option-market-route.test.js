@@ -76,6 +76,21 @@ test("Short Options idempotent replay returns the same accounting fields as a se
     assert.ok(replay.includes(field), "replay response must include "+field);
 });
 
+test("Short Options gateway response maps the SQL settlement and replay contract",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const migration=fs.readFileSync(path.join(__dirname,"../../supabase/migrations/20261130110000_paper_short_option_ledger_market_settlement.sql"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  const route=gateway.slice(start,end);
+  for(const field of ["settled.cash_paise","settled.reserved_margin_paise",
+    "settled.order_realized_pnl_paise","order.gross_paise","order.cash_delta_paise",
+    "order.margin_added_paise","order.margin_released_paise"])
+    assert.ok(route.includes(field), "gateway must map SQL field "+field);
+  assert.match(migration,/jsonb_build_object\('order',to_jsonb\(v_existing\),'cash_paise',v_account\.cash_paise/);
+  assert.match(migration,/jsonb_build_object\('order',v_order,'cash_paise',v_new_cash/);
+  assert.match(migration,/'order_realized_pnl_paise',v_realized/);
+});
+
 test("Short Options MARKET endpoint remains paper-only and excludes LIMIT/protective execution",()=>{
   const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
   const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
