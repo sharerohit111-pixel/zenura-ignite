@@ -6,7 +6,7 @@
  function mountControl(){
   if(wrap||!document.body)return;
   const style=document.createElement("style");
-  style.textContent=".zenura-app-update{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));z-index:1200;display:flex;align-items:center;gap:8px;max-width:min(92vw,330px);padding:9px 12px;border:1px solid #2a9d83;border-radius:999px;background:#082c2b;color:#b9ffeb;font:800 11px/1.25 system-ui,sans-serif;box-shadow:0 8px 28px #0005}.zenura-app-update button{border:0;border-radius:999px;padding:9px 12px;background:#70e5c7;color:#062b2b;font:900 11px system-ui,sans-serif;cursor:pointer}.zenura-app-update span{min-width:0}";
+  style.textContent=".zenura-app-update{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));z-index:1200;display:flex;align-items:center;gap:8px;max-width:min(92vw,330px);padding:9px 12px;border:1px solid #b8ddd5;border-radius:999px;background:rgba(255,255,255,.97);color:#31546a;font:800 11px/1.25 system-ui,sans-serif;box-shadow:0 8px 24px rgba(31,61,89,.14)}.zenura-app-update button{border:0;border-radius:999px;padding:9px 12px;background:#159f91;color:#fff;font:900 11px system-ui,sans-serif;cursor:pointer}.zenura-app-update span{min-width:0}";
   document.head.append(style);
   wrap=document.createElement("div");wrap.className="zenura-app-update";
   status=document.createElement("span");status.textContent="App updates";

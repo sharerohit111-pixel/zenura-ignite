@@ -118,7 +118,12 @@ test("PWA exposes a user-triggered update control and checks the registered work
   assert.match(registration, /registration\.update\(\)/);
   assert.match(registration, /updateViaCache:\s*"none"/);
   assert.match(registration, /controllerchange/);
-  assert.match(registration, /function onReady\(callback\)/);\n  assert.match(registration, /reloadAfterActivation=Boolean\(navigator\.serviceWorker\.controller\)/);\n  assert.match(registration, /updatefound/);\n  assert.match(worker, /zenura-markets-shell-v6/);\n  assert.doesNotMatch(worker, /await self\.skipWaiting\(\)/);\n  assert.match(worker, /event\.data\?\.type===\"SKIP_WAITING\"/);
+  assert.match(registration, /function onReady\(callback\)/);
+  assert.match(registration, /reloadAfterActivation=Boolean\(navigator\.serviceWorker\.controller\)/);
+  assert.match(registration, /updatefound/);
+  assert.match(worker, /zenura-markets-shell-v6/);
+  assert.doesNotMatch(worker, /await self\.skipWaiting\(\)/);
+  assert.match(worker, /event\.data\?\.type===\"SKIP_WAITING\"/);
   assert.match(worker, /fetch\(request,\{cache:"no-store"\}\)/);
   assert.match(worker, /caches\.delete\(key\)/);
 });
