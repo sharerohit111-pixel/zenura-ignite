@@ -290,7 +290,7 @@
     const idempotencyKey=pending?.idempotencyKey||window.crypto.randomUUID();
     if(!window.confirm(side+" "+lots+" lot(s) of "+(contract.trading_symbol||contract.instrument_key)+" as a PAPER MARKET order? No real broker order will be sent."))return;
     if(!pending){try{sessionStorage.setItem(pendingStorageKey,JSON.stringify({fingerprint,idempotencyKey}));}catch(_){$("oc-order-status").textContent="Session storage unavailable. No order was sent.";return;}}
-    orderBusy=true;$("oc-buy").disabled=true;$("oc-sell").disabled=true;$("oc-order-status").textContent="Checking fresh Upstox quote and processing simulated order…";
+    orderBusy=true;["oc-buy","oc-sell","oc-short-buy","oc-short-sell"].forEach(id=>$(id).disabled=true);$("oc-order-status").textContent="Checking fresh Upstox quote and processing simulated order…";
     try{
       const auth=await authHeaders();
       const response=await fetch(gateway+"/paper/derivative/orders",{method:"POST",headers:{...auth.headers,"Content-Type":"application/json"},body:JSON.stringify({instrument_key:selectedOption.key,side,lots,idempotency_key:idempotencyKey})});
@@ -302,7 +302,7 @@
       $("oc-order-status").dataset.state="success";
       $("oc-order-status").textContent="SIMULATED "+side+" FILLED · "+(data.tradingSymbol||contract.trading_symbol)+" · "+number(data.quantity,0)+" units · "+money(data.executionPricePaise/100)+" · Paper only.";
     }catch(error){$("oc-order-status").dataset.state="error";$("oc-order-status").textContent=error.message||"Paper order failed.";}
-    finally{orderBusy=false;$("oc-buy").disabled=!selectedOption;$("oc-sell").disabled=!selectedOption;}
+    finally{orderBusy=false;["oc-buy","oc-sell","oc-short-buy","oc-short-sell"].forEach(id=>$(id).disabled=!selectedOption);}
   }
   async function submitShortMarketOrder(side){
     if(orderBusy||!selectedOption)return;
