@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 let gateway = (document.querySelector('meta[name="market-gateway-url"]')?.content || "").trim();
 while (gateway.endsWith("/")) gateway = gateway.slice(0, -1);
 const money = value => value == null ? "Unavailable" : "₹" + (value / 100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
-let snapshot = null, view = null, tab = "positions";
+let snapshot = null, view = null, protectiveOrders = [], tab = "positions";
 const columns = {
  positions:["asset","instrumentKey","product","side","quantity","averagePricePaise","markPricePaise","costBasisPaise","unrealizedPnlPaise"],
  holdings:["asset","instrumentKey","quantity","averagePricePaise","markPricePaise","costBasisPaise","unrealizedPnlPaise"],
@@ -52,6 +52,10 @@ async function runRowAction(kind,row,button){
    else if(row.asset==="OPTIONS")await authRequest("/paper/derivative/limit-orders/"+encodeURIComponent(raw.replace(/^OPTIONS_LIMIT:/,"")),"DELETE");
    else throw new Error("Unsupported order type.");
    $("status").textContent="Pending LIMIT order cancellation completed. Refreshing…";await load();
+  }else if(kind==="cancel-protective"){
+   if(!window.confirm("Cancel this active Stop Loss / Target?"))return;
+   await authRequest("/paper/protective-orders/"+encodeURIComponent(row.orderId)+"/cancel","POST",{});
+   $("status").textContent="Protective exit cancelled. Refreshing…";await load();
   }else if(kind==="stop"||kind==="target"){
    if(row.asset!=="EQUITY")throw new Error("Protective Stop Loss / Target execution is currently supported only for cash-equity positions; F&O trigger execution is not enabled.");
    const raw=window.prompt((kind==="stop"?"Stop Loss":"Target")+" price (₹ per share):");
@@ -107,6 +111,16 @@ function render(){
  });
  if(!body.children.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=2;cell.textContent="No realized P&L in this date range.";row.append(cell);body.append(row);}
  daily.append(body);$("content").append(heading,daily);
+ if(tab==="positions"){
+  const ph=document.createElement("h2");ph.textContent="Active Stop Loss / Target";ph.style.padding="14px";$("content").append(ph);
+  const pt=document.createElement("table"),pb=document.createElement("tbody");
+  protectiveOrders.forEach(order=>{const row=document.createElement("tr");
+   for(const value of [order.instrumentKey,order.triggerType,money(order.triggerPricePaise),order.quantity,order.status]){const td=document.createElement("td");td.textContent=String(value??"—");row.append(td);}
+   const action=document.createElement("td");if(["ACTIVE","TRIGGERED"].includes(order.status))action.append(actionButton("CANCEL PROTECTION","cancel-protective",order));else action.textContent="—";row.append(action);pb.append(row);
+  });
+  if(!pb.children.length){const row=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.textContent="No protective exits recorded.";row.append(td);pb.append(row);}
+  pt.append(pb);$("content").append(pt);
+ }
 }
 function applyFilters(){
  if(!snapshot)return;
@@ -123,7 +137,9 @@ async function load(){
  const payload=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(payload.error||"Authenticated portfolio snapshot request failed ("+response.status+").");
  if(!payload||payload.mode!=="DUMMY"||payload.simulationOnly!==true||payload.ledgerReconciled!==false)throw new Error("Portfolio snapshot failed the Paper Trading integrity contract.");
- snapshot=payload;applyFilters();$("status").textContent="Authenticated snapshot loaded · read-only Paper Trading data.";
+ snapshot=payload;
+ try{const protection=await authRequest("/paper/protective-orders?limit=100");protectiveOrders=Array.isArray(protection.orders)?protection.orders:[];}catch(_){protectiveOrders=[];}
+ applyFilters();$("status").textContent="Authenticated snapshot loaded · Paper Trading actions enabled where supported.";
 }
 $("refresh").addEventListener("click",()=>load().catch(e=>$("status").textContent=e.message));
 $("apply").addEventListener("click",()=>{try{applyFilters();$("status").textContent="Filters applied to the current consistent snapshot.";}catch(e){$("status").textContent=e.message;}});
