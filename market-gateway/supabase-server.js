@@ -900,7 +900,10 @@ app.post("/paper/derivative/short-market-orders",async(req,res)=>{
       return res.set("Cache-Control","private, no-store").json({
         orderId:prior.order_id,tradingSymbol:prior.trading_symbol,instrumentKey:prior.instrument_key,
         side:prior.side,quantity:prior.quantity,executionPricePaise:prior.execution_price_paise,
-        chargesPaise:prior.charges_paise,realizedPnlPaise:prior.realized_pnl_paise,
+        grossPaise:prior.gross_paise,chargesPaise:prior.charges_paise,
+        cashDeltaPaise:prior.cash_delta_paise,
+        marginAddedPaise:prior.margin_added_paise??0,marginReleasedPaise:prior.margin_released_paise??0,
+        realizedPnlPaise:prior.realized_pnl_paise,quoteTimestampMs:prior.quote_timestamp_ms,
         status:prior.status,idempotentReplay:true,simulationOnly:true
       });
     }
