@@ -312,7 +312,7 @@
       if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Derivative portfolio unavailable');
       body.textContent='';
-      if(!data.positions?.length)tableMessage(body,7,'No open derivative positions.');
+      if(!data.positions?.length)tableMessage(body,10,'No open derivative positions.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
         const values=[
@@ -347,7 +347,7 @@
         if(marketValue)marketValue.textContent='—';
         if(unrealized)unrealized.textContent='—';
         body.querySelectorAll('tr').forEach(tr=>{if(!tr.querySelector('td[colspan]'))tr.remove();});
-        tableMessage(body,7,'Live option valuation unavailable. Refresh after your Upstox quote is available.');
+        tableMessage(body,10,'Live option valuation unavailable. Refresh after your Upstox quote is available.');
       }
     }finally{
       derivativePortfolioLoading=false;
@@ -372,10 +372,10 @@
       const orders=[...(longData.orders||[]).map(order=>({...order,ledger:'LONG'})),...(shortData.orders||[]).map(order=>({...order,ledger:'SHORT'}))]
         .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
       body.textContent='';
-      if(!orders.length)tableMessage(body,10,'No F&O orders recorded for this account yet.');
+      if(!orders.length)tableMessage(body,11,'No F&O orders recorded for this account yet.');
       else orders.forEach(order=>{
         const tr=document.createElement('tr'),date=order.createdAt?new Date(order.createdAt).toLocaleString('en-IN'):'—';
-        const values=[date,order.tradingSymbol||order.instrumentKey,order.ledger==='SHORT'?'SHORT '+order.instrumentType:order.instrumentType||'LONG',order.product==='I'?'INTRADAY':order.product==='D'?'DELIVERY':'—',order.side,order.lots,inrPaise(order.executionPricePaise??0),inrPaise(order.chargesPaise),signedMoney(order.realizedPnlPaise||0),order.status+' · SIM'];
+        const values=[date,order.tradingSymbol||order.instrumentKey,order.ledger==='SHORT'?'SHORT '+order.instrumentType:order.instrumentType||'LONG',order.product==='I'?'INTRADAY':order.product==='D'?'DELIVERY':'—',order.side,order.lots,inrPaise(order.executionPricePaise??0),inrPaise(order.chargesPaise),signedMoney(order.realizedPnlPaise||0),signedMoney((order.marginAddedPaise||0)-(order.marginReleasedPaise||0)),order.status+' · SIM'];
         values.forEach(value=>{const td=document.createElement('td');td.textContent=String(value);tr.append(td);});
         body.append(tr);
       });
