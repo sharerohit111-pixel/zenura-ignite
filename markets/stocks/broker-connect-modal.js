@@ -137,8 +137,8 @@
     }
   });
   render();
-  document.body.classList.add("broker-connect-open");
-  root.querySelector("[data-close-broker-modal]")?.focus();
+  root.hidden = true;
+  document.body.classList.remove("broker-connect-open");
   refreshFyersStatus();
   refreshAngelOneStatus();
   root.addEventListener("click", (event) => {
