@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 let gateway = (document.querySelector('meta[name="market-gateway-url"]')?.content || "").trim();
 while (gateway.endsWith("/")) gateway = gateway.slice(0, -1);
 const money = value => value == null ? "Unavailable" : "₹" + (value / 100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
-let snapshot = null, view = null, protectiveOrders = [], tab = "positions";
+let snapshot = null, view = null, protectiveOrders = [], protectiveWorkerEnabled = false, tab = "positions";
 const columns = {
  positions:["asset","instrumentKey","product","side","quantity","averagePricePaise","markPricePaise","costBasisPaise","unrealizedPnlPaise"],
  holdings:["asset","instrumentKey","quantity","averagePricePaise","markPricePaise","costBasisPaise","unrealizedPnlPaise"],
@@ -77,8 +77,8 @@ function renderTable(rows,keys){
   if(showActions){const td=document.createElement("td");td.className="action-cell";
    if(tab==="positions"){
     td.append(actionButton("EXIT","exit",row));
-    if(row.asset==="EQUITY"){td.append(actionButton("STOP LOSS","stop",row),actionButton("TARGET","target",row));}
-    else {const note=document.createElement("small");note.className="action-note";note.textContent="F&O SL/Target unavailable";td.append(note);}
+    if(row.asset==="EQUITY"&&protectiveWorkerEnabled){td.append(actionButton("STOP LOSS","stop",row),actionButton("TARGET","target",row));}
+    else {const note=document.createElement("small");note.className="action-note";note.textContent=row.asset!=="EQUITY"?"F&O SL/Target unavailable":"Equity SL/Target worker is not enabled";td.append(note);}
    }else if(["PENDING","PARTIALLY_FILLED"].includes(String(row.status).toUpperCase())&&row.orderType==="LIMIT"){
     td.append(actionButton("CANCEL ORDER","cancel",row));
    }else td.textContent="—";
@@ -138,7 +138,7 @@ async function load(){
  if(!response.ok)throw new Error(payload.error||"Authenticated portfolio snapshot request failed ("+response.status+").");
  if(!payload||payload.mode!=="DUMMY"||payload.simulationOnly!==true||payload.ledgerReconciled!==false)throw new Error("Portfolio snapshot failed the Paper Trading integrity contract.");
  snapshot=payload;
- try{const protection=await authRequest("/paper/protective-orders?limit=100");protectiveOrders=Array.isArray(protection.orders)?protection.orders:[];}catch(_){protectiveOrders=[];}
+ try{const protection=await authRequest("/paper/protective-orders?limit=100");protectiveOrders=Array.isArray(protection.orders)?protection.orders:[];protectiveWorkerEnabled=protection.workerEnabled===true;}catch(_){protectiveOrders=[];protectiveWorkerEnabled=false;}
  applyFilters();$("status").textContent="Authenticated snapshot loaded · Paper Trading actions enabled where supported.";
 }
 $("refresh").addEventListener("click",()=>load().catch(e=>$("status").textContent=e.message));
