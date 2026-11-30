@@ -492,7 +492,7 @@
   window.addEventListener("pageshow",scheduleChartResize);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)scheduleChartResize();});
   window.addEventListener("zenura-market-auth-ready",event=>{if(!event.detail?.signedIn)destroy();});
-  window.addEventListener("pagehide",destroy,{once:true});
+  window.addEventListener("pagehide",event=>{if(!event.persisted)destroy();});
   document.getElementById("chart-type-select")?.addEventListener("change",event=>setChartType(event.target.value));
   document.getElementById("chart-save-template")?.addEventListener("click",()=>{
     const input=document.getElementById("chart-template-name");
