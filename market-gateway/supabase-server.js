@@ -880,6 +880,7 @@ app.post("/paper/derivative/short-market-orders",async(req,res)=>{
     const lots=req.body?.lots,side=typeof req.body?.side==="string"?req.body.side.toUpperCase():"";
     const idempotencyKey=typeof req.body?.idempotency_key==="string"?req.body.idempotency_key:"";
     const product=req.body?.product===undefined?"D":String(req.body.product).toUpperCase();
+    const fingerprintProduct=product==="I"?"INTRADAY":"DELIVERY";
     if(!instrumentKey||instrumentKey.length>100||/[\\r\\n]/.test(instrumentKey)
        ||!Number.isSafeInteger(lots)||lots<1||lots>10000
        ||!["BUY","SELL"].includes(side)||!isUuid(idempotencyKey)||!["I","D"].includes(product))
@@ -891,7 +892,7 @@ app.post("/paper/derivative/short-market-orders",async(req,res)=>{
       .eq("user_id",user.id).eq("idempotency_key",idempotencyKey).maybeSingle();
     if(priorError)throw Object.assign(new Error("Short Options idempotency state could not be checked."),{status:503});
     if(prior){
-      const replayFingerprint=makeOrderFingerprint({instrumentKey,side,quantity:prior.quantity,product});
+      const replayFingerprint=makeOrderFingerprint({instrumentKey,side,quantity:prior.quantity,product:fingerprintProduct});
       if(prior.order_id!==orderId||prior.request_fingerprint!==replayFingerprint
          ||prior.instrument_key!==instrumentKey||prior.side!==side||prior.lots!==lots
          ||!Number.isSafeInteger(prior.quantity)||prior.quantity<1)
@@ -911,7 +912,7 @@ app.post("/paper/derivative/short-market-orders",async(req,res)=>{
       &&["CE","PE"].includes(x.instrument_type)&&["NSE_FO","BSE_FO"].includes(x.segment));
     if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE CE/PE contract from the official instrument master."});
     const metadata=validateDerivativeContract(instrument,{lots,pricePaise:normalizeTickSizePaise(instrument.tick_size),now:Date.now()});
-    const fingerprint=makeOrderFingerprint({instrumentKey,side,quantity:metadata.quantity,product});
+    const fingerprint=makeOrderFingerprint({instrumentKey,side,quantity:metadata.quantity,product:fingerprintProduct});
     const session=await loadVerifiedExchangeSession(serviceDb,instrument.exchange,Date.now());
     if(!isVerifiedSessionOpen(Date.now(),session))
       return res.status(409).json({error:"A verified open exchange session is required for Short Options MARKET orders."});
