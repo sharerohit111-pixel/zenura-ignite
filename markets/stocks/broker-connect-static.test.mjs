@@ -8,6 +8,7 @@ const referrals = readFileSync("markets/stocks/broker-referrals.js", "utf8");
 const connector = readFileSync("markets/stocks/connect.js", "utf8");
 const stocks = readFileSync("markets/stocks/stocks.js", "utf8");
 const chartEngine = readFileSync("markets/stocks/chart-engine.js", "utf8");
+const serviceWorker = readFileSync("markets/service-worker.js", "utf8");
 
 test("broker modal markup and scripts are present in safe load order", () => {
   assert.match(html, /id="broker-connect-overlay"/);
@@ -65,7 +66,6 @@ test("broker modal traps keyboard focus and supports Escape dismissal", () => {
   assert.match(modal, /data-close-broker-modal.*?\.focus\(\)/s);
 });
 
-
 test("chart refresh never detaches the KLineChart-owned canvas", () => {
   const loadCandles = stocks.slice(stocks.indexOf("async function loadCandles()"), stocks.indexOf("timeframeButtons.forEach"));
   assert.ok(loadCandles.length > 0, "loadCandles implementation must exist");
@@ -83,6 +83,13 @@ test("chart refresh never detaches the KLineChart-owned canvas", () => {
   assert.ok(chartEngine.includes("if(container)container.__zenuraDataLoaderReady=false"), "disposing a chart must clear its loader marker");
 });
 
+test("market PWA invalidates the previous shell and precaches versioned chart assets", () => {
+  assert.match(serviceWorker, /CACHE_NAME="zenura-markets-shell-v5"/);
+  assert.match(serviceWorker, /stocks\/chart-engine\.js\?v=20261130-chart-cache-bust-9/);
+  assert.match(serviceWorker, /stocks\/stocks\.js\?v=20261130-chart-cache-bust-9/);
+  assert.match(serviceWorker, /key\.startsWith\("zenura-markets-"\)&&key!==CACHE_NAME/);
+});
+
 test("cash-equity selection accepts official NSE/BSE equity keys and clears stale signed-out status", () => {
   assert.match(stocks, /function isCashEquityInstrument\(item\)/);
   assert.ok(stocks.includes("String(item.segment||item.instrument_key||'').split('|')[0].toUpperCase()"));
@@ -92,7 +99,6 @@ test("cash-equity selection accepts official NSE/BSE equity keys and clears stal
   assert.ok(stocks.includes("if(allowed&&(/^(?:Sign in to place a private paper order"));
   assert.ok(stocks.includes("paperBuy.disabled=!allowed;paperSell.disabled=!allowed"));
 });
-
 
 test("cash-equity ticket explains closed MARKET sessions and accepts pending DELIVERY LIMIT orders", () => {
   assert.ok(stocks.includes("function isIndianMarketSessionOpen()"));
