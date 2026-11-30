@@ -26,6 +26,8 @@ test("Paper Trading landing page defaults to a readable white Day Mode", () => {
   assert.match(portal, /\.mode\{[^}]*background:linear-gradient\(145deg,#fff,#f7fbfe\)/);
   assert.match(broker, /\.broker-home\{[^}]*background:linear-gradient\(145deg,#fff,#f7fbfe\)/);
   assert.match(broker, /\.broker-home-card\{[^}]*background:linear-gradient\(150deg,#fff,#f7fafc\)/);
+  assert.match(updates, /position:relative/);
+  assert.match(updates, /document\.querySelector\("header\.top"\)\|\|document\.querySelector\("header"\)/);
   assert.match(updates, /background:rgba\(255,255,255,\.97\)/);
   assert.match(updates, /background:#159f91/);
 });
