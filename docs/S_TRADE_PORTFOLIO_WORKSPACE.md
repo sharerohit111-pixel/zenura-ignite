@@ -36,3 +36,11 @@ The page uses the existing Supabase browser client and the authenticated snapsho
 
 ## Safety
 Draft only. No merge, production deployment, hosted database mutation, real broker order, worker activation, Crypto changes, or Wallet/Ledger contract changes. Delivery LIMIT worker remains disabled.
+
+## Position and order actions — Draft follow-up (2026-11-30)
+- Live Positions exposes full-position simulated MARKET exits for cash Equity, Futures and long CE/PE Options. Requests use the authenticated gateway routes and fresh provider quotes; position quantity and verified Futures/Options lot size are checked before submission.
+- Pending LIMIT rows expose the existing asset-specific cancellation routes (Equity, Futures and Options).
+- Cash-Equity positions expose Stop Loss and Target creation plus a protective-order list/cancel action through the existing authenticated protective-order API.
+- Important current limitation: the existing protective-order table/worker and creation API are cash-Equity-only, and the schema permits one active protective exit per equity position. Futures/Options Stop Loss and Target execution is not implemented by this follow-up and is explicitly shown as unavailable rather than sending unsupported requests. Cancel an existing equity protection before creating its replacement.
+- The portfolio snapshot includes only contract metadata already stored in the corresponding positions tables (trading symbol, exchange, segment, expiry and lot size where available). It does not fabricate metadata or marks.
+- All actions remain Paper Trading only. No real broker order, merge, deployment, production migration or scheduled worker activation is included.
