@@ -212,6 +212,8 @@ function sendError(res,error,fallback){
   }));
   const body={error:error.status?error.message:fallback};
   if(typeof error?.code==="string")body.code=error.code;
+  if(typeof error?.providerCode==="string")body.providerCode=error.providerCode;
+  if(typeof error?.providerMessage==="string")body.providerMessage=error.providerMessage;
   res.status(status).json(body);
 }
 function decryptToken(box){return decryptUpstoxToken(box,ENC_KEY);}
