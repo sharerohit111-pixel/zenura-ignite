@@ -22,7 +22,7 @@ function providerDiagnostic(payload){
  const rawCode=candidate.errorCode??candidate.code??candidate.error_code;
  const rawMessage=candidate.message??candidate.errorMessage??candidate.error_message;
  const code=typeof rawCode==="string"||typeof rawCode==="number"?String(rawCode).replace(/[^A-Za-z0-9_.-]/g,"").slice(0,64):"";
- const message=typeof rawMessage==="string"?rawMessage.replace(/[\\r\\n\\t]+/g," ").replace(/[^\\x20-\\x7E]/g,"").replace(/\\s{2,}/g," ").trim().slice(0,180):"";
+ const message=typeof rawMessage==="string"?rawMessage.replace(/[\r\n\t]+/g," ").replace(/[^\x20-\x7E]/g,"").replace(/\s{2,}/g," ").trim().slice(0,180):"";
  return {...(code?{providerCode:code}:{}),...(message?{providerMessage:message}:{})};
 }
 
