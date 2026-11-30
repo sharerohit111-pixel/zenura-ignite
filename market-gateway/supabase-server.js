@@ -465,7 +465,7 @@ app.get("/instruments",async(req,res)=>{
       headers:{Authorization:"Bearer "+token,Accept:"application/json"}
     });
     const payload=await readProviderJson(upstream);
-    if(!upstream.ok)throw upstoxHttpError(upstream);
+    if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
     const results=(Array.isArray(payload?.data)?payload.data:[]).map(item=>({
       instrument_key:item.instrument_key,segment:item.segment,exchange:item.exchange,
       name:item.name,trading_symbol:item.trading_symbol,instrument_type:item.instrument_type,
@@ -507,8 +507,8 @@ app.get("/candles",async(req,res)=>{
     const parts=[encodeURIComponent(instrumentKey),unit,String(interval),encodeURIComponent(toDate)];
     if(fromDate)parts.push(encodeURIComponent(fromDate));
     const upstream=await fetchProvider("https://api.upstox.com/v3/historical-candle/"+parts.join("/"),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
-    if(!upstream.ok)throw upstoxHttpError(upstream);
     const payload=await readProviderJson(upstream);
+    if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
     res.set("Cache-Control","private, no-store").json(payload);
   }catch(error){sendError(res,error,"Historical candles could not be loaded.");}
 });
@@ -522,8 +522,8 @@ app.get("/option-chain",async(req,res)=>{
     const {token}=await getUpstoxAccessToken(user.id);
     const params=new URLSearchParams({instrument_key:instrumentKey,expiry_date:expiry});
     const upstream=await fetchProvider("https://api.upstox.com/v2/option/chain?"+params,{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
-    if(!upstream.ok)throw upstoxHttpError(upstream);
     const payload=await readProviderJson(upstream);
+    if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
     res.set("Cache-Control","private, no-store").json(payload);
   }catch(error){sendError(res,error,"Option chain could not be loaded.");}
 });
