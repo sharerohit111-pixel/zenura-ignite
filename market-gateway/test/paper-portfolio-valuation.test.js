@@ -13,7 +13,7 @@ test("values fresh holdings in paise and computes equity and unrealized P&L",()=
  assert.equal(result.valuationStatus,"fresh");
  assert.equal(result.simulationOnly,true);
 });
-test("excludes stale holdings from totals and marks partial valuation",()=>{
+test("uses last-traded prices for portfolio marks after market close",()=>{
  const result=buildPortfolioValuation({positions:pos,quotes:[{instrument_token:"NSE_EQ|ABC",last_price:110,last_trade_time:now-1000},{instrument_token:"NSE_EQ|XYZ",last_price:45,last_trade_time:now-61000}],cashPaise:500000,now});
  assert.equal(result.marketValuePaise,110000);
  assert.equal(result.equityPaise,610000);
