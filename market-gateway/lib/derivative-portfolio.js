@@ -6,20 +6,20 @@ function calculateDerivativePortfolio({positions,quotes,marginSnapshots=[],now=D
  if(!Number.isSafeInteger(maxQuoteAgeMs)||maxQuoteAgeMs<0||!Number.isSafeInteger(maxMarginAgeMs)||maxMarginAgeMs<0)fail("Portfolio freshness limits are invalid.");
  const quoteByKey=new Map();
  for(const q of quotes){
-  if(!q||typeof q.instrumentKey!=="string"||quoteByKey.has(q.instrumentKey)||!Number.isSafeInteger(q.pricePaise)||q.pricePaise<1||!Number.isSafeInteger(q.observedAtMs)||q.observedAtMs>now||now-q.observedAtMs>maxQuoteAgeMs)fail("Missing, duplicate, invalid or stale derivative quote.");
+  if(!q||typeof q.instrumentKey!=="string"||quoteByKey.has(q.instrumentKey)||!Number.isSafeInteger(q.pricePaise)||q.pricePaise<1||!Number.isSafeInteger(q.observedAtMs)||q.observedAtMs>now)fail("Missing, duplicate, invalid or future-dated derivative quote.");
   quoteByKey.set(q.instrumentKey,q);
  }
  const marginByKey=new Map();
  for(const m of marginSnapshots){
-  if(!m||typeof m.instrumentKey!=="string"||marginByKey.has(m.instrumentKey)||!Number.isSafeInteger(m.requiredMarginPaise)||m.requiredMarginPaise<1||!Number.isSafeInteger(m.observedAtMs)||m.observedAtMs>now||now-m.observedAtMs>maxMarginAgeMs||typeof m.source!=="string"||!m.source.trim())fail("Invalid, duplicate or stale derivative margin snapshot.");
-  marginByKey.set(m.instrumentKey,m);
+  if(!m||typeof m.instrumentKey!=="string"||marginByKey.has(m.instrumentKey)||!Number.isSafeInteger(m.requiredMarginPaise)||m.requiredMarginPaise<1||!Number.isSafeInteger(m.observedAtMs)||m.observedAtMs>now||typeof m.source!=="string"||!m.source.trim())fail("Invalid or duplicate derivative margin snapshot.");
+  if(now-m.observedAtMs<=maxMarginAgeMs)marginByKey.set(m.instrumentKey,m);
  }
- const seen=new Set();let marketValuePaise=0,unrealizedPnlPaise=0,reservedMarginPaise=0;
+ const seen=new Set();let marketValuePaise=0,unrealizedPnlPaise=0,reservedMarginPaise=0,marginUnavailable=false;
  const valued=[];
  for(const p of positions){
   if(!p||typeof p.instrumentKey!=="string"||seen.has(p.instrumentKey)||!["FUT","CE","PE"].includes(p.instrumentType)||!Number.isSafeInteger(p.netQuantity)||p.netQuantity===0||Math.abs(p.netQuantity)>1000000||!Number.isSafeInteger(p.averagePricePaise)||p.averagePricePaise<1)fail("Derivative position is malformed or duplicated.");
   seen.add(p.instrumentKey);
-  const q=quoteByKey.get(p.instrumentKey);if(!q)fail("A fresh quote is required for every open derivative position.");
+  const q=quoteByKey.get(p.instrumentKey);if(!q)fail("A valid last-traded quote is required for every open derivative position.");
   const signedValue=q.pricePaise*p.netQuantity;
   const costBasisPaise=p.costBasisPaise===undefined
    ?Math.abs(p.netQuantity)*p.averagePricePaise:p.costBasisPaise;
@@ -32,14 +32,14 @@ function calculateDerivativePortfolio({positions,quotes,marginSnapshots=[],now=D
   if(!Number.isSafeInteger(signedValue)||!Number.isSafeInteger(pnl))fail("Derivative portfolio valuation exceeds safe calculation limits.");
   let requiredMargin=0,marginAgeMs=null;
   if(p.instrumentType==="FUT"||p.netQuantity<0){
-   const m=marginByKey.get(p.instrumentKey);if(!m)fail("A fresh broker margin snapshot is required for every futures or short-option position.");
-   requiredMargin=m.requiredMarginPaise;marginAgeMs=now-m.observedAtMs;
+   const m=marginByKey.get(p.instrumentKey);if(!m)marginUnavailable=true;
+   else{requiredMargin=m.requiredMarginPaise;marginAgeMs=now-m.observedAtMs;}
   }
   marketValuePaise+=p.instrumentType==="FUT"?0:signedValue;
   unrealizedPnlPaise+=pnl;reservedMarginPaise+=requiredMargin;
   if(!Number.isSafeInteger(marketValuePaise)||!Number.isSafeInteger(unrealizedPnlPaise)||!Number.isSafeInteger(reservedMarginPaise))fail("Derivative portfolio totals exceed safe calculation limits.");
-  valued.push({instrumentKey:p.instrumentKey,instrumentType:p.instrumentType,netQuantity:p.netQuantity,averagePricePaise:p.averagePricePaise,costBasisPaise,marketPricePaise:q.pricePaise,marketValuePaise:p.instrumentType==="FUT"?0:signedValue,unrealizedPnlPaise:pnl,requiredMarginPaise:requiredMargin,quoteAgeMs:now-q.observedAtMs,marginAgeMs});
+  valued.push({instrumentKey:p.instrumentKey,instrumentType:p.instrumentType,netQuantity:p.netQuantity,averagePricePaise:p.averagePricePaise,costBasisPaise,marketPricePaise:q.pricePaise,marketValuePaise:p.instrumentType==="FUT"?0:signedValue,unrealizedPnlPaise:pnl,requiredMarginPaise:requiredMargin,quoteAgeMs:now-q.observedAtMs,valuationStatus:now-q.observedAtMs<=maxQuoteAgeMs?"fresh":"last_traded",marginAgeMs});
  }
- return {positions:valued,marketValuePaise,unrealizedPnlPaise,reservedMarginPaise,valuationStatus:"fresh",simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true};
+ return {positions:valued,marketValuePaise,unrealizedPnlPaise,reservedMarginPaise:marginUnavailable?null:reservedMarginPaise,marginStatus:marginUnavailable?"unavailable_or_stale":"available",valuationStatus:valued.some(p=>p.valuationStatus==="last_traded")?"last_traded":"fresh",simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true};
 }
 module.exports={calculateDerivativePortfolio,MAX_QUOTE_AGE_MS,MAX_MARGIN_AGE_MS};

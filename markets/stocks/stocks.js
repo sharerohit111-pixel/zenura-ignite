@@ -246,7 +246,7 @@
       const response=await fetch(gateway+'/paper/portfolio?product='+product,{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
       const data=await response.json();if(request!==paperPortfolioRequest||connector.getUserId()!==uid)return;if(!response.ok)throw new Error(data.error||'Portfolio valuation unavailable');
       paperMarketValue.textContent=inrPaise(data.marketValuePaise);paperUnrealized.textContent=signedMoney(data.unrealizedPnlPaise);paperEquity.textContent=inrPaise(data.equityPaise);
-      paperPortfolioStatus.textContent=data.valuationStatus==='fresh'?'All holdings valued from fresh Upstox quotes.':data.valuationStatus==='no_open_positions'?'No open holdings.':'Some quotes are stale or unavailable; those positions are excluded from totals ('+data.stalePositions+').';
+      paperPortfolioStatus.textContent=data.valuationStatus==='fresh'?'All holdings valued from fresh Upstox quotes.':data.valuationStatus==='last_traded'?'Market closed · P&L uses the latest available traded prices.':data.valuationStatus==='no_open_positions'?'No open holdings.':'Some prices are unavailable; affected positions are excluded from totals ('+data.stalePositions+').';
       paperPositions.textContent='';
       if(!data.positions?.length)tableMessage(paperPositions,7,'No open holdings.');
       else data.positions.forEach(p=>{
@@ -328,18 +328,17 @@
         const unavailable=document.createElement('small');unavailable.className='position-action-note';unavailable.textContent='F&O Stop Loss / Target not enabled';actions.append(unavailable);
         tr.append(actions);body.append(tr);
       });
-      const fresh=data.valuationStatus==='fresh'||data.valuationStatus==='no_open_positions';
+      const fresh=['fresh','last_traded','no_open_positions'].includes(data.valuationStatus);
       if(marketValue)marketValue.textContent=fresh?inrPaise(data.marketValuePaise):'—';
       if(unrealized)unrealized.textContent=fresh?signedMoney(data.unrealizedPnlPaise):'—';
       const updated=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-      status.textContent=fresh?(data.positions.length+' open F&O position(s) · Fresh Upstox option quotes · Updated '+updated+' · Auto-refresh 10 sec'):'Option valuation unavailable · '+(data.valuationStatus||'quote not fresh');
+      status.textContent=data.stalePositions>0?(data.positions.length+' open F&O position(s) · Last-traded price unavailable for '+data.stalePositions+' position(s); positions remain listed for exit when quotes return.'):(fresh?(data.positions.length+' open F&O position(s) · '+(data.valuationStatus==='last_traded'?'Last traded prices (market closed)':'Fresh Upstox quotes')+' · Updated '+updated+' · Auto-refresh 10 sec'):'Option valuation unavailable · '+(data.valuationStatus||'price unavailable'));
     }catch(error){
       if(request===derivativePortfolioRequest&&connector.getUserId()===uid){
         status.textContent=error.message||'Derivative portfolio unavailable';
         if(marketValue)marketValue.textContent='—';
         if(unrealized)unrealized.textContent='—';
-        body.querySelectorAll('tr').forEach(tr=>{if(!tr.querySelector('td[colspan]'))tr.remove();});
-        tableMessage(body,7,'Live option valuation unavailable. Refresh after your Upstox quote is available.');
+        if(!body.querySelector('tr'))tableMessage(body,7,'Open option positions could not be refreshed. Existing position records are preserved; retry when your Upstox connection is available.');
       }
     }finally{
       derivativePortfolioLoading=false;
@@ -398,7 +397,7 @@
         const unavailable=document.createElement('small');unavailable.className='position-action-note';unavailable.textContent='F&O Stop Loss / Target not enabled';actions.append(unavailable);
         tr.append(actions);body.append(tr);
       });
-      status.textContent=data.stalePositions>0?'Stale/unavailable quotes for '+data.stalePositions+' of '+data.positions.length+' futures positions. Aggregate unrealized P&L and equity are withheld until every quote is fresh. Margin shown is the entry reservation estimate.':data.marginStatus==='entry_estimate'?'Fresh futures quotes · Margin shown is the entry reservation estimate.':'No open futures positions.';
+      status.textContent=data.stalePositions>0?'Last-traded price unavailable for '+data.stalePositions+' of '+data.positions.length+' futures positions.':data.valuationStatus==='last_traded'?'Market closed · P&L uses latest available futures traded prices. Margin shown is the entry reservation estimate.':data.marginStatus==='entry_estimate'?'Fresh futures quotes · Margin shown is the entry reservation estimate.':'No open futures positions.';
     }catch(error){if(request===futuresPortfolioRequest&&connector.getUserId()===uid)status.textContent=error.message||'Futures portfolio unavailable';}
   }
   let combinedPortfolioRequest=0;
@@ -422,11 +421,11 @@
       if(request!==combinedPortfolioRequest||connector.getUserId()!==uid)return;
       const failed=responses.findIndex(response=>!response.ok);
       if(failed>=0)throw new Error(data[failed]?.error||'One portfolio segment could not be valued.');
-      const fresh=x=>['fresh','no_open_positions'].includes(x?.valuationStatus)&&!(Number(x?.stalePositions)>0);
+      const fresh=x=>['fresh','last_traded','no_open_positions'].includes(x?.valuationStatus)&&!(Number(x?.stalePositions)>0);
       if(!data.every(fresh)){
         value.textContent='—';
         const stale=data.map((x,i)=>!fresh(x)?['Delivery','Intraday','Options','Futures'][i]:null).filter(Boolean);
-        status.textContent='Combined P&L withheld: fresh quotes required for '+stale.join(', ')+'. Individual segment values remain below.';
+        status.textContent='Combined P&L withheld: a valid last-traded price is unavailable for '+stale.join(', ')+'. Individual segment values remain below.';
         return;
       }
       const total=[0,1,2,3].reduce((sum,index)=>sum+Number(data[index].unrealizedPnlPaise||0),0);
@@ -434,7 +433,7 @@
       value.textContent=signedMoney(total);
       value.dataset.pnl=total>0?'positive':total<0?'negative':'flat';
       const updated=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-      status.textContent='Delivery + Intraday stocks + Options + Futures · All quotes fresh · Updated '+updated;
+      status.textContent='Delivery + Intraday stocks + Options + Futures · '+(data.some(x=>x.valuationStatus==='last_traded')?'Latest available traded prices':'All quotes fresh')+' · Updated '+updated;
     }catch(error){
       if(request===combinedPortfolioRequest&&connector.getUserId()===uid){
         value.textContent='—';

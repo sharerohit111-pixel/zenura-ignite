@@ -10,11 +10,12 @@ test("values long option market value and unrealized P&L",()=>{
  const r=calculateDerivativePortfolio({positions:[pos()],quotes:[quote()],now});
  assert.equal(r.marketValuePaise,175000);assert.equal(r.positions[0].marketValuePaise,175000);assert.equal(r.unrealizedPnlPaise,50000);assert.equal(r.reservedMarginPaise,0);
 });
-test("values short option signed P&L and requires margin snapshot",()=>{
+test("values short option signed P&L without requiring a live margin snapshot",()=>{
  const p=pos({netQuantity:-25});
- assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote()],now}),/margin snapshot/);
- const r=calculateDerivativePortfolio({positions:[p],quotes:[quote()],marginSnapshots:[margin()],now});
- assert.equal(r.marketValuePaise,-175000);assert.equal(r.unrealizedPnlPaise,-50000);assert.equal(r.reservedMarginPaise,150000);
+ const r=calculateDerivativePortfolio({positions:[p],quotes:[quote()],now});
+ assert.equal(r.marketValuePaise,-175000);assert.equal(r.unrealizedPnlPaise,-50000);assert.equal(r.reservedMarginPaise,null);
+ const withMargin=calculateDerivativePortfolio({positions:[p],quotes:[quote()],marginSnapshots:[margin()],now});
+ assert.equal(withMargin.reservedMarginPaise,150000);
 });
 test("futures exclude notional market value but mark P&L and margin",()=>{
  const p=pos({instrumentType:"FUT",netQuantity:50,averagePricePaise:10000});
@@ -27,16 +28,20 @@ test("long option unrealized P&L uses exact entry cost basis including fees",()=
  assert.equal(r.unrealizedPnlPaise,13854);
  assert.equal(r.positions[0].costBasisPaise,83646);
 });
-test("rejects stale, future-dated and missing quotes",()=>{
+test("accepts last-traded quotes after close but rejects future-dated and missing quotes",()=>{
  const p=pos();
- assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[],now}),/fresh quote/);
- assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({observedAtMs:now-15001})],now}),/stale/);
- assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({observedAtMs:now+1})],now}),/stale/);
+ assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[],now}),/last-traded quote/);
+ const delayed=calculateDerivativePortfolio({positions:[p],quotes:[quote({observedAtMs:now-3600000})],now});
+ assert.equal(delayed.unrealizedPnlPaise,50000);
+ assert.equal(delayed.positions[0].valuationStatus,"last_traded");
+ assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({observedAtMs:now+1})],now}),/future-dated/);
 });
-test("rejects stale or missing margin for short options and futures",()=>{
+test("keeps derivative P&L available when broker margin snapshot is absent or stale",()=>{
  for(const p of [pos({netQuantity:-25}),pos({instrumentType:"FUT"})]){
-  assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({instrumentKey:p.instrumentKey})],now}),/margin snapshot/);
-  assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({instrumentKey:p.instrumentKey})],marginSnapshots:[margin({observedAtMs:now-30001})],now}),/margin snapshot/);
+  const r=calculateDerivativePortfolio({positions:[p],quotes:[quote({instrumentKey:p.instrumentKey})],now});
+  assert.equal(typeof r.unrealizedPnlPaise,"number");
+  assert.equal(r.reservedMarginPaise,null);
+  assert.equal(r.marginStatus,"unavailable_or_stale");
  }
 });
 test("rejects duplicate positions, duplicate quotes and unsafe totals",()=>{
