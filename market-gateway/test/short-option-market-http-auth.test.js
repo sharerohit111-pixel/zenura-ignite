@@ -255,6 +255,7 @@ test("Fresh authenticated Short Options MARKET BUY and SELL HTTP requests use se
     assert.equal(settlements.length,2);
     assert.deepEqual(settlements.map(call=>call.args.p_side),["SELL","BUY"]);
     assert.ok(settlements.every(call=>call.args.p_execution_price_paise===1250));
+    assert.ok(settlements.every(call=>call.args.p_product==="D"),"selected Delivery product must reach the atomic ledger RPC");
     assert.equal(settlements[0].args.p_open_margin_paise,50000);
     assert.equal(settlements[1].args.p_open_margin_paise,0);
     assert.equal(calls.provider.filter(call=>call.url.includes("/v2/charges/margin")).length,1,
