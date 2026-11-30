@@ -397,7 +397,8 @@
     const authenticated=!!connector?.getIdToken&&!!connector?.getUserId?.();
     const allowed=!paperOrderSubmitting&&cashEquity&&authenticated&&!!gateway;
     paperBuy.disabled=!allowed;paperSell.disabled=!allowed;
-    if(allowed&&/^Sign in to place a private paper order\.?$/.test(paperOrderStatus.textContent.trim())){
+    if(allowed&&(/^(?:Sign in to place a private paper order\.?|Select an NSE\/BSE cash-equity instrument to use this BUY\/SELL ticket\.)$/.test(paperOrderStatus.textContent.trim())
+      ||paperOrderStatus.textContent.trim()==='Your market session is not ready. Sign in again to place a private paper order.')){
       paperOrderStatus.textContent='Ready · '+(selected.trading_symbol||selected.name||selected.instrument_key)+' · Paper order only. Verify the live quote before buying or selling.';
     }else if(!paperOrderSubmitting&&!allowed&&selected&&cashEquity&&!authenticated){
       paperOrderStatus.textContent='Your market session is not ready. Sign in again to place a private paper order.';
