@@ -34,3 +34,19 @@ test("pending LIMIT order workspaces retain their existing cancellation actions"
   assert.match(futures, /\/paper\/futures\/orders\//);
   assert.match(options, /\/paper\/derivative\/limit-orders\//);
 });
+
+test("Short Options fills refresh cash, margin, portfolio, combined P&L and F&O history", () => {
+  const stocks = fs.readFileSync(path.join(root, "markets/stocks/stocks.js"), "utf8");
+  const terminal = fs.readFileSync(path.join(root, "markets/stocks/option-chain-terminal.js"), "utf8");
+  const gateway = fs.readFileSync(path.join(root, "market-gateway/supabase-server.js"), "utf8");
+  assert.match(terminal, /zenura:paper-order-settled/);
+  assert.match(stocks, /window\.addEventListener\('zenura:paper-order-settled',\(\)=>refreshPaperViews\(\)\)/);
+  assert.match(stocks, /refreshPaperViews\(\)\{await Promise\.all\(\[loadPaperAccount\(\)/);
+  assert.match(gateway, /availableCashPaise:availablePaperCash\(data\)/);
+  assert.match(stocks, /Available '\+inrPaise\(data\.availableCashPaise\)\+' · Reserved margin '/);
+});
+
+test("Short Options exit failures report in the Options status region", () => {
+  const stocks = fs.readFileSync(path.join(root, "markets/stocks/stocks.js"), "utf8");
+  assert.match(stocks, /\['OPTIONS','SHORT_OPTIONS'\]\.includes\(position\.asset\)\?optionStatus:futuresOrderStatus/);
+});
