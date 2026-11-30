@@ -39,7 +39,7 @@ test("Short Options pending retries are account-scoped and migrate only the matc
   const {readFile}=await import("node:fs/promises");
   const source=await readFile(new URL("./option-chain-terminal.js",import.meta.url),"utf8");
   assert.match(source,/const shortPendingKey=pendingStorageKey\+":short:"\+uid;/);
-  assert.match(source,/legacyPending\?\.fingerprint\?\.startsWith\(uid\+"\\\|"\)/);
+  assert.ok(source.includes('legacyPending?.fingerprint?.startsWith(uid+"|")'));
   assert.match(source,/sessionStorage\.setItem\(shortPendingKey,JSON\.stringify\(pending\)\)/);
   assert.match(source,/sessionStorage\.removeItem\(legacyShortPendingKey\)/);
 });
