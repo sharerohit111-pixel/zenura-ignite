@@ -20,6 +20,24 @@ BEGIN
     END IF;
   END LOOP;
 
+  IF NOT has_table_privilege('service_role','public.upstox_connection_controls','SELECT') THEN
+    RAISE EXCEPTION 'service_role is missing private SELECT on upstox_connection_controls';
+  END IF;
+  IF has_table_privilege('authenticated','public.upstox_connection_controls','SELECT')
+     OR has_table_privilege('anon','public.upstox_connection_controls','SELECT') THEN
+    RAISE EXCEPTION 'Client roles must not read private Upstox connection controls';
+  END IF;
+
+  IF to_regclass('public.paper_option_limit_orders') IS NOT NULL THEN
+    IF NOT has_table_privilege('service_role','public.paper_option_limit_orders','INSERT')
+       OR NOT has_table_privilege('service_role','public.paper_option_limit_orders','UPDATE')
+       OR NOT has_table_privilege('service_role','public.paper_option_limit_fills','INSERT')
+       OR has_table_privilege('service_role','public.paper_option_limit_fills','UPDATE')
+       OR has_table_privilege('service_role','public.paper_option_limit_fills','DELETE') THEN
+      RAISE EXCEPTION 'Options LIMIT server grants violate order-write / append-only fill policy';
+    END IF;
+  END IF;
+
   -- Browser users intentionally retain RLS-scoped SELECT on their own orders and
   -- equity positions. Provider connections and worker state stay server-only.
   FOREACH v_table IN ARRAY ARRAY[
