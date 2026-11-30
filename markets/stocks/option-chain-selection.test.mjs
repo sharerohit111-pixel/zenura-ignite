@@ -1,0 +1,26 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import selection from "./option-chain-selection.js";
+
+test("normalizes symbol aliases without punctuation or spaces",()=>{
+  assert.equal(selection.normalize("Nifty 50"),"NIFTY50");
+  assert.equal(selection.normalize("BANK-NIFTY"),"BANKNIFTY");
+});
+
+test("auto-selects the best exact NSE index match",()=>{
+  const bank={segment:"NSE_INDEX",trading_symbol:"BANKNIFTY",instrument_key:"NSE_INDEX|Nifty Bank"};
+  const sector={segment:"NSE_INDEX",trading_symbol:"NIFTY IT",instrument_key:"NSE_INDEX|Nifty IT"};
+  assert.equal(selection.findBestUnderlying([sector,bank],"BANKNIFTY"),bank);
+});
+
+test("prefers the shortest NSE index prefix when the provider uses a display suffix",()=>{
+  const nifty={segment:"NSE_INDEX",trading_symbol:"NIFTY 50",instrument_key:"NSE_INDEX|Nifty 50"};
+  const it={segment:"NSE_INDEX",trading_symbol:"NIFTY IT",instrument_key:"NSE_INDEX|Nifty IT"};
+  assert.equal(selection.findBestUnderlying([it,nifty],"NIFTY"),nifty);
+});
+
+test("never auto-selects a derivative contract or an unrelated instrument",()=>{
+  const option={segment:"NSE_FO",trading_symbol:"NIFTY 26000 CE"};
+  const unrelated={segment:"NSE_EQ",trading_symbol:"RELIANCE"};
+  assert.equal(selection.findBestUnderlying([option,unrelated],"NIFTY"),null);
+});
