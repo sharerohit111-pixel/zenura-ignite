@@ -255,7 +255,7 @@
       headers:{Authorization:"Bearer "+token,Accept:"application/json"},
       cache:"no-store",signal:AbortSignal.timeout(15000)
     });
-    if(!response.ok)throw new Error("Historical candles unavailable ("+response.status+").");
+    if(!response.ok){const failure=await response.json().catch(()=>({}));throw new Error(failure.error||"Historical candles unavailable ("+response.status+").");}
     const payload=await response.json();
     if(context!==current)return callback([],{forward:false,backward:false});
     let bars=normalizeBars(payload.data?.candles||[]);
