@@ -329,14 +329,13 @@
       if(marketValue)marketValue.textContent=fresh?inrPaise(data.marketValuePaise):'—';
       if(unrealized)unrealized.textContent=fresh?signedMoney(data.unrealizedPnlPaise):'—';
       const updated=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-      status.textContent=fresh?(data.positions.length+' open F&O position(s) · '+(data.valuationStatus==='last_traded'?'Last traded prices (market closed)':'Fresh Upstox quotes')+' · Updated '+updated+' · Auto-refresh 10 sec'):'Option valuation unavailable · '+(data.valuationStatus||'price unavailable');
+      status.textContent=data.stalePositions>0?(data.positions.length+' open F&O position(s) · Last-traded price unavailable for '+data.stalePositions+' position(s); positions remain listed for exit when quotes return.'):(fresh?(data.positions.length+' open F&O position(s) · '+(data.valuationStatus==='last_traded'?'Last traded prices (market closed)':'Fresh Upstox quotes')+' · Updated '+updated+' · Auto-refresh 10 sec'):'Option valuation unavailable · '+(data.valuationStatus||'price unavailable'));
     }catch(error){
       if(request===derivativePortfolioRequest&&connector.getUserId()===uid){
         status.textContent=error.message||'Derivative portfolio unavailable';
         if(marketValue)marketValue.textContent='—';
         if(unrealized)unrealized.textContent='—';
-        body.querySelectorAll('tr').forEach(tr=>{if(!tr.querySelector('td[colspan]'))tr.remove();});
-        tableMessage(body,7,'Live option valuation unavailable. Refresh after your Upstox quote is available.');
+        if(!body.querySelector('tr'))tableMessage(body,7,'Open option positions could not be refreshed. Existing position records are preserved; retry when your Upstox connection is available.');
       }
     }finally{
       derivativePortfolioLoading=false;
