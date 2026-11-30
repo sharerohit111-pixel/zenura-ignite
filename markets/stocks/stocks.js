@@ -158,6 +158,69 @@
   const paperMarketValue=document.getElementById('paper-market-value'),paperUnrealized=document.getElementById('paper-unrealized'),paperEquity=document.getElementById('paper-equity'),paperPortfolioStatus=document.getElementById('paper-portfolio-status'),paperPositions=document.getElementById('paper-positions'),paperHistory=document.getElementById('paper-history'),paperRefresh=document.getElementById('refresh-paper-portfolio'),paperHistoryMore=document.getElementById('paper-history-more'),paperHistoryStatus=document.getElementById('paper-history-status');
   function tableMessage(body,columns,message){body.textContent='';const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=columns;td.textContent=message;tr.append(td);body.append(tr);}
   function signedMoney(value){const n=Number(value||0);return (n>0?'+':n<0?'−':'')+inrPaise(Math.abs(n));}
+  let currentProtectiveOrders=[];
+  async function submitPositionExit(position,button){
+    if(button?.disabled)return;
+    if(!window.confirm('Exit the full '+(position.tradingSymbol||position.instrumentKey)+' position at the current verified Upstox market quote?'))return;
+    if(button){button.disabled=true;button.textContent='EXITING…';}
+    const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
+    try{
+      if(!gateway||!uid||!connector?.getIdToken)throw new Error('Sign in and connect your Upstox account before exiting a position.');
+      if(!window.crypto?.randomUUID)throw new Error('Secure order identity is unavailable in this browser.');
+      const token=await connector.getIdToken();if(connector.getUserId()!==uid)throw new Error('Account changed. Sign in again before retrying.');
+      const key=position.instrumentKey,quantity=Math.abs(Number(position.quantity??position.netQuantity));
+      if(!key||!Number.isSafeInteger(quantity)||quantity<1)throw new Error('Position quantity or contract identity is invalid; exit was blocked.');
+      let url,body;
+      if(position.asset==='EQUITY'){
+        const active=currentProtectiveOrders.find(x=>x.instrumentKey===key&&x.product===position.product&&['ACTIVE','TRIGGERED'].includes(x.status));
+        if(active)throw new Error('Cancel the active Stop Loss / Target first to release its reserved shares, then retry EXIT.');
+        url='/paper/orders';body={instrument_key:key,side:'SELL',quantity,product:position.product,order_type:'MARKET',idempotency_key:window.crypto.randomUUID()};
+      }else if(position.asset==='OPTIONS'){
+        if(Number(position.netQuantity??position.quantity)<=0)throw new Error('Only a long CE/PE position can be exited by the supported Options SELL flow.');
+        const lotSize=Number(position.lotSize),lots=quantity/lotSize;
+        if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1)throw new Error('Verified Options lot size is missing or position quantity is not a whole number of lots.');
+        url='/paper/derivative/orders';body={instrument_key:key,side:'SELL',lots,order_type:'MARKET',idempotency_key:window.crypto.randomUUID()};
+      }else if(position.asset==='FUTURES'){
+        const lotSize=Number(position.lotSize),lots=quantity/lotSize,net=Number(position.netQuantity);
+        if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1||!Number.isSafeInteger(net)||net===0)throw new Error('Verified Futures lot size or signed position quantity is invalid.');
+        url='/paper/futures/orders';body={instrument_key:key,side:net>0?'SELL':'BUY',lots,product:position.product,order_type:'MARKET',idempotency_key:window.crypto.randomUUID()};
+      }else throw new Error('Unsupported position type.');
+      const response=await fetch(gateway+url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body),cache:'no-store'});
+      const data=await response.json().catch(()=>({}));
+      if(connector.getUserId()!==uid)throw new Error('Account changed while the exit was processing. Reopen the original account to verify its result.');
+      if(!response.ok)throw new Error(data.error||'Paper exit order was rejected.');
+      if(data.simulationOnly!==true||typeof data.orderId!=='string')throw new Error('Exit response failed the Paper Trading verification check.');
+      const status=position.asset==='EQUITY'?paperOrderStatus:position.asset==='OPTIONS'?optionStatus:futuresOrderStatus;
+      if(status)status.textContent='EXIT '+(data.status||'accepted')+' · '+(position.tradingSymbol||key)+' · Simulated only.';
+      await loadPaperAccount();await refreshPaperViews();
+    }catch(error){
+      const status=position.asset==='EQUITY'?paperOrderStatus:position.asset==='OPTIONS'?optionStatus:futuresOrderStatus;
+      if(status)status.textContent=error.message||'Paper position exit failed.';
+    }finally{if(button){button.disabled=false;button.textContent='EXIT';}}
+  }
+  async function createPositionProtection(position,triggerType,button){
+    if(button?.disabled)return;
+    if(position.asset!=='EQUITY')return;
+    const raw=window.prompt((triggerType==='STOP_LOSS'?'Stop Loss':'Target')+' price in ₹ per share:');
+    if(raw===null)return;
+    const rupees=Number(raw),triggerPricePaise=Math.round(rupees*100);
+    if(!Number.isFinite(rupees)||rupees<=0||!Number.isSafeInteger(triggerPricePaise)||triggerPricePaise<1){paperPortfolioStatus.textContent='Enter a valid positive trigger price.';return;}
+    const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
+    if(!uid||!connector?.getIdToken)return;
+    if(button){button.disabled=true;button.textContent='SAVING…';}
+    try{
+      const token=await connector.getIdToken();if(connector.getUserId()!==uid)throw new Error('Account changed. Sign in again.');
+      const response=await fetch(gateway+'/paper/protective-orders',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({order_id:window.crypto.randomUUID(),instrument_key:position.instrumentKey,product:position.product,trigger_type:triggerType,trigger_price_paise:triggerPricePaise,quantity:position.quantity}),cache:'no-store'});
+      const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Protective order could not be created.');
+      paperPortfolioStatus.textContent=triggerType+' created for '+(position.tradingSymbol||position.instrumentKey)+' · '+inrPaise(triggerPricePaise)+' · Paper only.';
+      await loadProtectiveOrders();await refreshPaperViews();
+    }catch(error){paperPortfolioStatus.textContent=error.message||'Protective order failed.';}
+    finally{if(button){button.disabled=false;button.textContent=triggerType==='STOP_LOSS'?'STOP LOSS':'TARGET';}}
+  }
+  function positionActionButton(label,handler,disabled=false){
+    const button=document.createElement('button');button.type='button';button.className='position-action-button';button.textContent=label;button.disabled=disabled;
+    button.addEventListener('click',()=>handler(button));return button;
+  }
   let paperPortfolioRequest=0;
   async function loadPaperPortfolio(){
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++paperPortfolioRequest;
