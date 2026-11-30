@@ -45,7 +45,7 @@ test("GET /paper/derivatives/portfolio preserves open positions without broker q
   assert.equal(response.headers["cache-control"],"private, no-store");
   assert.equal(response.body.positions.length,1);
   assert.equal(response.body.positions[0].instrumentKey,POSITION.instrument_key);
-  assert.equal(response.body.positions[0].tradingSymbol,POSITION.instrument_key);
+  assert.equal(response.body.positions[0].tradingSymbol,POSITION.trading_symbol);
   assert.equal(response.body.positions[0].netQuantity,-25);
   assert.equal(response.body.positions[0].valuationStatus,"stale_or_unavailable");
   assert.equal(response.body.positions[0].marketPricePaise,null);
