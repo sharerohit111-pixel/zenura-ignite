@@ -78,3 +78,17 @@ test("mobile chart lifecycle rechecks size after viewport and page restoration",
   assert.match(source, /if\(!event\.persisted\)destroy\(\)/,
     "bfcache pagehide must preserve the chart instance");
 });
+
+test("registers the KLineChart v10 loader after symbol and period and always resolves load failures", () => {
+  const source = readFileSync("markets/stocks/chart-engine.js", "utf8");
+  const mountStart = source.indexOf("async function mount(options)");
+  const mountEnd = source.indexOf("function updateQuote", mountStart);
+  const mount = source.slice(mountStart, mountEnd);
+  const symbol = mount.indexOf("chart.setSymbol(");
+  const period = mount.indexOf("chart.setPeriod(");
+  const loader = mount.indexOf("chart.setDataLoader(");
+  assert.ok(symbol >= 0 && period > symbol && loader > period,
+    "KLineChart v10 requires symbol and period before its data loader");
+  assert.match(mount, /catch\(error\)\{\s*params\.callback\(\[\],false\);\s*context\?\.onError\?\.\(error\);\s*\}/,
+    "a failed REST request must complete getBars with an empty result and surface the error");
+});
