@@ -31,3 +31,44 @@ test("Short Options MARKET route never trusts client-supplied execution price or
   assert.match(route,/if\(side==="SELL"\)[\s\S]*?requiredMarginPaise/);
   assert.match(route,/let openMarginPaise=0/);
 });
+
+
+test("Short Options idempotency binds product mode and replays before session/provider work",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  assert.ok(start>=0&&end>start);
+  const route=gateway.slice(start,end);
+  const fingerprint=route.indexOf("makeOrderFingerprint({instrumentKey,side,quantity:metadata.quantity,product})");
+  const priorLookup=route.indexOf('.from("paper_short_option_orders")');
+  const session=route.indexOf("loadVerifiedExchangeSession");
+  const token=route.indexOf("getUpstoxAccessToken(user.id)");
+  assert.ok(fingerprint>=0&&priorLookup>fingerprint&&session>priorLookup&&token>session,
+    "idempotency lookup must precede session and provider calls");
+  assert.match(route,/prior\.request_fingerprint!==fingerprint/);
+});
+
+test("Short Options BUY close does not request opening margin; SELL open requires it before atomic settlement",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  const route=gateway.slice(start,end);
+  const margin=route.indexOf('if(side==="SELL")');
+  const settlement=route.indexOf('serviceDb.rpc("execute_paper_short_option_market_order"');
+  assert.ok(margin>=0&&settlement>margin);
+  assert.match(route,/let openMarginPaise=0/);
+  assert.match(route,/if\(!Number\.isSafeInteger\(openMarginPaise\)\|\|openMarginPaise<1\)/);
+  assert.match(route,/p_open_margin_paise:openMarginPaise/);
+  assert.match(route,/p_quote_timestamp_ms:normalized\.tradeTimeMs/);
+  assert.match(route,/normalized\.tradeTimeMs>nowMs/);
+});
+
+test("Short Options MARKET endpoint remains paper-only and excludes LIMIT/protective execution",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  const route=gateway.slice(start,end);
+  assert.match(route,/simulationOnly:true/);
+  assert.doesNotMatch(route,/fetch\(["']https:\/\/api\.upstox\.com\/v2\/order/);
+  assert.doesNotMatch(route,/PAPER_.*WORKER_ENABLED/);
+});
