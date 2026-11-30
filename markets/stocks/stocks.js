@@ -146,7 +146,7 @@
     activePaperOrderType=type==='LIMIT'?'LIMIT':'MARKET';
     paperOrderTypeButtons.forEach(button=>{const active=button.dataset.orderType===activePaperOrderType;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
     if(paperLimitPrice){paperLimitPrice.disabled=activePaperOrderType!=='LIMIT';paperLimitPrice.closest('label')?.toggleAttribute('hidden',activePaperOrderType!=='LIMIT');}
-    if(paperLimitNotice){paperLimitNotice.hidden=activePaperOrderType!=='LIMIT';paperLimitNotice.textContent=paperProductMode?.value==='INTRADAY'?'Intraday LIMIT orders are not enabled yet. Choose Delivery for a pending LIMIT paper order.':'Delivery LIMIT orders can be placed as pending paper orders while the market is closed.';}
+    if(paperLimitNotice){paperLimitNotice.hidden=activePaperOrderType!=='LIMIT';paperLimitNotice.textContent='LIMIT orders can be placed as pending paper orders. They execute only when the applicable market session and price conditions are met.';}
   }
   paperOrderTypeButtons.forEach(button=>button.addEventListener('click',()=>setPaperOrderType(button.dataset.orderType)));
   paperProductMode?.addEventListener('change',()=>setPaperOrderType(activePaperOrderType));
@@ -484,7 +484,6 @@
     const orderType=activePaperOrderType;
     const limitPricePaise=orderType==='LIMIT'?Math.round(Number(paperLimitPrice?.value)*100):null;
     if(orderType==='LIMIT'&&(!Number.isSafeInteger(limitPricePaise)||limitPricePaise<1)){paperOrderStatus.textContent='Enter a valid LIMIT price greater than zero.';return;}
-    if(orderType==='LIMIT'&&product==='INTRADAY'){paperOrderStatus.textContent='Intraday LIMIT worker is not enabled. Choose Delivery for a pending LIMIT order.';return;}
     if(orderType==='MARKET'&&!isIndianMarketSessionOpen()){window.alert('Indian stock market is currently closed. MARKET orders cannot be placed now. Select LIMIT to place a pending Delivery paper order.');paperOrderStatus.textContent='Market closed · Choose LIMIT for a pending Delivery paper order.';return;}
     const fingerprintPayload={instrument_key:instrumentKey,side,quantity:qty,order_type:orderType,product,...(orderType==='LIMIT'?{limit_price_paise:limitPricePaise}:{})};
     const fingerprint=JSON.stringify(fingerprintPayload);
