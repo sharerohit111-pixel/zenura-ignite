@@ -138,7 +138,8 @@
       if(!data.expiries?.length){
         const option=document.createElement("option");option.value="";option.textContent="No expiry available for this underlying";expiry.append(option);
         clearChain("No upcoming option contracts were returned for this underlying.");
-        setStatus("No option expiry is available for this instrument. Choose a main index or an F&O-eligible stock.","error");return;
+        setFeed("UNAVAILABLE","error");
+        setStatus("Upstox returned no active CE/PE contracts for "+(selectedUnderlying?.trading_symbol||selectedUnderlying?.name||key)+". Retry contract refresh or choose another expiry.","error");return;
       }
       expiry.value=data.expiries[0];
       setStatus(contracts.length+" verified CE/PE contracts · "+data.expiries.length+" expiry dates available.");
@@ -352,7 +353,7 @@
   root.querySelectorAll("[data-oc-symbol]").forEach(button=>button.addEventListener("click",()=>{query.value=button.dataset.ocSymbol;searchUnderlying(query.value);}));
   expiry.addEventListener("change",()=>{selectedOption=null;$("oc-quick-actions").hidden=true;loadChain();});
   range.addEventListener("change",renderChain);display.addEventListener("change",renderChain);
-  refresh.addEventListener("click",()=>loadChain());
+  refresh.addEventListener("click",()=>{if(selectedUnderlying)loadContracts();});
   $("oc-quick-close").addEventListener("click",()=>{$("oc-quick-actions").hidden=true;selectedOption=null;renderChain();});
   $("oc-buy").addEventListener("click",()=>submitPaperOrder("BUY"));
   $("oc-sell").addEventListener("click",()=>submitPaperOrder("SELL"));
