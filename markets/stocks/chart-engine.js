@@ -92,9 +92,9 @@
     const date=dateFromTimestamp(timestamp,0);
     if(period.type==="day")return Date.parse(date+"T00:00:00+05:30");
     if(period.type==="week"){
-      const local=new Date(date+"T00:00:00+05:30");
-      const weekday=new Date(local.getTime()+330*60000).getUTCDay();
-      const monday=new Date(local.getTime()-((weekday+6)%7)*86400000);
+      const localUtc=Date.parse(date+"T00:00:00Z");
+      const weekday=new Date(localUtc).getUTCDay();
+      const monday=new Date(localUtc-((weekday+6)%7)*86400000);
       const key=[monday.getUTCFullYear(),String(monday.getUTCMonth()+1).padStart(2,"0"),String(monday.getUTCDate()).padStart(2,"0")].join("-");
       return Date.parse(key+"T00:00:00+05:30");
     }
