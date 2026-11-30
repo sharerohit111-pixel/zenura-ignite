@@ -1226,15 +1226,15 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
     if(positions.length>50)throw Object.assign(new Error("Derivative portfolio contains more than 50 open positions; valuation stopped."),{status:409});
     await ensureInstrumentCacheAvailable();
     const instrumentByKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
-    const {token}=await getUpstoxAccessToken(user.id),keys=positions.map(p=>p.instrumentKey);
+    const {token}=await getUpstoxAccessToken(user.id),keys=[...new Set(positions.map(p=>p.instrumentKey))];
     const upstream=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
     const payload=await readProviderJson(upstream);
     if(!upstream.ok)throw upstoxHttpError(upstream);
     const quotes=[];
-    for(const p of positions){
-      const entry=findMarketQuoteEntry(payload,p.instrumentKey);
-      const q=normalizeProviderQuote(entry,p.instrumentKey,{maxAgeMs:15000});
-      quotes.push({instrumentKey:p.instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
+    for(const instrumentKey of keys){
+      const entry=findMarketQuoteEntry(payload,instrumentKey);
+      const q=normalizeProviderQuote(entry,instrumentKey,{maxAgeMs:15000});
+      quotes.push({instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
     }
     const now=Date.now();
     const marginSnapshots=shortPositions.map(position=>({
@@ -1242,9 +1242,9 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
       observedAtMs:now,source:"paper_short_option_ledger_reserved_margin"
     }));
     const valuation=calculateDerivativePortfolio({positions,quotes,marginSnapshots,now});
-    const enrichedPositions=valuation.positions.map(position=>{
+    const enrichedPositions=valuation.positions.map((position,index)=>{
       const instrument=instrumentByKey.get(position.instrumentKey);
-      const source=positions.find(item=>item.instrumentKey===position.instrumentKey);
+      const source=positions[index];
       return {...position,asset:source?.asset||"OPTIONS",product:source?.product??null,
         tradingSymbol:instrument?.trading_symbol||instrument?.name||position.instrumentKey,
         exchange:instrument?.exchange||null,expiry:instrument?.expiry??null,
