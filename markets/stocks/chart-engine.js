@@ -287,9 +287,22 @@
     else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
     callback(bars,{forward:type==="forward"&&bars.length>=500,backward:type==="backward"&&bars.length>=500});
   }
+  function scheduleChartResize(){
+    if(!chart||!container)return;
+    root.requestAnimationFrame(()=>{
+      root.requestAnimationFrame(()=>{
+        if(!chart||!container||!container.isConnected)return;
+        const rect=container.getBoundingClientRect();
+        if(rect.width>0&&rect.height>0){
+          try{chart.resize();}catch(error){console.warn("Chart resize deferred:",error);}
+        }
+      });
+    });
+  }
   function setTheme(theme){
     activeTheme=theme==="light"?"light":"dark";
     if(chart)chart.setStyles(chartStyles(activeTheme,activeChartType));
+    scheduleChartResize();
   }
   async function mount(options){
     const lib=await loadLibrary();
@@ -306,7 +319,7 @@
       registerCustomOverlays(lib);
       chart.setStyles(chartStyles(activeTheme,activeChartType));
       chart.createIndicator("VOL");activeIndicators.add("VOL");
-      const observer=new ResizeObserver(()=>{try{chart?.resize();}catch(_){}});
+      const observer=new ResizeObserver(scheduleChartResize);
       observer.observe(container);
       container.__zenuraResizeObserver=observer;
     }
@@ -336,6 +349,10 @@
     await loadPreferences();
     await loadSavedDrawings();
     await loadTemplates();
+    // Mobile WebViews can report a zero/stale canvas size during first paint or
+    // while restoring a PWA page. Resize after layout has settled, not only when
+    // ResizeObserver happens to fire.
+    scheduleChartResize();
     return chart;
   }
   function updateQuote(quote){
@@ -466,6 +483,10 @@
     chart=null;container=null;context=null;barCallback=null;lastBar=null;
   }
   document.addEventListener("zenura-chart-theme-change",event=>setTheme(event.detail?.theme));
+  window.addEventListener("resize",scheduleChartResize,{passive:true});
+  window.addEventListener("orientationchange",scheduleChartResize,{passive:true});
+  window.addEventListener("pageshow",scheduleChartResize);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")scheduleChartResize();});
   window.addEventListener("zenura-market-auth-ready",event=>{if(!event.detail?.signedIn)destroy();});
   window.addEventListener("pagehide",destroy,{once:true});
   document.getElementById("chart-type-select")?.addEventListener("change",event=>setChartType(event.target.value));
