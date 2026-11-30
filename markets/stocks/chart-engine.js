@@ -278,6 +278,9 @@
     if(!container||container!==options.container){
       if(chart){try{lib.dispose(container);}catch(_){}}
       container=options.container;
+      // The DOM node can survive an auth sign-out/sign-in cycle while its chart
+      // instance is disposed. Reset the per-instance loader marker before init.
+      container.__zenuraDataLoaderReady=false;
       container.classList.add("zenura-pro-chart");
       container.textContent="";
       chart=lib.init(container);
@@ -439,6 +442,7 @@
   }
   function destroy(){
     if(container?.__zenuraResizeObserver)container.__zenuraResizeObserver.disconnect();
+    if(container)container.__zenuraDataLoaderReady=false;
     if(chart&&root.klinecharts){try{root.klinecharts.dispose(container);}catch(_){}}
     chart=null;container=null;context=null;barCallback=null;lastBar=null;
   }
