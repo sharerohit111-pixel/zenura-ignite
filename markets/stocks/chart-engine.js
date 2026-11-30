@@ -335,6 +335,10 @@
       });
       container.__zenuraDataLoaderReady=true;
     }
+    // Force one initialization pass after symbol, period and loader are all
+    // registered. This also recovers charts that mounted while their container
+    // was being restored by the mobile PWA/webview.
+    if(typeof chart.resetData==="function")chart.resetData();
     await loadPreferences();
     await loadSavedDrawings();
     await loadTemplates();
