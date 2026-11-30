@@ -53,6 +53,7 @@ const {isUsableUpstoxTokenResponse}=require("../functions/lib/upstox-token-respo
 const {isUsableUpstoxOAuthCallback}=require("../functions/lib/upstox-oauth-callback-input");
 const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertUserBrokerFeedsEnabled,userBrokerFeedsEnabled}=require("./lib/user-broker-feed-gate");
+const {marketDataRightsApproval}=require("./lib/market-data-rights-gate");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
 const {createRuntimeMarketFeedWebSocketTicketStore}=require("./lib/market-feed-websocket-ticket-store");
