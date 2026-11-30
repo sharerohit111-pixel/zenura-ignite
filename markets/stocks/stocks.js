@@ -201,6 +201,9 @@
   async function createPositionProtection(position,triggerType,button){
     if(button?.disabled)return;
     if(position.asset!=='EQUITY')return;
+    if(!protectiveWorkerEnabled){paperPortfolioStatus.textContent='Equity protective execution is not enabled on this gateway; no trigger was sent.';return;}
+    if(currentProtectiveOrders.some(x=>x.instrumentKey===position.instrumentKey&&x.product===position.product&&['ACTIVE','TRIGGERED'].includes(x.status))){paperPortfolioStatus.textContent='Cancel the existing active Stop Loss / Target before creating its replacement.';return;}
+    if(!window.crypto?.randomUUID){paperPortfolioStatus.textContent='Secure protective-order identity is unavailable in this browser.';return;}
     const raw=window.prompt((triggerType==='STOP_LOSS'?'Stop Loss':'Target')+' price in ₹ per share:');
     if(raw===null)return;
     const rupees=Number(raw),triggerPricePaise=Math.round(rupees*100);
@@ -1055,7 +1058,7 @@
     price.textContent='—';title.textContent='No instrument selected';symbol.textContent='Sign in to load market data';
     setFeedStatus('SIGN IN REQUIRED','Your private market session has ended.');
     resetOptionChain('Sign in to load a private option chain.');
-    updatePaperButtons();updateFuturesMarginButton();protectiveWorkerEnabled=false;protectiveLoadSeq++;updateProtectiveButton();tableMessage(protectiveBody,8,"Sign in to view protective orders.");protectiveListStatus.textContent="Sign in required";protectiveStatus.textContent="Sign in to load protective execution status.";
+    updatePaperButtons();updateFuturesMarginButton();protectiveWorkerEnabled=false;currentProtectiveOrders=[];protectiveLoadSeq++;updateProtectiveButton();tableMessage(protectiveBody,8,"Sign in to view protective orders.");protectiveListStatus.textContent="Sign in required";protectiveStatus.textContent="Sign in to load protective execution status.";
   }
   // Track the owner of the private workspace. Supabase emits INITIAL_SESSION and
   // TOKEN_REFRESHED as well as sign-in/out events; clearing the workspace on every
