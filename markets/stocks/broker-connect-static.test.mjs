@@ -89,7 +89,7 @@ test("cash-equity selection accepts official NSE/BSE equity keys and clears stal
   assert.match(stocks, /\['NSE_EQ','BSE_EQ'\]\.includes\(segment\)/);
   assert.match(stocks, /type==='EQ'\|\|type==='EQUITY'/);
   assert.match(stocks, /const cashEquity=isCashEquityInstrument\(selected\)/);
-  assert.ok(stocks.includes("if(allowed&&/^Sign in to place a private paper order"));
+  assert.ok(stocks.includes("if(allowed&&(/^(?:Sign in to place a private paper order"));
   assert.ok(stocks.includes("paperBuy.disabled=!allowed;paperSell.disabled=!allowed"));
 });
 
