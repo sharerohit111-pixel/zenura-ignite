@@ -87,6 +87,13 @@ const ALLOWED_ORIGINS=[...new Set([
   ...(process.env.ADDITIONAL_ALLOWED_ORIGINS||"").split(","),
   ...(process.env.S_TRADE_PREVIEW_ORIGINS||"").split(",")
 ].map(x=>x.trim()).filter(Boolean))];
+function isAllowedBrowserOrigin(origin){
+  if(typeof origin!=="string")return false;
+  if(ALLOWED_ORIGINS.includes(origin))return true;
+  // Permit only this app's numbered Netlify Deploy Previews. CORS is not
+  // authentication: every API route still requires the user's Supabase JWT.
+  return /^https:\/\/deploy-preview-\d+--zenura-ignite-s-trade\.netlify\.app$/.test(origin);
+}
 const INSTRUMENTS_URL="https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz";
 const runtime=createSupabaseRuntime({
   supabaseUrl:SUPABASE_URL,publishableKey:SUPABASE_PUBLISHABLE_KEY,
@@ -96,14 +103,16 @@ const serviceDb=runtime.serviceDb;
 const app=express();
 app.use(express.json({limit:"32kb"}));
 app.use((req,res,next)=>{
-  const origin=req.get("origin");
-  if(origin&&ALLOWED_ORIGINS.includes(origin)){
-    res.set("Access-Control-Allow-Origin",origin);res.set("Vary","Origin");
-    res.set("Access-Control-Allow-Headers","Authorization, Content-Type, Accept");
+  const origin=req.get("origin"),allowed=isAllowedBrowserOrigin(origin);
+  if(origin)res.set("Vary","Origin");
+  if(allowed){
+    res.set("Access-Control-Allow-Origin",origin);
+    res.set("Access-Control-Allow-Headers","Authorization, Content-Type, Accept, apikey, x-client-info");
     res.set("Access-Control-Expose-Headers","Retry-After");
     res.set("Access-Control-Allow-Methods","GET, POST, PUT, DELETE, OPTIONS");
+    res.set("Access-Control-Max-Age","600");
   }
-  if(req.method==="OPTIONS")return res.sendStatus(origin&&ALLOWED_ORIGINS.includes(origin)?204:403);
+  if(req.method==="OPTIONS")return res.sendStatus(allowed?204:403);
   next();
 });
 let FeedResponse;
@@ -332,9 +341,19 @@ app.get("/health",(_req,res)=>res.json({
 app.get("/upstox/connection",async(req,res)=>{
   try{
     const {user}=await auth(req),connection=await getConnection(user.id);
-    const connected=connectionUsable(connection),marketDataEnabled=!!marketDataRightsApproval(process.env);
+    const connected=connectionUsable(connection);
+    const marketDataEnabled=!!marketDataRightsApproval(process.env);
+    const privateSessionFeedEnabled=userBrokerFeedsEnabled(process.env);
     res.set("Cache-Control","private, no-store");
-    res.json({connected,feedReady:connected&&marketDataEnabled,marketDataEnabled,expiresAt:connected?connection.expiresAtMs:null,status:connected?"connected":"disconnected"});
+    res.json({
+      connected,
+      feedReady:connected&&privateSessionFeedEnabled,
+      privateSessionFeedEnabled,
+      publicMarketDataEnabled:marketDataEnabled,
+      marketDataEnabled,
+      expiresAt:connected?connection.expiresAtMs:null,
+      status:connected?"connected":"disconnected"
+    });
   }catch(error){sendError(res,error,"Upstox connection status could not be loaded.");}
 });
 app.post("/upstox/oauth/start",async(req,res)=>{
