@@ -40,7 +40,7 @@ test("Short Options idempotency replays before instrument-master refresh, sessio
   assert.ok(start>=0&&end>start);
   const route=gateway.slice(start,end);
   const priorLookup=route.indexOf('.from("paper_short_option_orders")');
-  const replayFingerprint=route.indexOf("makeOrderFingerprint({instrumentKey,side,quantity:prior.quantity,product})");
+  const replayFingerprint=route.indexOf("makeOrderFingerprint({instrumentKey,side,quantity:prior.quantity,product:fingerprintProduct})");
   const instrumentRefresh=route.indexOf("ensureInstrumentCacheAvailable()");
   const metadata=route.indexOf("validateDerivativeContract(instrument");
   const session=route.indexOf("loadVerifiedExchangeSession");
