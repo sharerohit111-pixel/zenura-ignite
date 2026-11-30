@@ -464,7 +464,7 @@ app.get("/instruments",async(req,res)=>{
     const atmOffset=String(req.query.atm_offset||"").trim();
     if(atmOffset&&kind==="options"&&/^-?\d{1,3}$/.test(atmOffset))params.set("atm_offset",atmOffset);
     const upstream=await fetchProvider("https://api.upstox.com/v2/instruments/search?"+params.toString(),{
-      headers:{Authorization:"Bearer "+token,Accept:"application/json"}
+      headers:{Authorization:"Bearer "+token,Accept:"application/json","Content-Type":"application/json"}
     });
     const payload=await readProviderJson(upstream);
     if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
