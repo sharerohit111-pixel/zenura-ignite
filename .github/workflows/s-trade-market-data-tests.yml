@@ -37,6 +37,9 @@ on:
       - "market-gateway/lib/market-feed-websocket-ticket-store.js"
       - "market-gateway/lib/user-isolated-market-feed-websocket.js"
       - "market-gateway/test/*market*data*"
+      - "markets/stocks/option-chain-terminal.js"
+      - "markets/stocks/option-chain-terminal.css"
+      - "markets/stocks/index.html"
       - "market-gateway/test/instrument-master-artifact-attestation.test.js"
       - "market-gateway/test/instrument-master-runtime-registry.test.js"
       - "market-gateway/test/instrument-master-download.test.js"
@@ -152,6 +155,7 @@ jobs:
           node --check lib/stream-registry.js
           node --check test/stream-registry.test.js
           node --check supabase-server.js
+          node --check ../markets/stocks/option-chain-terminal.js
           node --check test/redis-market-feed-subscriber.test.js
           node --check test/redis-subscriber-lifecycle.test.js
           node --check test/authenticated-market-feed-fanout.test.js
