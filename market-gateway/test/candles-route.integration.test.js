@@ -115,8 +115,8 @@ test("GET /candles combines completed historical candles before today's intraday
       providerCalls.push({ url, authorization: new Headers(init.headers).get("authorization") });
       call += 1;
       const candle = call === 1
-        ? ["2026-11-29T15:25:00+05:30", 90, 95, 89, 94, 20, 1]
-        : ["2026-11-30T09:15:00+05:30", 100, 105, 99, 103, 10, 1];
+        ? [today + "T09:15:00+05:30", 100, 105, 99, 103, 10, 1]
+        : [yesterday + "T15:25:00+05:30", 90, 95, 89, 94, 20, 1];
       return new Response(JSON.stringify({ status: "success", data: { candles: [candle] } }), {
         status: 200, headers: { "content-type": "application/json" }
       });
@@ -131,10 +131,10 @@ test("GET /candles combines completed historical candles before today's intraday
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(providerCalls.length, 2);
-    assert.doesNotMatch(providerCalls[0].url, /\/intraday\//);
-    assert.match(providerCalls[1].url, /\/intraday\//);
+    assert.match(providerCalls[0].url, /\/intraday\//);
+    assert.doesNotMatch(providerCalls[1].url, /\/intraday\//);
     assert.deepEqual(body.data.candles.map(candle => candle[0]), [
-      "2026-11-29T15:25:00+05:30", "2026-11-30T09:15:00+05:30"
+      yesterday + "T15:25:00+05:30", today + "T09:15:00+05:30"
     ]);
   } finally {
     global.fetch = originalProviderFetch;
