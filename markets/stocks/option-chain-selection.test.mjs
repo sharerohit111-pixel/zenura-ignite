@@ -24,3 +24,10 @@ test("never auto-selects a derivative contract or an unrelated instrument",()=>{
   const unrelated={segment:"NSE_EQ",trading_symbol:"RELIANCE"};
   assert.equal(selection.findBestUnderlying([option,unrelated],"NIFTY"),null);
 });
+
+test("manual option-chain refresh rediscovers contracts and expiries before refreshing quotes",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const source=await readFile(new URL("./option-chain-terminal.js",import.meta.url),"utf8");
+  assert.match(source,/refresh\.addEventListener\("click",\(\)=>\{if\(selectedUnderlying\)loadContracts\(\);\}\)/);
+  assert.match(source,/await loadChain\(\);/);
+});
