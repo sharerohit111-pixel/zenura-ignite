@@ -31,5 +31,6 @@ test("maps other provider statuses to a generic 502 without exposing body",()=>{
  const error=upstoxHttpError(response(500));
  assert.equal(error.status,502);
  assert.equal(error.code,"upstream_provider_error");
- assert.equal(error.message,"Upstox market-data request failed.");
+ assert.equal(error.message,"Upstox market-data request failed (HTTP 500).");
+ assert.equal(error.providerStatus,500);
 });
