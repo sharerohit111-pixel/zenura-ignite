@@ -417,21 +417,27 @@ app.get("/instruments",async(req,res)=>{
     const kind=String(req.query.kind||"equities").toLowerCase();
     const exchange=String(req.query.exchange||"ALL").toUpperCase();
     const q=String(req.query.q||"").trim().slice(0,50);
-    const page=Math.max(1,Math.min(1000,Number.parseInt(req.query.page||"1",10)||1));
+    const page=Math.max(1,Math.min(10000,Number.parseInt(req.query.page||"1",10)||1));
     const records=Math.max(1,Math.min(30,Number.parseInt(req.query.limit||"30",10)||30));
-    const defaults={indices:"NIFTY",equities:"RELIANCE",futures:"NIFTY",options:"NIFTY"};
-    const query=q||defaults[kind];
-    if(!query)return res.status(400).json({error:"Search by symbol or company name to find instruments."});
+    if(!q)return res.status(400).json({error:"Enter a symbol or company name to search instruments."});
     const filters={
       indices:{segments:"INDEX",instrument_types:"INDEX"},
-      equities:{segments:"EQ",instrument_types:"EQ"},
+      equities:{segments:"EQ"},
       futures:{segments:"FO",instrument_types:"FUT"},
       options:{segments:"FO",instrument_types:"CE,PE"}
     }[kind];
     if(!filters)return res.status(400).json({error:"Unsupported instrument category."});
     if(!["ALL","NSE","BSE","MCX"].includes(exchange))return res.status(400).json({error:"Unsupported exchange."});
     const {token}=await getUpstoxAccessToken(user.id);
-    const params=new URLSearchParams({query,exchanges:exchange,segments:filters.segments,instrument_types:filters.instrument_types,page_number:String(page),records:String(records)});
+    const params=new URLSearchParams({
+      query:q,exchanges:exchange,segments:filters.segments,
+      page_number:String(page),records:String(records)
+    });
+    if(filters.instrument_types)params.set("instrument_types",filters.instrument_types);
+    const expiry=String(req.query.expiry||"").trim();
+    if(expiry&&kind==="options")params.set("expiry",expiry);
+    const atmOffset=String(req.query.atm_offset||"").trim();
+    if(atmOffset&&kind==="options"&&/^-?\d{1,3}$/.test(atmOffset))params.set("atm_offset",atmOffset);
     const upstream=await fetchProvider("https://api.upstox.com/v2/instruments/search?"+params.toString(),{
       headers:{Authorization:"Bearer "+token,Accept:"application/json"}
     });
@@ -444,9 +450,10 @@ app.get("/instruments",async(req,res)=>{
       lot_size:item.lot_size??null,tick_size:item.tick_size??null,
       underlying_symbol:item.underlying_symbol??null
     }));
+    const pageInfo=payload?.meta_data?.page||{page_number:page,total_pages:1,total_records:results.length,records};
     res.set("Cache-Control","private, no-store").json({
       source:"Upstox authenticated Instrument Search API",results,count:results.length,
-      page:payload?.meta_data?.page||{page_number:page,total_pages:1,total_records:results.length}
+      page:pageInfo
     });
   }catch(error){sendError(res,error,"Instrument search could not be completed.");}
 });
