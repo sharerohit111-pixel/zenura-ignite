@@ -54,7 +54,7 @@ function safeUpstreamResponseDiagnostics(response){
  for(const name of names){
   const raw=typeof response?.headers?.get==="function"?response.headers.get(name):null;
   if(typeof raw!=="string"||!raw.trim())continue;
-  const safe=raw.replace(/[\\r\\n\\t]/g," ").replace(/[^\\x20-\\x7e]/g,"").replace(/\\s+/g," ").trim().slice(0,120);
+  const safe=raw.replace(/[\r\n\t]/g," ").replace(/[^\x20-\x7e]/g,"").replace(/\s+/g," ").trim().slice(0,120);
   if(safe)values.push(name+"="+safe);
  }
  return values.length?"; response "+values.join("; "):"";
