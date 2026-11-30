@@ -27,6 +27,20 @@
   let libraryPromise=null,chart=null,container=null,context=null,barCallback=null,lastBar=null;
   let pendingQuote=null,framePending=false,activeTheme=(document.body?.dataset?.chartTheme||"dark"),activeChartType="CANDLE",suppressRemove=false;
   const overlayRows=new Map(),undoStack=[],redoStack=[],activeIndicators=new Set(),candleCache=new Map();
+  let resizeFrameOne=0,resizeFrameTwo=0;
+  function scheduleChartResize(){
+    if(resizeFrameOne)cancelAnimationFrame(resizeFrameOne);
+    if(resizeFrameTwo)cancelAnimationFrame(resizeFrameTwo);
+    resizeFrameOne=requestAnimationFrame(()=>{
+      resizeFrameTwo=requestAnimationFrame(()=>{
+        resizeFrameOne=0;resizeFrameTwo=0;
+        if(!chart||!container||!container.isConnected)return;
+        const rect=container.getBoundingClientRect();
+        if(rect.width<=0||rect.height<=0)return;
+        try{chart.resize();}catch(error){console.warn("Chart resize failed:",error);}
+      });
+    });
+  }
 
   function loadLibrary(){
     if(root.klinecharts)return Promise.resolve(root.klinecharts);
@@ -306,7 +320,7 @@
       registerCustomOverlays(lib);
       chart.setStyles(chartStyles(activeTheme,activeChartType));
       chart.createIndicator("VOL");activeIndicators.add("VOL");
-      const observer=new ResizeObserver(()=>{try{chart?.resize();}catch(_){}});
+      const observer=new ResizeObserver(scheduleChartResize);
       observer.observe(container);
       container.__zenuraResizeObserver=observer;
     }
@@ -342,6 +356,7 @@
     await loadPreferences();
     await loadSavedDrawings();
     await loadTemplates();
+    scheduleChartResize();
     return chart;
   }
   function updateQuote(quote){
@@ -471,7 +486,11 @@
     if(chart&&root.klinecharts){try{root.klinecharts.dispose(container);}catch(_){}}
     chart=null;container=null;context=null;barCallback=null;lastBar=null;
   }
-  document.addEventListener("zenura-chart-theme-change",event=>setTheme(event.detail?.theme));
+  document.addEventListener("zenura-chart-theme-change",event=>{setTheme(event.detail?.theme);scheduleChartResize();});
+  window.addEventListener("resize",scheduleChartResize,{passive:true});
+  window.addEventListener("orientationchange",scheduleChartResize,{passive:true});
+  window.addEventListener("pageshow",scheduleChartResize);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)scheduleChartResize();});
   window.addEventListener("zenura-market-auth-ready",event=>{if(!event.detail?.signedIn)destroy();});
   window.addEventListener("pagehide",destroy,{once:true});
   document.getElementById("chart-type-select")?.addEventListener("change",event=>setChartType(event.target.value));
