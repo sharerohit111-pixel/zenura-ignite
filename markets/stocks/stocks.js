@@ -206,7 +206,7 @@
       if(!response.ok){if(response.status>=400&&response.status<500)retry.clearPendingPaperOrder(pendingOrderStorage,storageKey);throw new Error(data.error||'Paper exit order was rejected.');}
       if(data.simulationOnly!==true||typeof data.orderId!=='string')throw new Error('Exit response failed the Paper Trading verification check. Retry the same exit to safely verify its result.');
       retry.clearPendingPaperOrder(pendingOrderStorage,storageKey);
-      const status=position.asset==='EQUITY'?paperOrderStatus:position.asset==='OPTIONS'?optionStatus:futuresOrderStatus;
+      const status=position.asset==='EQUITY'?paperOrderStatus:['OPTIONS','SHORT_OPTIONS'].includes(position.asset)?optionStatus:futuresOrderStatus;
       if(status)status.textContent='EXIT '+(data.status||'accepted')+' · '+(position.tradingSymbol||key)+' · Simulated only.';
       await loadPaperAccount();await refreshPaperViews();
     }catch(error){
