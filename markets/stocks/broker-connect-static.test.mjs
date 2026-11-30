@@ -99,7 +99,7 @@ test("cash-equity ticket explains closed MARKET sessions and accepts pending DEL
   assert.ok(stocks.includes("MARKET orders cannot be placed now"));
   assert.ok(stocks.includes("order_type:orderType"));
   assert.ok(stocks.includes("limit_price_paise:limitPricePaise"));
-  assert.ok(stocks.includes("LIMIT orders can be placed as pending paper orders"));
+  assert.ok(stocks.includes("LIMIT orders are accepted as pending paper orders. Automatic execution is currently disabled"));
   assert.ok(!stocks.includes("Choose Delivery for a pending LIMIT order"));
   assert.ok(stocks.includes("data.status!=='PENDING'"));
   assert.ok(stocks.includes("activePaperOrderType"));
