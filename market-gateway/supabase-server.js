@@ -517,7 +517,7 @@ app.get("/candles",async(req,res)=>{
     const {user}=await auth(req);
     const instrumentKey=String(req.query.instrument_key||""),unit=String(req.query.unit||""),interval=Number(req.query.interval);
     const toDate=String(req.query.to_date||""),fromDate=String(req.query.from_date||"");
-    if(!instrumentKey||instrumentKey.length>100||/[\r\n]/.test(instrumentKey))return res.status(400).json({error:"A valid instrument_key is required."});
+    if(!instrumentKey||instrumentKey.length>100||/[\\r\\n]/.test(instrumentKey))return res.status(400).json({error:"A valid instrument_key is required."});
     const validUnit=["minutes","hours","days","weeks","months"].includes(unit);
     const validInterval=Number.isInteger(interval)&&((unit==="minutes"&&interval>=1&&interval<=300)||(unit==="hours"&&interval>=1&&interval<=5)||(["days","weeks","months"].includes(unit)&&interval===1));
     if(!validUnit||!validInterval)return res.status(400).json({error:"Unsupported candle unit or interval."});
@@ -528,13 +528,36 @@ app.get("/candles",async(req,res)=>{
       const maxDays=unit==="minutes"?(interval<=15?31:92):unit==="hours"?92:unit==="days"?3653:Infinity;
       if(days>maxDays)return res.status(400).json({error:"Requested date range exceeds the supported historical window."});
     }
-    if(!/^(?:NSE_EQ|BSE_EQ|NSE_INDEX|BSE_INDEX|NSE_FO|BSE_FO|MCX_FO|NSE_COM)\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))return res.status(400).json({error:"Instrument key format is invalid."});
+    if(!/^(?:NSE_EQ|BSE_EQ|NSE_INDEX|BSE_INDEX|NSE_FO|BSE_FO|MCX_FO|NSE_COM)\\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))return res.status(400).json({error:"Instrument key format is invalid."});
     const {token}=await getUpstoxAccessToken(user.id);
-    const parts=[encodeURIComponent(instrumentKey),unit,String(interval),encodeURIComponent(toDate)];
-    if(fromDate)parts.push(encodeURIComponent(fromDate));
-    const upstream=await fetchProvider("https://api.upstox.com/v3/historical-candle/"+parts.join("/"),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
-    const payload=await readProviderJson(upstream);
-    if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
+    const headers={Authorization:"Bearer "+token,Accept:"application/json"};
+    const todayIst=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    let payload;
+    if(["minutes","hours","days"].includes(unit)&&toDate===todayIst){
+      const intradayUrl="https://api.upstox.com/v3/historical-candle/intraday/"+encodeURIComponent(instrumentKey)+"/"+unit+"/"+interval;
+      const intradayResponse=await fetchProvider(intradayUrl,{headers});
+      const intradayPayload=await readProviderJson(intradayResponse);
+      if(!intradayResponse.ok)throw upstoxHttpError(intradayResponse,{payload:intradayPayload});
+      let historicalCandles=[];
+      if(fromDate&&fromDate<todayIst){
+        const yesterday=new Date(todayIst+"T00:00:00Z");
+        yesterday.setUTCDate(yesterday.getUTCDate()-1);
+        const historicalTo=yesterday.toISOString().slice(0,10);
+        const historicalUrl="https://api.upstox.com/v3/historical-candle/"+encodeURIComponent(instrumentKey)+"/"+unit+"/"+interval+"/"+encodeURIComponent(historicalTo)+"/"+encodeURIComponent(fromDate);
+        const historicalResponse=await fetchProvider(historicalUrl,{headers});
+        const historicalPayload=await readProviderJson(historicalResponse);
+        if(!historicalResponse.ok)throw upstoxHttpError(historicalResponse,{payload:historicalPayload});
+        historicalCandles=Array.isArray(historicalPayload?.data?.candles)?historicalPayload.data.candles:[];
+      }
+      const intradayCandles=Array.isArray(intradayPayload?.data?.candles)?intradayPayload.data.candles:[];
+      payload={...intradayPayload,data:{...(intradayPayload?.data||{}),candles:[...historicalCandles,...intradayCandles]}};
+    }else{
+      const parts=[encodeURIComponent(instrumentKey),unit,String(interval),encodeURIComponent(toDate)];
+      if(fromDate)parts.push(encodeURIComponent(fromDate));
+      const upstream=await fetchProvider("https://api.upstox.com/v3/historical-candle/"+parts.join("/"),{headers});
+      payload=await readProviderJson(upstream);
+      if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
+    }
     res.set("Cache-Control","private, no-store").json(payload);
   }catch(error){sendError(res,error,"Historical candles could not be loaded.");}
 });
