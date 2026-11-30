@@ -48,6 +48,18 @@ function parseInstrumentMaster(compressed,{maxDecompressedBytes=MAX_DECOMPRESSED
  catch{throw new Error("Instrument master JSON payload is invalid.");}
 }
 
+function safeUpstreamResponseDiagnostics(response){
+ const names=["server","via","cf-ray","x-request-id","x-correlation-id","x-cache","retry-after","content-type"];
+ const values=[];
+ for(const name of names){
+  const raw=typeof response?.headers?.get==="function"?response.headers.get(name):null;
+  if(typeof raw!=="string"||!raw.trim())continue;
+  const safe=raw.replace(/[\\r\\n\\t]/g," ").replace(/[^\\x20-\\x7e]/g,"").replace(/\\s+/g," ").trim().slice(0,120);
+  if(safe)values.push(name+"="+safe);
+ }
+ return values.length?"; response "+values.join("; "):"";
+}
+
 function responseMetadata(response){
  const sourceUrl=typeof response.url==="string"?response.url:"";
  let parsed;
@@ -75,7 +87,7 @@ async function downloadInstrumentMaster(response,{
  if(!response?.ok){
   const status=Number.isInteger(response?.status)?response.status:"unknown";
   const sourceHost=(()=>{try{return new URL(response?.url||"").hostname;}catch{return "unknown";}})();
-  throw Object.assign(new Error("Upstox instrument master download failed (HTTP "+status+", host "+sourceHost+")."),{
+  throw Object.assign(new Error("Upstox instrument master download failed (HTTP "+status+", host "+sourceHost+")"+safeUpstreamResponseDiagnostics(response)+"."),{
    code:"instrument_master_upstream_http_error",status:502,upstreamStatus:Number.isInteger(response?.status)?response.status:null
   });
  }
@@ -97,7 +109,7 @@ async function downloadInstrumentMasterArtifact(response,{
  if(!response?.ok){
   const status=Number.isInteger(response?.status)?response.status:"unknown";
   const sourceHost=(()=>{try{return new URL(response?.url||"").hostname;}catch{return "unknown";}})();
-  throw Object.assign(new Error("Upstox instrument master download failed (HTTP "+status+", host "+sourceHost+")."),{
+  throw Object.assign(new Error("Upstox instrument master download failed (HTTP "+status+", host "+sourceHost+")"+safeUpstreamResponseDiagnostics(response)+"."),{
    code:"instrument_master_upstream_http_error",status:502,upstreamStatus:Number.isInteger(response?.status)?response.status:null
   });
  }
