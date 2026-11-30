@@ -8,6 +8,8 @@ const ui=fs.readFileSync(path.join(__dirname,"../../markets/stocks/stocks.js"),"
 test("derivative portfolio uses delayed last-traded marks without relaxing order quote validation",()=>{
   const route=server.slice(server.indexOf('app.get("/paper/derivatives/portfolio"'),server.indexOf('app.get("/watchlist/quotes"'));
   assert.match(route,/normalizePortfolioQuote\(entry,p\.instrumentKey/);
+  assert.match(route,/\.neq\("net_quantity",0\)/);
+  assert.doesNotMatch(route,/\.gt\("net_quantity",0\)/);
   assert.match(route,/maxAgeMs:7\*24\*60\*60\*1000/);
   assert.doesNotMatch(route,/normalizeProviderQuote\(entry,p\.instrumentKey/);
   assert.match(server,/normalizeProviderQuote\(quote,instrumentKey,\{maxAgeMs:15000\}\)/);
