@@ -542,7 +542,7 @@ app.get("/option-contracts",async(req,res)=>{
     res.set("Cache-Control","private, no-store").json({
       status:"success",underlyingKey:instrumentKey,expiries,contracts,count:contracts.length
     });
-  }catch(error){sendError(error,res,"Option contracts could not be loaded.");}
+  }catch(error){sendError(res,error,"Option contracts could not be loaded.");}
 });
 app.get("/option-chain",async(req,res)=>{
   try{
