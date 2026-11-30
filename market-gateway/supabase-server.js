@@ -899,7 +899,7 @@ app.post("/paper/derivative/short-market-orders",async(req,res)=>{
         return res.status(409).json({error:"Short Options idempotency key was reused with different order details."});
       return res.set("Cache-Control","private, no-store").json({
         orderId:prior.order_id,tradingSymbol:prior.trading_symbol,instrumentKey:prior.instrument_key,
-        side:prior.side,quantity:prior.quantity,executionPricePaise:prior.execution_price_paise,
+        side:prior.side,product:prior.product??"D",quantity:prior.quantity,executionPricePaise:prior.execution_price_paise,
         grossPaise:prior.gross_paise,chargesPaise:prior.charges_paise,
         cashDeltaPaise:prior.cash_delta_paise,
         marginAddedPaise:prior.margin_added_paise??0,marginReleasedPaise:prior.margin_released_paise??0,
@@ -966,7 +966,7 @@ app.post("/paper/derivative/short-market-orders",async(req,res)=>{
     res.set("Cache-Control","private, no-store").status(settled.idempotent_replay?200:201).json({
       orderId:order.order_id||orderId,tradingSymbol:instrument.trading_symbol,instrumentKey,
       instrumentType:contract.instrumentType,expiry:contract.expiry,strikePrice:instrument.strike_price,
-      side,quantity:contract.quantity,lots,lotSize:contract.lotSize,
+      side,product,quantity:contract.quantity,lots,lotSize:contract.lotSize,
       executionPricePaise:normalized.pricePaise,grossPaise:order.gross_paise??contract.contractValuePaise,
       chargesPaise:order.charges_paise??charges.totalChargesPaise,
       cashDeltaPaise:order.cash_delta_paise??null,cashPaise:settled.cash_paise??null,
