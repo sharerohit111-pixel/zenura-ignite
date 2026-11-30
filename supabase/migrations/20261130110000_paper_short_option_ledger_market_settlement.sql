@@ -191,6 +191,14 @@ begin
       'realized_pnl_paise',v_existing.realized_pnl_paise,'idempotent_replay',true,'simulation_only',true);
   end if;
 
+  -- Do not split one contract across the existing long ledger and this short ledger.
+  if exists (
+    select 1 from public.paper_derivative_positions
+     where user_id=p_user_id and instrument_key=p_instrument_key and quantity>0
+  ) then
+    raise exception 'Close the existing Long Options position before opening a Short Options position in this contract.' using errcode='23514';
+  end if;
+
   select * into v_position from public.paper_short_option_positions
    where user_id=p_user_id and instrument_key=p_instrument_key for update;
   v_has_position:=found;
