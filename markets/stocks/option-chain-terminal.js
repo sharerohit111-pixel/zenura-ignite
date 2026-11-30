@@ -176,7 +176,7 @@
       const strike=makeCell(number(row.strike_price,2),"oc-strike");tr.append(strike);
       putVals.forEach((v,i)=>{const td=makeCell(v,(i===6?"oc-ltp ":"")+(peChange>0&&i===7?"oc-positive":peChange<0&&i===7?"oc-negative":""));td.classList.add("oc-put-cell");td.addEventListener("click",()=>selectOption(pe,peContract,row,"PE"));tr.append(td);});
       if(selectedOption?.type==="CE"&&selectedOption.key===ce.instrument_key)tr.children[1].classList.add("oc-selected-call");
-      if(selectedOption?.type==="PE"&&selectedOption.key===pe.instrument_key)tr.children[9].classList.add("oc-selected-put");
+      if(selectedOption?.type==="PE"&&selectedOption.key===pe.instrument_key)tr.children[15].classList.add("oc-selected-put");
       body.append(tr);
     });
     $("oc-spot-price").textContent=money(spot);$("oc-spot-change").textContent="Provider underlying spot";
