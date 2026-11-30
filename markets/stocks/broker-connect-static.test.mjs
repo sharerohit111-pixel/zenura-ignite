@@ -85,3 +85,20 @@ test("cash-equity selection clears stale signed-out paper-order status", () => {
   assert.ok(stocks.includes("if(allowed&&/^Sign in to place a private paper order"));
   assert.ok(stocks.includes("paperBuy.disabled=!allowed;paperSell.disabled=!allowed"));
 });
+
+
+test("same-user auth refresh preserves the selected chart and paper-order workspace", () => {
+  const start = stocks.indexOf("let activePrivateUserId=null;");
+  const end = stocks.indexOf("window.ZENURA_INDIAN_MARKET", start);
+  assert.ok(start >= 0 && end > start, "auth-ready handler must exist");
+  const handler = stocks.slice(start, end);
+  assert.match(handler, /if\(!nextUserId\)\s*\{[\s\S]*?clearPrivateSession\(\)/);
+  assert.match(handler, /if\(activePrivateUserId&&activePrivateUserId!==nextUserId\)clearPrivateSession\(\)/);
+  assert.doesNotMatch(handler, /const signedIn=[\s\S]*?;\s*clearPrivateSession\(\);\s*if/);
+  assert.match(handler, /if\(selected\)loadCandles\(\)/);
+});
+
+test("deployed chart and stock scripts use cache-busted asset URLs", () => {
+  assert.match(html, /chart-engine\.js\?v=20261130-auth-refresh-1/);
+  assert.match(html, /stocks\.js\?v=20261130-auth-refresh-1/);
+});
