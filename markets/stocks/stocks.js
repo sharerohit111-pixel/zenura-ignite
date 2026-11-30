@@ -613,7 +613,7 @@
       }
       const params=new URLSearchParams({instrument_key:instrumentKey,expiry_date:expiryDate});
       const response=await fetch(gateway+'/option-chain?'+params,{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
-      if(!response.ok)throw new Error('Option chain unavailable ('+response.status+').');
+      if(!response.ok){const failure=await response.json().catch(()=>({}));throw new Error(failure.error||'Option chain unavailable ('+response.status+').');}
       const payload=await response.json();
       if(request!==optionChainRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrumentKey||optionExpiry.value!==expiry)return;
       renderOptionChain(payload.data||[]);
@@ -738,11 +738,12 @@
       const response=await fetch(gateway+'/stream',{method:'POST',signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'text/event-stream'},body:JSON.stringify({instrumentKeys:[item.instrument_key],mode:'ltpc'})});
       if(controller.signal.aborted||connector.getUserId()!==uid||selected?.instrument_key!==item.instrument_key)return;
       if(!response.ok){
+        const failure=await response.json().catch(()=>({}));
         if(!window.ZenuraReconnectPolicy.shouldRetryFeedStatus(response.status)){
           if(response.status===401||response.status===403){
             setFeedStatus('Upstox authorization required','Your sign-in or broker token is no longer valid. Reconnect Upstox, then select this instrument again.');
           }else{
-            setFeedStatus('Live feed request rejected','The gateway rejected this request ('+response.status+'). Check the selected instrument and gateway configuration.');
+            setFeedStatus('Live feed request rejected',failure.error||('The gateway rejected this request ('+response.status+'). Check the selected instrument and gateway configuration.'));
           }
           return;
         }
