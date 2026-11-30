@@ -316,9 +316,9 @@
     for(const old of oldOverlays){try{chart.removeOverlay({id:old.id});}catch(_){}}
     suppressRemove=false;
     overlayRows.clear();undoStack.length=0;redoStack.length=0;
-    chart.setSymbol({ticker:options.instrument.trading_symbol||options.instrument.instrument_key,pricePrecision:2,volumePrecision:0});
-    const period=PERIODS[options.timeframe]||PERIODS["1m"];
-    chart.setPeriod({type:period.type,span:period.span});
+    // Register the data loader before setting the symbol/period. KLineChart
+    // requests initial bars when either value changes; registering it afterward
+    // can leave a fresh chart with axes but no candles until another change.
     if(!container.__zenuraDataLoaderReady){
       chart.setDataLoader({
         getBars:async params=>{
@@ -333,6 +333,9 @@
       });
       container.__zenuraDataLoaderReady=true;
     }
+    chart.setSymbol({ticker:options.instrument.trading_symbol||options.instrument.instrument_key,pricePrecision:2,volumePrecision:0});
+    const period=PERIODS[options.timeframe]||PERIODS["1m"];
+    chart.setPeriod({type:period.type,span:period.span});
     await loadPreferences();
     await loadSavedDrawings();
     await loadTemplates();
