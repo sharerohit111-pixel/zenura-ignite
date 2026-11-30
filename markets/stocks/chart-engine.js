@@ -89,11 +89,23 @@
     return [...byTime.values()].sort((a,b)=>a.timestamp-b.timestamp);
   }
   function periodBucket(timestamp,period){
-    if(period.type==="day"){
-      const date=dateFromTimestamp(timestamp,0);
-      return Date.parse(date+"T00:00:00+05:30");
+    const date=dateFromTimestamp(timestamp,0);
+    if(period.type==="day")return Date.parse(date+"T00:00:00+05:30");
+    if(period.type==="week"){
+      const local=new Date(date+"T00:00:00+05:30");
+      const weekday=new Date(local.getTime()+330*60000).getUTCDay();
+      const monday=new Date(local.getTime()-((weekday+6)%7)*86400000);
+      const key=[monday.getUTCFullYear(),String(monday.getUTCMonth()+1).padStart(2,"0"),String(monday.getUTCDate()).padStart(2,"0")].join("-");
+      return Date.parse(key+"T00:00:00+05:30");
     }
-    const size=period.span*(period.type==="hour"?3600000:60000);
+    if(period.type==="month")return Date.parse(date.slice(0,7)+"-01T00:00:00+05:30");
+    if(period.type==="hour"){
+      // Align hourly bars to the Indian cash-market session open (09:15 IST),
+      // not UTC hour boundaries (:30 IST).
+      const sessionOpen=Date.parse(date+"T09:15:00+05:30");
+      return sessionOpen+Math.floor((timestamp-sessionOpen)/(period.span*3600000))*period.span*3600000;
+    }
+    const size=period.span*60000;
     return Math.floor(timestamp/size)*size;
   }
   function chartStyles(theme,chartType=activeChartType){
