@@ -85,7 +85,8 @@
  .oc-toolbar label,.oc-toolbar select{width:100%;box-sizing:border-box;min-width:0}
  .oc-toolbar button{grid-column:1/-1}
  .oc-chain-table{min-width:1120px}
- .oc-order-controls{grid-template-columns:85px 1fr 1fr}
- .oc-order-controls #oc-buy,.oc-order-controls #oc-sell{min-height:44px}
+ .oc-order-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .oc-order-controls label{min-width:0}
+ .oc-order-controls #oc-buy,.oc-order-controls #oc-sell,.oc-order-controls #oc-short-buy,.oc-order-controls #oc-short-sell{min-height:44px}
 }
 .oc-connect-button{margin:0 0 12px;padding:9px 13px;border:1px solid #267d69;border-radius:9px;background:#10372f;color:#74e8c9;font-size:10px;font-weight:900;letter-spacing:.7px;cursor:pointer}.oc-connect-button[hidden]{display:none}
