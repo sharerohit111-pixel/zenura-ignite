@@ -34,3 +34,19 @@ test("maps other provider statuses to a generic 502 without exposing body",()=>{
  assert.equal(error.message,"Upstox market-data request failed (HTTP 500).");
  assert.equal(error.providerStatus,500);
 });
+
+test("includes bounded provider diagnostics for denied requests without leaking unrelated payload fields",()=>{
+ const error=upstoxHttpError(response(403),{payload:{errors:[{errorCode:"UDAPI100050",message:"Permission denied for this API."}],access_token:"must-not-leak"}});
+ assert.equal(error.status,403);
+ assert.equal(error.providerCode,"UDAPI100050");
+ assert.equal(error.providerMessage,"Permission denied for this API.");
+ assert.match(error.message,/Permission denied/);
+ assert.doesNotMatch(error.message,/must-not-leak/);
+});
+test("sanitizes and bounds provider diagnostic messages",()=>{
+ const {providerDiagnostic}=require("../lib/upstox-http-policy");
+ const result=providerDiagnostic({error:{code:"BAD CODE!",message:"bad\\nmessage "+"x".repeat(500)}});
+ assert.equal(result.providerCode,"BADCODE");
+ assert.ok(result.providerMessage.length<=180);
+ assert.doesNotMatch(result.providerMessage,/\\n/);
+});
