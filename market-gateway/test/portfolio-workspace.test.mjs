@@ -1,4 +1,6 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { buildPortfolioWorkspace, exportPortfolioCsv } from "../../markets/stocks/portfolio-workspace.mjs";
 
@@ -149,4 +151,23 @@ test("keeps selected Equity period P&L available when unrelated Futures coverage
   assert.equal(view.periodCoverageComplete, true);
   assert.equal(view.realizedPnlPaise, -50);
   assert.equal(view.overallRealizedPnlPaise, null);
+});
+
+test("portfolio action UI wires simulated exits, pending LIMIT cancellation and protective order lifecycle", async () => {
+  const page = await readFile(new URL("../../markets/stocks/portfolio-workspace-page.mjs", import.meta.url), "utf8");
+  const snapshotSql = await readFile(new URL("../../supabase/migrations/20261129120000_paper_portfolio_snapshot_read_rpc.sql", import.meta.url), "utf8");
+  for (const route of [
+    '"/paper/orders"',
+    '"/paper/futures/orders"',
+    '"/paper/derivative/orders"',
+    '"/paper/protective-orders"',
+    '"/paper/futures/orders/"',
+    '"/paper/derivative/limit-orders/"'
+  ]) assert.ok(page.includes(route), "missing action route " + route);
+  for (const action of ['"EXIT"', '"STOP LOSS"', '"TARGET"', '"CANCEL ORDER"']) {
+    assert.ok(page.includes(action), "missing action label " + action);
+  }
+  assert.match(snapshotSql, /'tradingSymbol',p\.trading_symbol/);
+  assert.match(snapshotSql, /'lotSize',p\.lot_size/);
+  assert.match(snapshotSql, /'instrumentKey',p\.instrument_key/);
 });
