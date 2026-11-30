@@ -95,7 +95,13 @@
         return Number(!aa.startsWith(needle))-Number(!bb.startsWith(needle))||aa.localeCompare(bb);
       });
       renderSearchResults(rows);
-      setStatus(rows.length?rows.length+" matching underlying instrument(s). Select one to load expiries.":"No results from the selected exchange.");
+      const preferred=window.ZENURA_OPTION_CHAIN_SELECTION?.findBestUnderlying(rows,q);
+      if(preferred){
+        selectUnderlying(preferred);
+        setStatus("Selected "+(preferred.trading_symbol||preferred.name||preferred.instrument_key)+" automatically. Loading available expiries…");
+      }else{
+        setStatus(rows.length?rows.length+" matching instruments. Tap a result to select the underlying and load expiries.":"No results from the selected exchange.");
+      }
     }catch(error){if(request===searchSeq){results.textContent="";const span=document.createElement("span");span.textContent=error.message;results.append(span);setStatus(error.message,"error");}}
     finally{if(request===searchSeq)searchButton.disabled=false;}
   }
@@ -129,7 +135,11 @@
         const option=document.createElement("option");option.value=date;option.textContent=dateLabel(date);expiry.append(option);
       });
       expiry.disabled=!data.expiries?.length;refresh.disabled=!data.expiries?.length;
-      if(!data.expiries?.length){clearChain("No upcoming option contracts were returned for this underlying.");setStatus("No option expiry is currently available for this symbol.","error");return;}
+      if(!data.expiries?.length){
+        const option=document.createElement("option");option.value="";option.textContent="No expiry available for this underlying";expiry.append(option);
+        clearChain("No upcoming option contracts were returned for this underlying.");
+        setStatus("No option expiry is available for this instrument. Choose a main index or an F&O-eligible stock.","error");return;
+      }
       expiry.value=data.expiries[0];
       setStatus(contracts.length+" verified CE/PE contracts · "+data.expiries.length+" expiry dates available.");
       await loadChain();
