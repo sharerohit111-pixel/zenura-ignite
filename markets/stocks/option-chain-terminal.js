@@ -236,6 +236,7 @@
     $("oc-quick-lot").textContent=number(contract.lot_size,0);
     $("oc-order-status").textContent="Selected verified "+type+" contract. BUY opens a virtual long position; SELL can close existing long quantity.";
     $("oc-buy").disabled=false;$("oc-sell").disabled=false;
+    $("oc-short-buy").disabled=false;$("oc-short-sell").disabled=false;
     renderChain();
     panel.scrollIntoView({behavior:"smooth",block:"nearest"});
   }
