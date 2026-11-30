@@ -204,13 +204,13 @@
       if(paperHistoryStatus)paperHistoryStatus.textContent=paperHistoryHasMore?'Showing '+paperHistory.children.length+' orders':'All available orders loaded';
       paperHistoryMore.disabled=!paperHistoryHasMore;
     }catch(error){
-      if(seq===paperHistoryLoadSeq&&connector.getUserId()===uid){if(paperHistoryStatus)paperHistoryStatus.textContent='Could not load order history';if(!append)tableMessage(paperHistory,8,error.message||'Could not load order history.');}
+      if(seq===paperHistoryLoadSeq&&connector.getUserId()===uid){if(paperHistoryStatus)paperHistoryStatus.textContent='Could not load order history';if(!append)tableMessage(paperHistory,10,error.message||'Could not load order history.');}
     }finally{if(seq===paperHistoryLoadSeq&&connector.getUserId()===uid){paperHistoryLoading=false;paperHistoryMore.disabled=!paperHistoryHasMore;}}
   }
   paperHistoryMore?.addEventListener('click',()=>loadPaperHistory({append:true}));
   paperProductMode?.addEventListener('change',()=>{loadPaperAccount();refreshPaperViews();});
   let derivativePortfolioRequest=0,derivativePortfolioLoading=false;
-  async function loadDerivativePortfolio({includeHistory=true}={}){
+  async function loadDerivativePortfolio(){
     if(derivativePortfolioLoading)return;
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     const request=++derivativePortfolioRequest;
@@ -226,13 +226,6 @@
       const data=await response.json();
       if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Derivative portfolio unavailable');
-      let history=null;
-      if(includeHistory){
-        const historyResponse=await fetch(gateway+'/paper/derivative/orders?limit=50',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'});
-        history=await historyResponse.json();
-        if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
-        if(!historyResponse.ok)throw new Error(history.error||'Derivative order history unavailable');
-      }
       body.textContent='';
       if(!data.positions?.length)tableMessage(body,6,'No open derivative positions.');
       else data.positions.forEach(p=>{
@@ -257,18 +250,6 @@
       if(unrealized)unrealized.textContent=fresh?signedMoney(data.unrealizedPnlPaise):'—';
       const updated=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
       status.textContent=fresh?(data.positions.length+' open F&O position(s) · Fresh Upstox option quotes · Updated '+updated+' · Auto-refresh 10 sec'):'Option valuation unavailable · '+(data.valuationStatus||'quote not fresh');
-      if(includeHistory){
-        const historyBody=document.getElementById('derivative-history');
-        if(historyBody){
-          historyBody.textContent='';
-          if(!history.orders?.length)tableMessage(historyBody,6,'No derivative orders yet.');
-          else history.orders.forEach(order=>{
-            const tr=document.createElement('tr'),date=order.createdAt?new Date(order.createdAt).toLocaleString('en-IN'):'—';
-            [date,order.tradingSymbol,order.side,order.lots,inrPaise(order.grossPaise),order.status+' · fees '+inrPaise(order.chargesPaise)+' · SIM'].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
-            historyBody.append(tr);
-          });
-        }
-      }
     }catch(error){
       if(request===derivativePortfolioRequest&&connector.getUserId()===uid){
         status.textContent=error.message||'Derivative portfolio unavailable';
@@ -281,30 +262,50 @@
       derivativePortfolioLoading=false;
     }
   }
+  let derivativeHistoryRequest=0;
+  async function loadDerivativeHistory(){
+    const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++derivativeHistoryRequest;
+    const body=document.getElementById('derivative-history');
+    if(!body||!gateway||!connector?.getIdToken||!uid)return;
+    tableMessage(body,6,'Loading F&O order history…');
+    try{
+      const token=await connector.getIdToken();
+      if(request!==derivativeHistoryRequest||connector.getUserId()!==uid)return;
+      const response=await fetch(gateway+'/paper/derivative/orders?limit=100',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'});
+      const data=await response.json();
+      if(request!==derivativeHistoryRequest||connector.getUserId()!==uid)return;
+      if(!response.ok)throw new Error(data.error||'F&O order history unavailable');
+      body.textContent='';
+      if(!data.orders?.length)tableMessage(body,6,'No F&O orders recorded for this account yet.');
+      else data.orders.forEach(order=>{
+        const tr=document.createElement('tr'),date=order.createdAt?new Date(order.createdAt).toLocaleString('en-IN'):'—';
+        [date,order.tradingSymbol||order.instrumentKey,order.side,order.lots,inrPaise(order.grossPaise),order.status+' · fees '+inrPaise(order.chargesPaise)+' · SIM'].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
+        body.append(tr);
+      });
+    }catch(error){
+      if(request===derivativeHistoryRequest&&connector.getUserId()===uid)tableMessage(body,6,error.message||'Could not load F&O order history.');
+    }
+  }
   document.addEventListener('visibilitychange',()=>{
-    if(document.visibilityState==='visible')loadDerivativePortfolio({includeHistory:false});
+    if(document.visibilityState==='visible')loadDerivativePortfolio();
   });
   window.setInterval(()=>{
     if(document.visibilityState==='visible'&&window.ZENURA_MARKET_CONNECTOR?.getUserId?.())
-      loadDerivativePortfolio({includeHistory:false});
+      loadDerivativePortfolio();
   },10000);
   window.setInterval(()=>{if(document.visibilityState==='visible'&&window.ZENURA_MARKET_CONNECTOR?.getUserId?.())loadCombinedPortfolio();},30000);
   let futuresPortfolioRequest=0;
   async function loadFuturesPortfolio(){
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++futuresPortfolioRequest;
-    const body=document.getElementById('futures-positions'),historyBody=document.getElementById('futures-history'),status=document.getElementById('futures-portfolio-status');
-    if(!body||!historyBody||!status||!gateway||!connector?.getIdToken||!uid)return;
+    const body=document.getElementById('futures-positions'),status=document.getElementById('futures-portfolio-status');
+    if(!body||!status||!gateway||!connector?.getIdToken||!uid)return;
     try{
       const token=await connector.getIdToken();
       if(request!==futuresPortfolioRequest||connector.getUserId()!==uid)return;
-      const [response,historyResponse]=await Promise.all([
-        fetch(gateway+'/paper/futures/portfolio',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}}),
-        fetch(gateway+'/paper/futures/orders?limit=50',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}})
-      ]);
-      const data=await response.json(),history=await historyResponse.json();
+      const response=await fetch(gateway+'/paper/futures/portfolio',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'});
+      const data=await response.json();
       if(request!==futuresPortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Futures portfolio unavailable');
-      if(!historyResponse.ok)throw new Error(history.error||'Futures order history unavailable');
       body.textContent='';
       if(!data.positions?.length)tableMessage(body,7,'No open futures positions.');
       else data.positions.forEach(p=>{
@@ -313,13 +314,6 @@
         body.append(tr);
       });
       status.textContent=data.stalePositions>0?'Stale/unavailable quotes for '+data.stalePositions+' of '+data.positions.length+' futures positions. Aggregate unrealized P&L and equity are withheld until every quote is fresh. Margin shown is the entry reservation estimate.':data.marginStatus==='entry_estimate'?'Fresh futures quotes · Margin shown is the entry reservation estimate.':'No open futures positions.';
-      historyBody.textContent='';
-      if(!history.orders?.length)tableMessage(historyBody,8,'No futures orders yet.');
-      else history.orders.forEach(order=>{
-        const tr=document.createElement('tr'),date=order.createdAt?new Date(order.createdAt).toLocaleString('en-IN'):'—';
-        [date,order.tradingSymbol,order.side,order.product,order.quantity/order.lotSize,inrPaise(order.executionPricePaise),inrPaise(order.chargesPaise),order.status+' · SIM'].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
-        historyBody.append(tr);
-      });
     }catch(error){if(request===futuresPortfolioRequest&&connector.getUserId()===uid)status.textContent=error.message||'Futures portfolio unavailable';}
   }
   let combinedPortfolioRequest=0;
@@ -363,7 +357,31 @@
       }
     }
   }
-  async function refreshPaperViews(){await Promise.all([loadPaperPortfolio(),loadPaperHistory(),loadDerivativePortfolio(),loadFuturesPortfolio(),loadCombinedPortfolio()]);}
+  let futuresHistoryRequest=0;
+  async function loadFuturesHistory(){
+    const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++futuresHistoryRequest;
+    const body=document.getElementById('futures-history');
+    if(!body||!gateway||!connector?.getIdToken||!uid)return;
+    tableMessage(body,8,'Loading Futures order history…');
+    try{
+      const token=await connector.getIdToken();
+      if(request!==futuresHistoryRequest||connector.getUserId()!==uid)return;
+      const response=await fetch(gateway+'/paper/futures/orders?limit=100',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'});
+      const data=await response.json();
+      if(request!==futuresHistoryRequest||connector.getUserId()!==uid)return;
+      if(!response.ok)throw new Error(data.error||'Futures order history unavailable');
+      body.textContent='';
+      if(!data.orders?.length)tableMessage(body,8,'No Futures orders recorded for this account yet.');
+      else data.orders.forEach(order=>{
+        const tr=document.createElement('tr'),date=order.createdAt?new Date(order.createdAt).toLocaleString('en-IN'):'—';
+        [date,order.tradingSymbol||order.instrumentKey,order.side,order.product,order.quantity/(order.lotSize||1),order.executionPricePaise==null?'—':inrPaise(order.executionPricePaise),inrPaise(order.chargesPaise),order.status+' · SIM'].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
+        body.append(tr);
+      });
+    }catch(error){
+      if(request===futuresHistoryRequest&&connector.getUserId()===uid)tableMessage(body,8,error.message||'Could not load Futures order history.');
+    }
+  }
+  async function refreshPaperViews(){await Promise.all([loadPaperPortfolio(),loadDerivativePortfolio(),loadFuturesPortfolio(),loadCombinedPortfolio()]);}
   paperRefresh.addEventListener('click',refreshPaperViews);
 
   let paperOrderSubmitting=false,paperOrderSubmitSeq=0;
@@ -943,7 +961,7 @@
     activePrivateUserId=nextUserId;
     loadInstruments();
     if(selected)loadCandles();
-    loadPaperAccount();refreshPaperViews();loadSavedWatchlist();loadProtectiveOrders();
+    loadPaperAccount();refreshPaperViews();loadPaperHistory();loadDerivativeHistory();loadFuturesHistory();loadSavedWatchlist();loadProtectiveOrders();
   });
   window.ZENURA_INDIAN_MARKET={mode:'indian-stocks',provider:'upstox',status:'gateway-configurable',activeList:()=>activeList,getSelectedInstrument:()=>selected,refresh:loadInstruments};
   loadInstruments();
