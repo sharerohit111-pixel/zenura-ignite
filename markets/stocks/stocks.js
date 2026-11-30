@@ -159,6 +159,7 @@
   function tableMessage(body,columns,message){body.textContent='';const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=columns;td.textContent=message;tr.append(td);body.append(tr);}
   function signedMoney(value){const n=Number(value||0);return (n>0?'+':n<0?'−':'')+inrPaise(Math.abs(n));}
   let currentProtectiveOrders=[];
+  const positionExitPendingStorageKey='zenura-position-exit-pending-v1';
   async function submitPositionExit(position,button){
     if(button?.disabled)return;
     if(!window.confirm('Exit the full '+(position.tradingSymbol||position.instrumentKey)+' position at the current verified Upstox market quote?'))return;
@@ -166,30 +167,37 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     try{
       if(!gateway||!uid||!connector?.getIdToken)throw new Error('Sign in and connect your Upstox account before exiting a position.');
-      if(!window.crypto?.randomUUID)throw new Error('Secure order identity is unavailable in this browser.');
+      if(!window.crypto?.randomUUID||!window.ZenuraPaperOrderRetryPolicy)throw new Error('Secure order retry protection is unavailable in this browser. Reload before exiting.');
       const token=await connector.getIdToken();if(connector.getUserId()!==uid)throw new Error('Account changed. Sign in again before retrying.');
       const key=position.instrumentKey,quantity=Math.abs(Number(position.quantity??position.netQuantity));
       if(!key||!Number.isSafeInteger(quantity)||quantity<1)throw new Error('Position quantity or contract identity is invalid; exit was blocked.');
+      const retry=window.ZenuraPaperOrderRetryPolicy,storageKey=retry.userScopedStorageKey(positionExitPendingStorageKey,uid);
+      if(!storageKey)throw new Error('Could not identify the signed-in account for safe exit retry.');
+      const fingerprint=JSON.stringify({asset:position.asset,instrumentKey:key,quantity,product:position.product||null,netQuantity:position.netQuantity??null});
+      const pending=retry.readPendingPaperOrder(pendingOrderStorage,storageKey);let pendingKey=pending?.key||null;
+      if(pendingKey&&!retry.canRetryPendingPaperOrder(pending.fingerprint,fingerprint))throw new Error('A previous exit response is uncertain. Retry the same position exit first; do not submit a different exit.');
+      if(!pendingKey){pendingKey=window.crypto.randomUUID();if(!retry.writePendingPaperOrder(pendingOrderStorage,storageKey,{key:pendingKey,fingerprint}))throw new Error('Safe exit retry storage is unavailable. No exit order was sent.');}
       let url,body;
       if(position.asset==='EQUITY'){
         const active=currentProtectiveOrders.find(x=>x.instrumentKey===key&&x.product===position.product&&['ACTIVE','TRIGGERED'].includes(x.status));
         if(active)throw new Error('Cancel the active Stop Loss / Target first to release its reserved shares, then retry EXIT.');
-        url='/paper/orders';body={instrument_key:key,side:'SELL',quantity,product:position.product,order_type:'MARKET',idempotency_key:window.crypto.randomUUID()};
+        url='/paper/orders';body={instrument_key:key,side:'SELL',quantity,product:position.product,order_type:'MARKET',idempotency_key:pendingKey};
       }else if(position.asset==='OPTIONS'){
         if(Number(position.netQuantity??position.quantity)<=0)throw new Error('Only a long CE/PE position can be exited by the supported Options SELL flow.');
         const lotSize=Number(position.lotSize),lots=quantity/lotSize;
         if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1)throw new Error('Verified Options lot size is missing or position quantity is not a whole number of lots.');
-        url='/paper/derivative/orders';body={instrument_key:key,side:'SELL',lots,order_type:'MARKET',idempotency_key:window.crypto.randomUUID()};
+        url='/paper/derivative/orders';body={instrument_key:key,side:'SELL',lots,order_type:'MARKET',idempotency_key:pendingKey};
       }else if(position.asset==='FUTURES'){
         const lotSize=Number(position.lotSize),lots=quantity/lotSize,net=Number(position.netQuantity);
         if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1||!Number.isSafeInteger(net)||net===0)throw new Error('Verified Futures lot size or signed position quantity is invalid.');
-        url='/paper/futures/orders';body={instrument_key:key,side:net>0?'SELL':'BUY',lots,product:position.product,order_type:'MARKET',idempotency_key:window.crypto.randomUUID()};
+        url='/paper/futures/orders';body={instrument_key:key,side:net>0?'SELL':'BUY',lots,product:position.product,order_type:'MARKET',idempotency_key:pendingKey};
       }else throw new Error('Unsupported position type.');
       const response=await fetch(gateway+url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body),cache:'no-store'});
       const data=await response.json().catch(()=>({}));
       if(connector.getUserId()!==uid)throw new Error('Account changed while the exit was processing. Reopen the original account to verify its result.');
-      if(!response.ok)throw new Error(data.error||'Paper exit order was rejected.');
-      if(data.simulationOnly!==true||typeof data.orderId!=='string')throw new Error('Exit response failed the Paper Trading verification check.');
+      if(!response.ok){if(response.status>=400&&response.status<500)retry.clearPendingPaperOrder(pendingOrderStorage,storageKey);throw new Error(data.error||'Paper exit order was rejected.');}
+      if(data.simulationOnly!==true||typeof data.orderId!=='string')throw new Error('Exit response failed the Paper Trading verification check. Retry the same exit to safely verify its result.');
+      retry.clearPendingPaperOrder(pendingOrderStorage,storageKey);
       const status=position.asset==='EQUITY'?paperOrderStatus:position.asset==='OPTIONS'?optionStatus:futuresOrderStatus;
       if(status)status.textContent='EXIT '+(data.status||'accepted')+' · '+(position.tradingSymbol||key)+' · Simulated only.';
       await loadPaperAccount();await refreshPaperViews();
