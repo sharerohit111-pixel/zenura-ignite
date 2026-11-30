@@ -395,7 +395,7 @@
         const unavailable=document.createElement('small');unavailable.className='position-action-note';unavailable.textContent='F&O Stop Loss / Target not enabled';actions.append(unavailable);
         tr.append(actions);body.append(tr);
       });
-      status.textContent=data.stalePositions>0?'Stale/unavailable quotes for '+data.stalePositions+' of '+data.positions.length+' futures positions. Aggregate unrealized P&L and equity are withheld until every quote is fresh. Margin shown is the entry reservation estimate.':data.marginStatus==='entry_estimate'?'Fresh futures quotes · Margin shown is the entry reservation estimate.':'No open futures positions.';
+      status.textContent=data.stalePositions>0?'Last-traded price unavailable for '+data.stalePositions+' of '+data.positions.length+' futures positions.':data.valuationStatus==='last_traded'?'Market closed · P&L uses latest available futures traded prices. Margin shown is the entry reservation estimate.':data.marginStatus==='entry_estimate'?'Fresh futures quotes · Margin shown is the entry reservation estimate.':'No open futures positions.';
     }catch(error){if(request===futuresPortfolioRequest&&connector.getUserId()===uid)status.textContent=error.message||'Futures portfolio unavailable';}
   }
   let combinedPortfolioRequest=0;
