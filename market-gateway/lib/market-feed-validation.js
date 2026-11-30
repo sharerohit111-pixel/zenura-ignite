@@ -1,11 +1,17 @@
 "use strict";
+function normalizeTradeTimeMs(value){
+ const time=Number(value);
+ if(!Number.isSafeInteger(time)||time<=0)return null;
+ // Upstox protobuf normally supplies milliseconds; tolerate epoch seconds too.
+ const milliseconds=time<1000000000000?time*1000:time;
+ return Number.isSafeInteger(milliseconds)?milliseconds:null;
+}
 function isFreshMarketFeedQuote(quote,{now=Date.now(),maxAgeMs=15000}={}){
  if(!quote||typeof quote!=="object")return false;
- const ltp=Number(quote.ltp),tradeTime=Number(quote.ltt);
+ const ltp=Number(quote.ltp),tradeTimeMs=normalizeTradeTimeMs(quote.ltt);
  if(!Number.isFinite(ltp)||ltp<=0||!Number.isSafeInteger(Math.round(ltp*100))||Math.round(ltp*100)<1)return false;
- if(!Number.isSafeInteger(now)||now<0||!Number.isSafeInteger(maxAgeMs)||maxAgeMs<0)return false;
- if(!Number.isSafeInteger(tradeTime)||tradeTime<=0)return false;
- const age=now-tradeTime;
+ if(!Number.isSafeInteger(now)||now<0||!Number.isSafeInteger(maxAgeMs)||maxAgeMs<0||tradeTimeMs===null)return false;
+ const age=now-tradeTimeMs;
  return age>=0&&age<=maxAgeMs;
 }
 function filterFreshMarketFeeds(payload,instrumentKeys,{now=Date.now(),maxAgeMs=15000}={}){
@@ -19,4 +25,4 @@ function filterFreshMarketFeeds(payload,instrumentKeys,{now=Date.now(),maxAgeMs=
  }
  return Object.keys(feeds).length?{...payload,feeds}:null;
 }
-module.exports={isFreshMarketFeedQuote,filterFreshMarketFeeds};
+module.exports={normalizeTradeTimeMs,isFreshMarketFeedQuote,filterFreshMarketFeeds};
