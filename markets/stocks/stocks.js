@@ -234,11 +234,14 @@
       paperMarketValue.textContent=inrPaise(data.marketValuePaise);paperUnrealized.textContent=signedMoney(data.unrealizedPnlPaise);paperEquity.textContent=inrPaise(data.equityPaise);
       paperPortfolioStatus.textContent=data.valuationStatus==='fresh'?'All holdings valued from fresh Upstox quotes.':data.valuationStatus==='no_open_positions'?'No open holdings.':'Some quotes are stale or unavailable; those positions are excluded from totals ('+data.stalePositions+').';
       paperPositions.textContent='';
-      if(!data.positions?.length)tableMessage(paperPositions,6,'No open holdings.');
+      if(!data.positions?.length)tableMessage(paperPositions,7,'No open holdings.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
         [p.tradingSymbol,p.quantity,inrPaise(p.averagePricePaise),p.lastPricePaise===null?'STALE':inrPaise(p.lastPricePaise),p.marketValuePaise===null?'—':inrPaise(p.marketValuePaise),p.unrealizedPnlPaise===null?'—':signedMoney(p.unrealizedPnlPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
-        paperPositions.append(tr);
+        const actions=document.createElement('td');actions.append(positionActionButton('EXIT',button=>submitPositionExit({...p,asset:'EQUITY',product},button)));
+        actions.append(positionActionButton('STOP LOSS',button=>createPositionProtection({...p,asset:'EQUITY',product},'STOP_LOSS',button)));
+        actions.append(positionActionButton('TARGET',button=>createPositionProtection({...p,asset:'EQUITY',product},'TARGET',button)));
+        tr.append(actions);paperPositions.append(tr);
       });
     }catch(error){if(request===paperPortfolioRequest&&connector.getUserId()===uid)paperPortfolioStatus.textContent=error.message||'Portfolio refresh failed.';}
   }
@@ -290,7 +293,7 @@
       if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Derivative portfolio unavailable');
       body.textContent='';
-      if(!data.positions?.length)tableMessage(body,6,'No open derivative positions.');
+      if(!data.positions?.length)tableMessage(body,7,'No open derivative positions.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
         const values=[
@@ -306,7 +309,10 @@
           if(index===5&&Number.isSafeInteger(p.unrealizedPnlPaise))td.className=p.unrealizedPnlPaise>0?'derivative-pnl-positive':p.unrealizedPnlPaise<0?'derivative-pnl-negative':'derivative-pnl-flat';
           tr.append(td);
         });
-        body.append(tr);
+        const actions=document.createElement('td');actions.dataset.label='ACTIONS';
+        actions.append(positionActionButton('EXIT',button=>submitPositionExit({...p,asset:'OPTIONS',quantity:p.netQuantity},button)));
+        const unavailable=document.createElement('small');unavailable.className='position-action-note';unavailable.textContent='F&O Stop Loss / Target not enabled';actions.append(unavailable);
+        tr.append(actions);body.append(tr);
       });
       const fresh=data.valuationStatus==='fresh'||data.valuationStatus==='no_open_positions';
       if(marketValue)marketValue.textContent=fresh?inrPaise(data.marketValuePaise):'—';
@@ -319,7 +325,7 @@
         if(marketValue)marketValue.textContent='—';
         if(unrealized)unrealized.textContent='—';
         body.querySelectorAll('tr').forEach(tr=>{if(!tr.querySelector('td[colspan]'))tr.remove();});
-        tableMessage(body,6,'Live option valuation unavailable. Refresh after your Upstox quote is available.');
+        tableMessage(body,7,'Live option valuation unavailable. Refresh after your Upstox quote is available.');
       }
     }finally{
       derivativePortfolioLoading=false;
@@ -370,11 +376,13 @@
       if(request!==futuresPortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Futures portfolio unavailable');
       body.textContent='';
-      if(!data.positions?.length)tableMessage(body,7,'No open futures positions.');
+      if(!data.positions?.length)tableMessage(body,8,'No open futures positions.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
         [p.tradingSymbol||p.instrumentKey,p.product,p.netQuantity,inrPaise(p.averagePricePaise),p.marketPricePaise==null?'STALE':inrPaise(p.marketPricePaise),p.unrealizedPnlPaise==null?'—':signedMoney(p.unrealizedPnlPaise),inrPaise(p.marginReservedPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
-        body.append(tr);
+        const actions=document.createElement('td');actions.append(positionActionButton('EXIT',button=>submitPositionExit({...p,asset:'FUTURES',quantity:Math.abs(p.netQuantity)},button)));
+        const unavailable=document.createElement('small');unavailable.className='position-action-note';unavailable.textContent='F&O Stop Loss / Target not enabled';actions.append(unavailable);
+        tr.append(actions);body.append(tr);
       });
       status.textContent=data.stalePositions>0?'Stale/unavailable quotes for '+data.stalePositions+' of '+data.positions.length+' futures positions. Aggregate unrealized P&L and equity are withheld until every quote is fresh. Margin shown is the entry reservation estimate.':data.marginStatus==='entry_estimate'?'Fresh futures quotes · Margin shown is the entry reservation estimate.':'No open futures positions.';
     }catch(error){if(request===futuresPortfolioRequest&&connector.getUserId()===uid)status.textContent=error.message||'Futures portfolio unavailable';}
@@ -589,7 +597,7 @@
       const data=await response.json().catch(()=>({}));
       if(request!==protectiveLoadSeq||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Protective orders could not be loaded.');
-      protectiveWorkerEnabled=data.workerEnabled===true;updateProtectiveButton();
+      protectiveWorkerEnabled=data.workerEnabled===true;currentProtectiveOrders=data.orders||[];updateProtectiveButton();
       protectiveBody.textContent='';
       const orders=data.orders||[];
       if(!orders.length)tableMessage(protectiveBody,8,'No protective orders yet.');
@@ -614,7 +622,7 @@
         :'Protective execution is not enabled on this gateway.';
     }catch(error){
       if(request===protectiveLoadSeq&&connector.getUserId()===uid){
-        protectiveWorkerEnabled=false;updateProtectiveButton();
+        protectiveWorkerEnabled=false;currentProtectiveOrders=[];updateProtectiveButton();
         protectiveListStatus.textContent=error.message||'Protective order list unavailable.';
         protectiveStatus.textContent=protectiveListStatus.textContent;
       }
@@ -1037,7 +1045,7 @@
     const derivativeBody=document.getElementById('derivative-positions');
     const derivativeStatus=document.getElementById('derivative-portfolio-status');
     const derivativeHistory=document.getElementById('derivative-history');
-    if(derivativeBody)tableMessage(derivativeBody,6,'Sign in to view derivative positions.');
+    if(derivativeBody)tableMessage(derivativeBody,7,'Sign in to view derivative positions.');
     if(derivativeHistory)tableMessage(derivativeHistory,6,'Sign in to view derivative order history.');
     if(derivativeStatus)derivativeStatus.textContent='Sign in required';
     const derivativeMarketValue=document.getElementById('derivative-market-value'),derivativeUnrealized=document.getElementById('derivative-unrealized-pnl');
