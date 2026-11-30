@@ -484,7 +484,7 @@
     const orderType=activePaperOrderType;
     const limitPricePaise=orderType==='LIMIT'?Math.round(Number(paperLimitPrice?.value)*100):null;
     if(orderType==='LIMIT'&&(!Number.isSafeInteger(limitPricePaise)||limitPricePaise<1)){paperOrderStatus.textContent='Enter a valid LIMIT price greater than zero.';return;}
-    if(orderType==='MARKET'&&!isIndianMarketSessionOpen()){window.alert('Indian stock market is currently closed. MARKET orders cannot be placed now. Select LIMIT to place a pending Delivery paper order.');paperOrderStatus.textContent='Market closed · Choose LIMIT for a pending Delivery paper order.';return;}
+    if(orderType==='MARKET'&&!isIndianMarketSessionOpen()){window.alert('Indian stock market is currently closed. MARKET orders cannot be placed now. Select LIMIT to place a pending paper order.');paperOrderStatus.textContent='Market closed · Choose LIMIT for a pending paper order.';return;}
     const fingerprintPayload={instrument_key:instrumentKey,side,quantity:qty,order_type:orderType,product,...(orderType==='LIMIT'?{limit_price_paise:limitPricePaise}:{})};
     const fingerprint=JSON.stringify(fingerprintPayload);
     if(pendingKey&&!retryPolicy.canRetryPendingPaperOrder(pending.fingerprint,fingerprint)){
