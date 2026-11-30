@@ -42,6 +42,7 @@ const {createMarketFeedEventOrderFilter}=require("./lib/market-feed-event-order"
 const {createLeaseHeartbeat}=require("./lib/lease-heartbeat");
 const {readProviderJson}=require("./lib/provider-json");
 const {upstoxHttpError}=require("./lib/upstox-http-policy");
+const {searchUpstoxInstruments}=require("./lib/upstox-instrument-search");
 const {getUpstoxUserCooldown,recordUpstoxUserFailure,clearUpstoxUserCooldown}=require("./lib/upstox-user-cooldown");
 const {MAX_RECONNECT_ATTEMPTS,reconnectDelayMs}=require("./lib/stream-reconnect-policy");
 const {decryptUpstoxToken,encryptUpstoxToken}=require("./lib/upstox-token-crypto");
@@ -457,21 +458,18 @@ app.get("/instruments",async(req,res)=>{
     // Upstox Instrument Search accepts concrete exchange codes, not the
     // UI's synthetic ALL selector. Expand ALL to the supported cash/F&O
     // exchanges so a default search never sends exchanges=ALL upstream.
-    const providerExchanges=exchange==="ALL"?"NSE,BSE":exchange;
     const params=new URLSearchParams({
-      query:q,exchanges:providerExchanges,segments:filters.segments,
+      query:q,segments:filters.segments,
       page_number:String(page),records:String(records)
     });
     if(filters.instrument_types)params.set("instrument_types",filters.instrument_types);
     const expiry=String(req.query.expiry||"").trim();
     if(expiry&&kind==="options")params.set("expiry",expiry);
     const atmOffset=String(req.query.atm_offset||"").trim();
-    if(atmOffset&&kind==="options"&&/^-?\d{1,3}$/.test(atmOffset))params.set("atm_offset",atmOffset);
-    const upstream=await fetchProvider("https://api.upstox.com/v2/instruments/search?"+params.toString(),{
-      headers:{Authorization:"Bearer "+token,Accept:"application/json","Content-Type":"application/json"}
+    if(atmOffset&&kind==="options"&&/^-?\\d{1,3}$/.test(atmOffset))params.set("atm_offset",atmOffset);
+    const payload=await searchUpstoxInstruments({
+      fetchProvider,readProviderJson,token,params,exchange
     });
-    const payload=await readProviderJson(upstream);
-    if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
     const results=(Array.isArray(payload?.data)?payload.data:[]).map(item=>({
       instrument_key:item.instrument_key,segment:item.segment,exchange:item.exchange,
       name:item.name,trading_symbol:item.trading_symbol,instrument_type:item.instrument_type,
