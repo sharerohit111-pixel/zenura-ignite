@@ -256,7 +256,7 @@
       if(marketValue)marketValue.textContent=fresh?inrPaise(data.marketValuePaise):'—';
       if(unrealized)unrealized.textContent=fresh?signedMoney(data.unrealizedPnlPaise):'—';
       const updated=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-      status.textContent=fresh?'Fresh Upstox option quotes · Updated '+updated+' · Auto-refresh 10 sec':'Option valuation unavailable · '+(data.valuationStatus||'quote not fresh');
+      status.textContent=fresh?(data.positions.length+' open F&O position(s) · Fresh Upstox option quotes · Updated '+updated+' · Auto-refresh 10 sec'):'Option valuation unavailable · '+(data.valuationStatus||'quote not fresh');
       if(includeHistory){
         const historyBody=document.getElementById('derivative-history');
         if(historyBody){
