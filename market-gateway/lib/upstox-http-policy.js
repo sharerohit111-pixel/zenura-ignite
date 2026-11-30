@@ -27,8 +27,14 @@ function upstoxHttpError(response,{nowMs=Date.now()}={}){
       status:429,code:"upstox_rate_limited",...(retryAfterSeconds===null?{}:{retryAfterSeconds})
     });
   }
-  return Object.assign(new Error("Upstox market-data request failed."),{
-    status:502,code:"upstream_provider_error"
+  if(status===403)return Object.assign(new Error("Upstox denied this API request. Check that Instrument Search and market-data access are enabled for the connected Upstox app, then reconnect."),{
+    status:403,code:"upstox_api_access_denied",providerStatus:403
+  });
+  if(status===400)return Object.assign(new Error("Upstox rejected the instrument or candle request. Refresh the instrument selection and retry."),{
+    status:400,code:"upstox_invalid_request",providerStatus:400
+  });
+  return Object.assign(new Error("Upstox market-data request failed (HTTP "+(Number.isInteger(status)?status:"unknown")+")."),{
+    status:502,code:"upstream_provider_error",providerStatus:Number.isInteger(status)?status:null
   });
 }
 
