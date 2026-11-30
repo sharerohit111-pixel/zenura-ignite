@@ -83,8 +83,14 @@
     if(query.length<2){setStatus("Enter at least two letters to search NSE option contracts.","warning");return;}
     const seq=++requestSeq;loading=true;setButtons();setStatus("Loading verified NSE option contracts…");
     try{
+      // /instruments is authenticated and uses the signed-in user's own
+      // Upstox connection. Do not silently issue an anonymous search here.
+      const c=connector(),uid=c?.getUserId?.();
+      if(!uid)throw new Error("Sign in to search your Upstox option contracts.");
+      const headers=await authHeaders();
+      if(connector()?.getUserId?.()!==uid)throw new Error("Account changed. Sign in again.");
       const params=new URLSearchParams({kind:"options",exchange:"NSE",q:query,limit:"100"});
-      const response=await fetch(gateway+"/instruments?"+params.toString(),{headers:{Accept:"application/json"}});
+      const response=await fetch(gateway+"/instruments?"+params.toString(),{headers,cache:"no-store"});
       const data=await response.json();
       if(seq!==requestSeq)return;
       if(!response.ok)throw new Error(data.error||"NSE instrument master is unavailable.");
