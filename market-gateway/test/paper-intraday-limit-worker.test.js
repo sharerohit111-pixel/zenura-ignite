@@ -46,6 +46,10 @@ function deps(db,overrides={}){
     ...overrides
   };
 }
+function freezeMarketClock(t){
+  const marketOpen=Date.parse("2026-11-30T10:00:00.000+05:30");
+  t.mock.method(Date,"now",()=>marketOpen);
+}
 function pendingOrder(){
   const now=TEST_NOW;
   return {order_id:"a".repeat(64),user_id:"11111111-1111-4111-8111-111111111111",
@@ -74,7 +78,8 @@ test("missing verified session never attempts an Intraday LIMIT fill",async()=>{
   assert.equal(db.calls.some(x=>x.name==="expire_paper_intraday_limit_orders"),true);
 });
 
-test("fresh threshold-crossed NSE quote uses the atomic Intraday fill RPC",async()=>{
+test("fresh threshold-crossed NSE quote uses the atomic Intraday fill RPC",async t=>{
+  freezeMarketClock(t);
   const db=makeDb({orders:[pendingOrder()]});
   const run=createPaperIntradayLimitWorker(deps(db.serviceDb));
   const result=await run();
@@ -87,7 +92,8 @@ test("fresh threshold-crossed NSE quote uses the atomic Intraday fill RPC",async
   assert.equal(db.calls.some(x=>x.name==="release_paper_market_worker_lease"),true);
 });
 
-test("fresh BSE quote uses the BSE-verified session and atomic Intraday LIMIT fill RPC",async()=>{
+test("fresh BSE quote uses the BSE-verified session and atomic Intraday LIMIT fill RPC",async t=>{
+  freezeMarketClock(t);
   const bseInstrument={instrument_key:"BSE_EQ|INE002A01018",instrument_type:"EQ",segment:"BSE_EQ",exchange:"BSE"};
   const bseOrder={...pendingOrder(),order_id:"b".repeat(64),instrument_key:bseInstrument.instrument_key,
     trading_symbol:"RELIANCE",exchange:"BSE"};
