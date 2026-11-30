@@ -1342,13 +1342,13 @@ app.get("/paper/futures/portfolio",async(req,res)=>{
     const quotePayload=await readProviderJson(quoteResponse);
     if(!quoteResponse.ok)throw upstoxHttpError(quoteResponse);
     const entries=Object.values(quotePayload?.data||{}),now=Date.now();
-    let unrealizedPnlPaise=0,stalePositions=0;
+    let unrealizedPnlPaise=0,stalePositions=0,delayedPositions=0;
     const valued=positions.map(p=>{
       const entry=entries.find(x=>x?.instrument_token===p.instrument_key);
       let q=null;try{q=normalizePortfolioQuote(entry,p.instrument_key,{now,freshForMs:15000});}catch(_){}
       if(!q){stalePositions++;return {instrumentKey:p.instrument_key,tradingSymbol:p.trading_symbol,netQuantity:p.net_quantity,lotSize:p.lot_size,product:p.product,exchange:p.exchange,expiry:p.expiry,averagePricePaise:p.average_price_paise,marketPricePaise:null,unrealizedPnlPaise:null,marginReservedPaise:p.reserved_margin_paise,valuationStatus:"stale_or_unavailable"};}
       const pnl=(q.pricePaise-p.average_price_paise)*p.net_quantity;
-      unrealizedPnlPaise+=pnl;
+      unrealizedPnlPaise+=pnl;if(q.valuationStatus==="last_traded")delayedPositions++;
       return {instrumentKey:p.instrument_key,tradingSymbol:p.trading_symbol,exchange:p.exchange,expiry:p.expiry,product:p.product,netQuantity:p.net_quantity,lotSize:p.lot_size,averagePricePaise:p.average_price_paise,marketPricePaise:q.pricePaise,unrealizedPnlPaise:pnl,marginReservedPaise:p.reserved_margin_paise,quoteAgeMs:q.quoteAgeMs,valuationStatus:q.valuationStatus};
     });
     res.set("Cache-Control","private, no-store").json({positions:valued,cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:stalePositions?null:unrealizedPnlPaise,reservedMarginPaise:account.reserved_margin_paise||0,realizedPnlPaise:account.realized_pnl_paise||0,equityPaise:stalePositions?null:account.cash_paise+unrealizedPnlPaise,valuationStatus:stalePositions?"partial_stale":delayedPositions?"last_traded":"fresh",stalePositions,delayedPositions,marginStatus:"entry_estimate",simulationOnly:true});
