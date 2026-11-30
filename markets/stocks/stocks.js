@@ -415,11 +415,14 @@
     if(!candidates.length)return null;
     return {
       getItem(key){
-        let failure=null;
+        let failure=null,accessible=false;
         for(const storage of candidates){
-          try{const value=storage.getItem(key);if(value!==null&&value!==undefined)return value;}
-          catch(error){failure=error;}
+          try{
+            const value=storage.getItem(key);accessible=true;
+            if(value!==null&&value!==undefined)return value;
+          }catch(error){failure=error;}
         }
+        if(accessible)return null;
         if(failure)throw failure;
         return null;
       },
