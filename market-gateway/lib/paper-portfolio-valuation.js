@@ -1,5 +1,5 @@
 "use strict";
-const {normalizeProviderQuote}=require("./provider-quote");
+const {normalizePortfolioQuote}=require("./provider-quote");
 const {quoteAgeMs}=require("./quote-freshness");
 const {getProductPositionFieldNames}=require("./product-mode");
 
@@ -29,7 +29,7 @@ function buildPortfolioValuation({positions,quotes,cashPaise,realizedPnlPaise=0,
     const instrument=instruments.find(x=>x?.instrument_key===instrumentKey);
     const quote=quotes.find(x=>x?.instrument_token===instrumentKey);
     let normalized=null;
-    try{normalized=normalizeProviderQuote(quote,instrumentKey,{now,maxAgeMs});}catch(_){}
+    try{normalized=normalizePortfolioQuote(quote,instrumentKey,{now,freshForMs:maxAgeMs});}catch(_){}
     if(!normalized){
       staleCount++;
       const age=quoteAgeMs(quote?.last_trade_time,now);
@@ -41,7 +41,7 @@ function buildPortfolioValuation({positions,quotes,cashPaise,realizedPnlPaise=0,
     if(!Number.isSafeInteger(value)||!Number.isSafeInteger(pnl)||!Number.isSafeInteger(marketValuePaise+value)||!Number.isSafeInteger(unrealizedPnlPaise+pnl))
       throw Object.assign(new Error("Portfolio valuation exceeds safe calculation limits."),{status:409});
     marketValuePaise+=value;unrealizedPnlPaise+=pnl;
-    valued.push({instrumentKey,tradingSymbol:instrument?.trading_symbol||quote.symbol||instrumentKey,quantity:position.quantity,averagePricePaise:position.averagePricePaise,costBasisPaise,lastPricePaise,marketValuePaise:value,unrealizedPnlPaise:pnl,quoteAgeMs:age,valuationStatus:"fresh"});
+    valued.push({instrumentKey,tradingSymbol:instrument?.trading_symbol||quote.symbol||instrumentKey,quantity:position.quantity,averagePricePaise:position.averagePricePaise,costBasisPaise,lastPricePaise,marketValuePaise:value,unrealizedPnlPaise:pnl,quoteAgeMs:age,valuationStatus:normalized.valuationStatus});
   }
   const equityPaise=cashPaise+marketValuePaise;
   if(!Number.isSafeInteger(equityPaise))throw Object.assign(new Error("Portfolio equity exceeds safe calculation limits."),{status:409});
