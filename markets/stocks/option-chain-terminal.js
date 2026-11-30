@@ -315,9 +315,22 @@
     if(!Number.isSafeInteger(lots)||lots<1||lots>10000){$("oc-order-status").textContent="Enter a whole number of lots from 1 to 10,000.";return;}
     if(!window.crypto?.randomUUID){$("oc-order-status").textContent="Secure order ID generation is unavailable. No order was sent.";return;}
     const fingerprint=[uid,"SHORT",selectedOption.key,side,lots,product].join("|");
-    const shortPendingKey=pendingStorageKey+":short";
+    const shortPendingKey=pendingStorageKey+":short:"+uid;
+    const legacyShortPendingKey=pendingStorageKey+":short";
     let pending=null;
-    try{pending=JSON.parse(sessionStorage.getItem(shortPendingKey)||"null");}catch(_){}
+    try{
+      const scoped=sessionStorage.getItem(shortPendingKey);
+      if(scoped)pending=JSON.parse(scoped);
+      else{
+        const legacy=sessionStorage.getItem(legacyShortPendingKey);
+        const legacyPending=legacy?JSON.parse(legacy):null;
+        if(legacyPending?.fingerprint?.startsWith(uid+"|")){
+          pending=legacyPending;
+          sessionStorage.setItem(shortPendingKey,JSON.stringify(pending));
+          sessionStorage.removeItem(legacyShortPendingKey);
+        }
+      }
+    }catch(_){}
     if(pending&&pending.fingerprint!==fingerprint){$("oc-order-status").textContent="A previous Short Options response is uncertain. Retry that same contract, side, lots and product first.";return;}
     const idempotencyKey=pending?.idempotencyKey||window.crypto.randomUUID();
     const action=side==="SELL"?"SELL TO OPEN SHORT":"BUY TO CLOSE SHORT";
