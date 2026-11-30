@@ -128,3 +128,42 @@ test("Short Options SQL settlement errors are converted to failure responses, ne
   assert.match(route,/result\.error\.message\|\|"Short Options settlement was rejected\."/);
   assert.match(route,/status:\["22023","22003","23514","23505","P0002"\]\.includes\(result\.error\.code\)\?409:503/);
 });
+
+
+test("Short Options rejects an idempotency-key collision before session, rate-limit or provider work",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  const route=gateway.slice(start,end);
+  const collision=route.indexOf('prior.order_id!==orderId||prior.request_fingerprint!==fingerprint');
+  const conflict=route.indexOf('status(409)',collision);
+  const session=route.indexOf('loadVerifiedExchangeSession');
+  const rate=route.indexOf('consume_paper_margin_preview_slot');
+  const quote=route.indexOf('getQuote(token,instrumentKey)');
+  assert.ok(collision>=0&&conflict>collision&&session>conflict&&rate>session&&quote>rate,
+    "a mismatched replay key must stop before any external execution dependencies");
+});
+
+test("Short Options opening margin is requested only after fresh authenticated quote normalization",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  const route=gateway.slice(start,end);
+  const quote=route.indexOf('const {quote}=await getQuote(token,instrumentKey)');
+  const normalized=route.indexOf('const normalized=normalizeProviderQuote(quote,instrumentKey,{maxAgeMs:15000})');
+  const margin=route.indexOf('fetchProvider("https://api.upstox.com/v2/charges/margin"');
+  const settle=route.indexOf('serviceDb.rpc("execute_paper_short_option_market_order"');
+  assert.ok(quote>=0&&normalized>quote&&margin>normalized&&settle>margin);
+  assert.match(route,/transaction_type:"SELL",price:normalized\.pricePaise\/100/);
+});
+
+test("Short Options route requires authenticated identity and returns private no-store order responses",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  const route=gateway.slice(start,end);
+  assert.ok(route.indexOf('const {user,userDb}=await auth(req)')>=0);
+  assert.match(route,/res\.set\("Cache-Control","private, no-store"\)\.json\(/);
+  assert.match(route,/res\.set\("Cache-Control","private, no-store"\)\.status\(settled\.idempotent_replay\?200:201\)\.json\(/);
+  assert.match(route,/catch\(error\)\{sendError\(res,error,"Short Options MARKET order could not be completed\."\)\}/);
+});
