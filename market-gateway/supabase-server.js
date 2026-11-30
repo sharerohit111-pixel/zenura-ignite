@@ -426,7 +426,7 @@ app.get("/instruments",async(req,res)=>{
     const records=Math.max(1,Math.min(30,Number.parseInt(req.query.limit||"30",10)||30));
     if(!q)return res.status(400).json({error:"Enter a symbol or company name to search instruments."});
     const filters={
-      indices:{segments:"INDEX",instrument_types:"INDEX"},
+      indices:{segments:"INDEX"},
       equities:{segments:"EQ"},
       futures:{segments:"FO",instrument_types:"FUT"},
       options:{segments:"FO",instrument_types:"CE,PE"}
@@ -484,7 +484,7 @@ app.get("/candles",async(req,res)=>{
       const maxDays=unit==="minutes"?(interval<=15?31:92):unit==="hours"?92:unit==="days"?3653:Infinity;
       if(days>maxDays)return res.status(400).json({error:"Requested date range exceeds the supported historical window."});
     }
-    if(!/^(?:NSE_EQ|BSE_EQ|NSE_INDEX|BSE_INDEX|NSE_FO|BSE_FO|MCX_FO|NSE_COM)\\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))return res.status(400).json({error:"Instrument key format is invalid."});
+    if(!/^(?:NSE_EQ|BSE_EQ|NSE_INDEX|BSE_INDEX|NSE_FO|BSE_FO|MCX_FO|NSE_COM)\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))return res.status(400).json({error:"Instrument key format is invalid."});
     const {token}=await getUpstoxAccessToken(user.id);
     const parts=[encodeURIComponent(instrumentKey),unit,String(interval),encodeURIComponent(toDate)];
     if(fromDate)parts.push(encodeURIComponent(fromDate));
@@ -500,7 +500,7 @@ app.get("/option-chain",async(req,res)=>{
     if(!instrumentKey||instrumentKey.length>100||/[\r\n]/.test(instrumentKey))return res.status(400).json({error:"A valid underlying instrument_key is required."});
     const relative=["current_week","next_week","far_week","current_month","next_month","far_month"];
     if(!relative.includes(expiry)&&!validDate(expiry))return res.status(400).json({error:"expiry_date must be YYYY-MM-DD or a supported expiry keyword."});
-    if(!/^(?:NSE_INDEX|BSE_INDEX|NSE_EQ|BSE_EQ)\\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))return res.status(400).json({error:"Select a valid NSE/BSE equity or index instrument."});
+    if(!/^(?:NSE_INDEX|BSE_INDEX|NSE_EQ|BSE_EQ)\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))return res.status(400).json({error:"Select a valid NSE/BSE equity or index instrument."});
     const {token}=await getUpstoxAccessToken(user.id);
     const params=new URLSearchParams({instrument_key:instrumentKey,expiry_date:expiry});
     const upstream=await fetchProvider("https://api.upstox.com/v2/option/chain?"+params,{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
@@ -1310,7 +1310,7 @@ app.post("/stream",async(req,res)=>{
       onError:()=>finishStream("Live market stream lease could not be renewed.","stream_lease_renewal_failed")
     });
     const requestedKeys=Array.isArray(req.body?.instrumentKeys)?req.body.instrumentKeys:[];
-    const validInstrumentKey=/^(?:NSE_EQ|BSE_EQ|NSE_INDEX|BSE_INDEX|NSE_FO|BSE_FO|MCX_FO|NSE_COM)\\|[A-Za-z0-9 ._-]{1,80}$/;
+    const validInstrumentKey=/^(?:NSE_EQ|BSE_EQ|NSE_INDEX|BSE_INDEX|NSE_FO|BSE_FO|MCX_FO|NSE_COM)\|[A-Za-z0-9 ._-]{1,80}$/;
     if(requestedKeys.length<1||requestedKeys.length>MAX_KEYS||requestedKeys.some(key=>typeof key!=="string"||!validInstrumentKey.test(key))||new Set(requestedKeys).size!==requestedKeys.length)
       return res.status(400).json({error:"One to "+MAX_KEYS+" unique canonical instrument keys are required."});
     const keys=requestedKeys;
