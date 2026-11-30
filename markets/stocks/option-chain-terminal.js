@@ -11,8 +11,11 @@
   const connectButton=document.createElement("button");connectButton.type="button";connectButton.id="oc-connect-upstox";connectButton.textContent="CONNECT UPSTOX";connectButton.className="oc-connect-button";feedState.insertAdjacentElement("afterend",connectButton);
   connectButton.addEventListener("click",()=>{if(typeof window.ZENURA_BROKER_CONNECT_MODAL?.open==="function")window.ZENURA_BROKER_CONNECT_MODAL.open();else if(typeof window.ZENURA_START_UPSTOX_OAUTH==="function")window.ZENURA_START_UPSTOX_OAUTH().catch(error=>setStatus(error.message||"Upstox connection could not start.","error"));else setStatus("Reload the app, sign in, then open Connect & Login from the broker menu.","error");});
   let brokerConnected=false,brokerStatusChecked=false,brokerStatusRequest=null;
-  window.addEventListener("zenura-broker-connection-ready",()=>{refreshBrokerStatus();});
-  window.addEventListener("zenura-market-auth-ready",()=>{refreshBrokerStatus();});
+  // Supabase emits zenura-market-auth-ready from inside onAuthStateChange.
+  // Defer getSession()/getIdToken work until its internal auth lock is released.
+  const scheduleBrokerStatusRefresh=()=>queueMicrotask(()=>{refreshBrokerStatus();});
+  window.addEventListener("zenura-broker-connection-ready",scheduleBrokerStatusRefresh);
+  window.addEventListener("zenura-market-auth-ready",scheduleBrokerStatusRefresh);
   window.addEventListener("zenura-broker-connection-expired",()=>{brokerConnected=false;brokerStatusChecked=true;connectButton.hidden=false;setFeed("UPSTOX DISCONNECTED","error");setStatus("Upstox session expired. Reconnect your broker account.","error");});
   const connector=()=>window.ZENURA_MARKET_CONNECTOR;
   let selectedUnderlying=null,contracts=[],contractByKey=new Map(),chainRows=[],selectedOption=null;
