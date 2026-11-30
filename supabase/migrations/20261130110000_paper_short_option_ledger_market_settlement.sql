@@ -13,6 +13,7 @@ create table if not exists public.paper_short_option_positions (
   lot_size integer not null check (lot_size between 1 and 1000000),
   short_quantity integer not null check (short_quantity between 1 and 1000000),
   average_entry_price_paise bigint not null check (average_entry_price_paise > 0),
+  entry_charges_paise bigint not null check (entry_charges_paise >= 0),
   reserved_margin_paise bigint not null check (reserved_margin_paise > 0),
   realized_pnl_paise bigint not null default 0,
   updated_at timestamptz not null default now(),
@@ -108,6 +109,9 @@ declare
   v_old_qty bigint := 0;
   v_new_qty bigint;
   v_old_margin bigint := 0;
+  v_old_entry_charges bigint := 0;
+  v_entry_charges bigint := 0;
+  v_entry_charges_released bigint := 0;
   v_margin_add bigint := 0;
   v_margin_release bigint := 0;
   v_new_margin bigint;
@@ -196,6 +200,7 @@ begin
     end if;
     v_old_qty:=v_position.short_quantity;
     v_old_margin:=v_position.reserved_margin_paise;
+    v_old_entry_charges:=v_position.entry_charges_paise;
   end if;
 
   if p_side='SELL' then
@@ -209,6 +214,7 @@ begin
     v_new_average:=floor((v_old_qty::numeric*coalesce(v_position.average_entry_price_paise,0)
       +v_quantity::numeric*p_execution_price_paise)/v_new_qty+0.5)::bigint;
     v_new_margin:=v_old_margin+v_margin_add;
+    v_entry_charges:=v_old_entry_charges+p_charges_paise;
     v_cash_delta:=v_gross-p_charges_paise;
   else
     -- BUY only closes existing short exposure; no accidental long/reversal.
@@ -220,7 +226,10 @@ begin
     v_new_qty:=v_old_qty-v_quantity;
     v_new_margin:=v_old_margin-v_margin_release;
     v_new_average:=coalesce(v_position.average_entry_price_paise,0);
-    v_realized:=(v_new_average-p_execution_price_paise)*v_quantity-p_charges_paise;
+    v_entry_charges_released:=case when v_quantity=v_old_qty then v_old_entry_charges
+      else floor(v_old_entry_charges::numeric*v_quantity::numeric/v_old_qty::numeric)::bigint end;
+    v_entry_charges:=v_old_entry_charges-v_entry_charges_released;
+    v_realized:=(v_new_average-p_execution_price_paise)*v_quantity-v_entry_charges_released-p_charges_paise;
     v_cash_delta:=-(v_gross+p_charges_paise);
   end if;
 
@@ -242,14 +251,15 @@ begin
   else
     insert into public.paper_short_option_positions(
       user_id,instrument_key,trading_symbol,exchange,segment,instrument_type,expiry,
-      strike_price,lot_size,short_quantity,average_entry_price_paise,reserved_margin_paise,realized_pnl_paise,updated_at
+      strike_price,lot_size,short_quantity,average_entry_price_paise,entry_charges_paise,reserved_margin_paise,realized_pnl_paise,updated_at
     ) values (
       p_user_id,p_instrument_key,p_trading_symbol,p_exchange,p_segment,p_instrument_type,p_expiry,
-      p_strike_price,p_lot_size,v_new_qty,v_new_average,v_new_margin,v_realized,now()
+      p_strike_price,p_lot_size,v_new_qty,v_new_average,v_entry_charges,v_new_margin,v_realized,now()
     )
     on conflict(user_id,instrument_key) do update set
       trading_symbol=excluded.trading_symbol,short_quantity=excluded.short_quantity,
       average_entry_price_paise=excluded.average_entry_price_paise,
+      entry_charges_paise=excluded.entry_charges_paise,
       reserved_margin_paise=excluded.reserved_margin_paise,
       realized_pnl_paise=public.paper_short_option_positions.realized_pnl_paise+excluded.realized_pnl_paise,
       updated_at=now();
