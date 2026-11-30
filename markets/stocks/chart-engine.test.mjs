@@ -44,12 +44,12 @@ test("normalizes Upstox V3 candle arrays, converts epoch seconds and sorts ascen
   const bars = chart.normalizeBars([
     [1700000120, 102, 108, 99, 105, 1200, 0, 126000],
     ["2023-11-14T22:13:20.000Z", 105, 110, 103, 109, 900],
-    [1700000000000, 100, 104, 98, 102, 800]
+    [1699999900000, 100, 104, 98, 102, 800]
   ]);
-  assert.equal(bars.length, 2);
-  assert.deepEqual(bars.map(bar => bar.timestamp), [1700000000000, 1700000120000]);
-  assert.equal(bars[1].volume, 1200);
-  assert.equal(bars[1].turnover, 126000);
+  assert.equal(bars.length, 3);
+  assert.deepEqual(bars.map(bar => bar.timestamp), [1699999900000, 1700000000000, 1700000120000]);
+  assert.equal(bars[2].volume, 1200);
+  assert.equal(bars[2].turnover, 126000);
 });
 
 test("rejects malformed OHLC rows and keeps the last duplicate timestamp", () => {
