@@ -611,7 +611,8 @@ app.get("/paper/account",async(req,res)=>{
     if(error||!data)return res.status(409).json({error:"Paper Trading account could not be initialized or read."});
     res.set("Cache-Control","private, no-store").json({
       cashPaise:data.cash_paise,reservedCashPaise:data.reserved_cash_paise||0,
-      reservedMarginPaise:data.reserved_margin_paise||0,realizedPnlPaise:data.realized_pnl_paise||0,
+      reservedMarginPaise:data.reserved_margin_paise||0,availableCashPaise:availablePaperCash(data),
+      realizedPnlPaise:data.realized_pnl_paise||0,
       version:data.version,created:initialized?.created===true,simulationOnly:true
     });
   }catch(error){sendError(res,error,"Paper account could not be loaded.");}
