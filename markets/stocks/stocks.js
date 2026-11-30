@@ -588,7 +588,8 @@
       let expiryDate=expiry;
       if(!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)){
         const searchParams=new URLSearchParams({
-          kind:'options',exchange:'NSE',q:selected.trading_symbol||selected.name||'NIFTY',limit:'30'
+          kind:'options',exchange:'NSE',q:selected.trading_symbol||selected.name||'NIFTY',
+          expiry,limit:'30'
         });
         const searchResponse=await fetch(gateway+'/instruments?'+searchParams,{
           headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'
@@ -605,8 +606,10 @@
           return typeof value==='string'?value.slice(0,10):'';
         }).filter(value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&value>=today))].sort();
         if(!expiries.length)throw new Error('Upstox returned no upcoming option expiry dates for this underlying.');
-        const expiryIndex=expiry==='next_week'?1:expiry==='far_week'||expiry==='far_month'?2:0;
-        expiryDate=expiries[Math.min(expiryIndex,expiries.length-1)];
+        // Ask Upstox Instrument Search for the selected expiry alias (current_week,
+        // next_week, current_month or next_month). Do not guess the month/week by
+        // array position: the provider can return multiple strikes per expiry.
+        expiryDate=expiries[0];
       }
       const params=new URLSearchParams({instrument_key:instrumentKey,expiry_date:expiryDate});
       const response=await fetch(gateway+'/option-chain?'+params,{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
