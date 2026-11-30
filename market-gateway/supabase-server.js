@@ -884,18 +884,17 @@ app.post("/paper/derivative/short-market-orders",async(req,res)=>{
        ||!Number.isSafeInteger(lots)||lots<1||lots>10000
        ||!["BUY","SELL"].includes(side)||!isUuid(idempotencyKey)||!["I","D"].includes(product))
       return res.status(400).json({error:"Valid instrument_key, lots, BUY/SELL side, UUID idempotency_key and I/D product are required."});
-    await ensureInstrumentCacheAvailable();
-    const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey
-      &&["CE","PE"].includes(x.instrument_type)&&["NSE_FO","BSE_FO"].includes(x.segment));
-    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE CE/PE contract from the official instrument master."});
+    // Resolve completed retries from the user's own ledger before refreshing
+    // the instrument master or making any exchange/provider request.
     const orderId=makeOrderId(user.id,idempotencyKey);
-    const metadata=validateDerivativeContract(instrument,{lots,pricePaise:normalizeTickSizePaise(instrument.tick_size),now:Date.now()});
-    const fingerprint=makeOrderFingerprint({instrumentKey,side,quantity:metadata.quantity,product});
     const {data:prior,error:priorError}=await userDb.from("paper_short_option_orders").select("*")
       .eq("user_id",user.id).eq("idempotency_key",idempotencyKey).maybeSingle();
     if(priorError)throw Object.assign(new Error("Short Options idempotency state could not be checked."),{status:503});
     if(prior){
-      if(prior.order_id!==orderId||prior.request_fingerprint!==fingerprint)
+      const replayFingerprint=makeOrderFingerprint({instrumentKey,side,quantity:prior.quantity,product});
+      if(prior.order_id!==orderId||prior.request_fingerprint!==replayFingerprint
+         ||prior.instrument_key!==instrumentKey||prior.side!==side||prior.lots!==lots
+         ||!Number.isSafeInteger(prior.quantity)||prior.quantity<1)
         return res.status(409).json({error:"Short Options idempotency key was reused with different order details."});
       return res.set("Cache-Control","private, no-store").json({
         orderId:prior.order_id,tradingSymbol:prior.trading_symbol,instrumentKey:prior.instrument_key,
@@ -907,6 +906,12 @@ app.post("/paper/derivative/short-market-orders",async(req,res)=>{
         status:prior.status,idempotentReplay:true,simulationOnly:true
       });
     }
+    await ensureInstrumentCacheAvailable();
+    const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey
+      &&["CE","PE"].includes(x.instrument_type)&&["NSE_FO","BSE_FO"].includes(x.segment));
+    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE CE/PE contract from the official instrument master."});
+    const metadata=validateDerivativeContract(instrument,{lots,pricePaise:normalizeTickSizePaise(instrument.tick_size),now:Date.now()});
+    const fingerprint=makeOrderFingerprint({instrumentKey,side,quantity:metadata.quantity,product});
     const session=await loadVerifiedExchangeSession(serviceDb,instrument.exchange,Date.now());
     if(!isVerifiedSessionOpen(Date.now(),session))
       return res.status(409).json({error:"A verified open exchange session is required for Short Options MARKET orders."});
