@@ -100,3 +100,30 @@ test("Short Options MARKET endpoint remains paper-only and excludes LIMIT/protec
   assert.doesNotMatch(route,/fetch\(["']https:\/\/api\.upstox\.com\/v2\/order/);
   assert.doesNotMatch(route,/PAPER_.*WORKER_ENABLED/);
 });
+
+
+test("Short Options stale or future provider quotes are rejected before account lookup and SQL settlement",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  const route=gateway.slice(start,end);
+  const staleGuard=route.indexOf('if(nowMs-normalized.tradeTimeMs>15000||normalized.tradeTimeMs>nowMs)');
+  const accountRead=route.indexOf('.from("paper_accounts")');
+  const settle=route.indexOf('serviceDb.rpc("execute_paper_short_option_market_order"');
+  assert.ok(staleGuard>=0&&accountRead>staleGuard&&settle>accountRead,
+    "stale/future quote guard must run before account read and settlement");
+  assert.match(route,/Provider quote became stale before settlement/);
+});
+
+test("Short Options SQL settlement errors are converted to failure responses, never a filled response",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  const route=gateway.slice(start,end);
+  const rpcError=route.indexOf("if(result.error)throw Object.assign");
+  const successResponse=route.indexOf('status(settled.idempotent_replay?200:201)');
+  const catchBlock=route.indexOf('}catch(error){sendError(res,error,"Short Options MARKET order could not be completed.")}');
+  assert.ok(rpcError>=0&&successResponse>rpcError&&catchBlock>successResponse);
+  assert.match(route,/result\.error\.message\|\|"Short Options settlement was rejected\."/);
+  assert.match(route,/status:\["22023","22003","23514","23505","P0002"\]\.includes\(result\.error\.code\)\?409:503/);
+});
