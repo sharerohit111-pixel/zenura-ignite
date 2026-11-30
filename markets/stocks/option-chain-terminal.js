@@ -136,6 +136,8 @@
       });
       expiry.disabled=!data.expiries?.length;refresh.disabled=!data.expiries?.length;
       if(!data.expiries?.length){
+        // Keep retry available even when the provider temporarily returns no contracts.
+        refresh.disabled=false;
         const option=document.createElement("option");option.value="";option.textContent="No expiry available for this underlying";expiry.append(option);
         clearChain("No upcoming option contracts were returned for this underlying.");
         setFeed("UNAVAILABLE","error");
@@ -144,7 +146,7 @@
       expiry.value=data.expiries[0];
       setStatus(contracts.length+" verified CE/PE contracts · "+data.expiries.length+" expiry dates available.");
       await loadChain();
-    }catch(error){if(request===contractSeq&&selectedUnderlying?.instrument_key===key){clearChain(error.message);setStatus(error.message,"error");setFeed("UNAVAILABLE","error");}}
+    }catch(error){if(request===contractSeq&&selectedUnderlying?.instrument_key===key){refresh.disabled=false;clearChain(error.message);setStatus(error.message,"error");setFeed("UNAVAILABLE","error");}}
   }
   function optionFields(contract){
     return {market:contract?.market_data||{},greeks:contract?.option_greeks||{}};
