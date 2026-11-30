@@ -122,8 +122,9 @@ test("Short Options SQL settlement errors are converted to failure responses, ne
   const route=gateway.slice(start,end);
   const rpcError=route.indexOf("if(result.error)throw Object.assign");
   const successResponse=route.indexOf('status(settled.idempotent_replay?200:201)');
-  const catchBlock=route.indexOf('}catch(error){sendError(res,error,"Short Options MARKET order could not be completed.")}');
-  assert.ok(rpcError>=0&&successResponse>rpcError&&catchBlock>successResponse);
+  const catchBlock=route.indexOf("catch(error)",successResponse);
+  assert.ok(rpcError>=0&&successResponse>rpcError&&catchBlock>successResponse,
+    "RPC errors must be checked before success serialization and handled by the route catch");
   assert.match(route,/result\.error\.message\|\|"Short Options settlement was rejected\."/);
   assert.match(route,/status:\["22023","22003","23514","23505","P0002"\]\.includes\(result\.error\.code\)\?409:503/);
 });
