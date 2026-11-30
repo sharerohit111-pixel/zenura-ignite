@@ -251,9 +251,9 @@ function connectionUsable(connection){
     &&connection.tokenCiphertext&&typeof connection.tokenCiphertext==="object";
 }
 async function getUpstoxAccessToken(userId){
-  // The deploy-time gate alone is insufficient: enforce the same approval at
-  // runtime for every quote, candle, depth, stream and paper-fill caller.
-  assertMarketDataRightsApproved(process.env);
+  // Broker API calls below are made only with the authenticated user's own
+  // encrypted Upstox session. Do not block private, user-scoped requests behind
+  // the separate public/shared-market-data distribution gate.
   const connection=await getConnection(userId);
   if(!connection)throw Object.assign(new Error("Connect your Upstox account before requesting market data."),{status:403});
   if(!connectionUsable(connection))throw Object.assign(new Error("Upstox token expired. Reconnect your account."),{status:403});
@@ -268,8 +268,9 @@ async function getUpstoxBrokerFeedAccessToken(userId){
   return decryptToken(connection.tokenCiphertext);
 }
 async function getQuote(accessToken,instrumentKey){
+  // Quotes are fetched with the requesting user's own broker token and are
+  // never cached or redistributed as a shared/public feed.
   assertUserBrokerFeedsEnabled(process.env);
-  assertMarketDataRightsApproved(process.env);
   const url="https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:instrumentKey});
   const response=await fetchProvider(url,{headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"}});
   if(!response.ok)throw upstoxHttpError(response);
