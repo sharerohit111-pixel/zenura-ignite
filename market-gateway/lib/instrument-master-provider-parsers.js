@@ -25,7 +25,14 @@ function commonRecord(providerId,providerInstrumentKey,providerSymbol,exchange,s
 function parseUpstoxInstrumentMaster(payload){
  if(!Array.isArray(payload)||payload.length===0||payload.length>500000)
   fail("upstox","Upstox master must be a non-empty JSON array within the row limit.");
- return Object.freeze(payload.map(row=>{
+ // Upstox's official Complete BOD file also publishes GLOBAL_INDEX and
+ // GLOBAL_INDICATOR records. They are not exchange instruments supported by
+ // this canonical model; omit those documented rows before parsing supported
+ // provider records.
+ const supportedPayload=payload.filter(row=>!(
+  row&&row.exchange==="GLOBAL"&&["GLOBAL_INDEX","GLOBAL_INDICATOR"].includes(row.segment)
+ ));
+ return Object.freeze(supportedPayload.map(row=>{
   if(!row||typeof row!=="object"||Array.isArray(row)) fail("upstox","Upstox master contains a malformed row.");
   const record=commonRecord("upstox",text(row.instrument_key),text(row.trading_symbol),text(row.exchange),text(row.segment),text(row.segment),text(row.instrument_type),row);
   const lotSize=positiveNumber(row.lot_size);
