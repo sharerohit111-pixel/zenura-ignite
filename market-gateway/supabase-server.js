@@ -1124,7 +1124,7 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
       const identity={instrumentKey:p.instrumentKey,tradingSymbol:instrument?.trading_symbol||p.trading_symbol||p.instrumentKey,
         instrumentType:p.instrumentType,netQuantity:p.netQuantity,averagePricePaise:p.averagePricePaise,
         exchange:instrument?.exchange||p.exchange||null,expiry:instrument?.expiry??p.expiry??null,
-        strikePrice:instrument?.strike_price??p.strikePrice??null,lotSize:instrument?.lot_size??p.lotSize??null};
+        strikePrice:instrument?.strike_price??p.strike_price??null,lotSize:instrument?.lot_size??p.lot_size??null};
       return valued?{...identity,...valued}:{...identity,marketPricePaise:null,marketValuePaise:null,unrealizedPnlPaise:null,valuationStatus:"stale_or_unavailable"};
     });
     const stalePositions=unpricedKeys.size;
