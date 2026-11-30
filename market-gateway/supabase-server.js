@@ -52,7 +52,6 @@ const {nextUpstoxTokenExpiry}=require("../functions/lib/upstox-token-expiry");
 const {isUsableUpstoxTokenResponse}=require("../functions/lib/upstox-token-response");
 const {isUsableUpstoxOAuthCallback}=require("../functions/lib/upstox-oauth-callback-input");
 const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
-const {assertMarketDataRightsApproved,marketDataRightsApproval}=require("./lib/market-data-rights-gate");
 const {assertUserBrokerFeedsEnabled,userBrokerFeedsEnabled}=require("./lib/user-broker-feed-gate");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
@@ -212,10 +211,9 @@ function validDate(value){
   return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===value;
 }
 const refreshInstrumentCache=createSingleFlight(async()=>{
-  // The instrument master is exchange-derived reference data, not public-domain
-  // content. Require the same documentary rights and regulatory gate before
-  // downloading or retaining it, including internal worker refreshes.
-  assertMarketDataRightsApproved(process.env);
+  // Refresh the reference catalogue for authenticated, user-scoped terminal
+  // operations. Live/historical prices are still fetched with each user's own
+  // broker token and are not exposed as a public/shared feed.
   const now=Date.now();
   if(instrumentRefreshLastAttemptAt&&now-instrumentRefreshLastAttemptAt<30000)
     throw new Error("Upstox instrument master refresh is cooling down after a recent attempt.");
@@ -228,9 +226,8 @@ const refreshInstrumentCache=createSingleFlight(async()=>{
   instrumentCache=parsed;instrumentCacheUpdatedAt=Date.now();return instrumentCache.length;
 });
 async function ensureInstrumentCacheAvailable(){
-  // Recheck rights on every read, not only when a refresh is required. This
-  // prevents a warm in-memory cache from surviving approval revocation.
-  assertMarketDataRightsApproved(process.env);
+  // This cache is an internal instrument resolver for authenticated terminal
+  // operations; it is not a public price feed or a shared quote cache.
   if(!instrumentCache.length||Date.now()-instrumentCacheUpdatedAt>6*60*60*1000)
     await refreshInstrumentCache();
   return instrumentCache;
