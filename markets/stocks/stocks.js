@@ -808,6 +808,7 @@
     // Never clear the chart container here: KLineChart owns its canvas/DOM.
     // Clearing textContent on a subsequent symbol/auth refresh detaches that canvas
     // while the existing chart instance is reused, leaving a permanently blank plot.
+    delete chart.dataset.dataError;
     chartStatus.textContent='Loading historical candles · KLineChart 10.1.1';
     try{
       const engine=window.ZenuraProfessionalChart;
@@ -822,13 +823,13 @@
         },
         onError:error=>{
           if(request===chartRequest&&connector.getUserId()===uid&&selected?.instrument_key===instrument.instrument_key){
-            chartStatus.textContent='Historical data unavailable';
-            chartStatus.textContent='Historical data unavailable · '+(error?.message||'Could not load historical candles.');
+            chart.dataset.dataError=error?.message||'Could not load historical candles.';
+            chartStatus.textContent='Historical data unavailable · '+chart.dataset.dataError;
           }
         }
       });
       if(request!==chartRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrument.instrument_key)return;
-      chartStatus.textContent='Professional chart · Upstox V3 · '+timeframe;
+      chartStatus.textContent=chart.dataset.dataError?'Historical data unavailable · '+chart.dataset.dataError:'Professional chart · Upstox V3 · '+timeframe;
     }catch(error){
       if(request!==chartRequest||connector.getUserId()!==uid)return;
       chartStatus.textContent='Chart data unavailable · '+(error.message||'Could not load historical candles.');
