@@ -10,7 +10,10 @@
   const status=$("oc-status"),body=$("oc-chain-body"),feedState=$("oc-feed-state");
   const connectButton=document.createElement("button");connectButton.type="button";connectButton.id="oc-connect-upstox";connectButton.textContent="CONNECT UPSTOX";connectButton.className="oc-connect-button";feedState.insertAdjacentElement("afterend",connectButton);
   connectButton.addEventListener("click",()=>{if(typeof window.ZENURA_BROKER_CONNECT_MODAL?.open==="function")window.ZENURA_BROKER_CONNECT_MODAL.open();else if(typeof window.ZENURA_START_UPSTOX_OAUTH==="function")window.ZENURA_START_UPSTOX_OAUTH().catch(error=>setStatus(error.message||"Upstox connection could not start.","error"));else setStatus("Reload the app, sign in, then open Connect & Login from the broker menu.","error");});
-  window.addEventListener("zenura-broker-connection-ready",()=>{connectButton.hidden=true;setFeed("UPSTOX AUTHORIZED","live");setStatus("Upstox connected. Search an index or stock to load the option chain.");});
+  let brokerConnected=false,brokerStatusChecked=false,brokerStatusRequest=null;
+  window.addEventListener("zenura-broker-connection-ready",()=>{refreshBrokerStatus();});
+  window.addEventListener("zenura-market-auth-ready",()=>{refreshBrokerStatus();});
+  window.addEventListener("zenura-broker-connection-expired",()=>{brokerConnected=false;brokerStatusChecked=true;connectButton.hidden=false;setFeed("UPSTOX DISCONNECTED","error");setStatus("Upstox session expired. Reconnect your broker account.","error");});
   const connector=()=>window.ZENURA_MARKET_CONNECTOR;
   let selectedUnderlying=null,contracts=[],contractByKey=new Map(),chainRows=[],selectedOption=null;
   let searchSeq=0,contractSeq=0,chainSeq=0,orderBusy=false,autoRefresh=null,lastUpdatedAt=0;
@@ -23,7 +26,7 @@
   const setFeed=(message,state)=>{feedState.textContent=message;feedState.dataset.state=state||"idle";};
   function authReady(){
     const c=connector();
-    return Boolean(gateway&&c?.getIdToken&&c?.getUserId?.());
+    return Boolean(gateway&&c?.getIdToken&&c?.getUserId?.()&&brokerStatusChecked&&brokerConnected);
   }
   async function authHeaders(){
     const c=connector(),uid=c?.getUserId?.();
@@ -39,6 +42,25 @@
     if(!response.ok)throw new Error(data.error||data.message||("Market API failed ("+response.status+")."));
     if(connector()?.getUserId?.()!==auth.uid)throw new Error("Account changed while market data was loading.");
     return data;
+  }
+  async function refreshBrokerStatus(){
+    if(brokerStatusRequest)return brokerStatusRequest;
+    const c=connector();
+    if(!gateway||!c?.getIdToken||!c?.getUserId?.()){
+      brokerConnected=false;brokerStatusChecked=false;connectButton.hidden=false;setFeed("SIGN IN REQUIRED","idle");return false;
+    }
+    brokerStatusRequest=(async()=>{
+      try{
+        const data=await api("/upstox/connection");
+        brokerConnected=data?.connected===true&&data?.status==="connected";brokerStatusChecked=true;
+        connectButton.hidden=brokerConnected;
+        if(brokerConnected){setFeed("UPSTOX CONNECTED","live");setStatus("Upstox broker session verified. Search an index or stock to load the option chain.");}
+        else{setFeed("UPSTOX NOT CONNECTED","error");setStatus("Your app login is active, but Upstox broker authorization is not verified. Connect Upstox to continue.","error");}
+        return brokerConnected;
+      }catch(error){brokerConnected=false;brokerStatusChecked=true;connectButton.hidden=false;setFeed("CONNECTION CHECK FAILED","error");setStatus(error.message||"Could not verify Upstox broker connection.","error");return false;}
+      finally{brokerStatusRequest=null;}
+    })();
+    return brokerStatusRequest;
   }
   function renderSearchResults(rows){
     results.textContent="";
@@ -279,5 +301,6 @@
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&selectedUnderlying&&expiry.value)loadChain({silent:true});});
   startAutoRefresh();
   if(!gateway)setStatus("Market gateway URL is not configured.","error");
-  else if(!authReady())setStatus("Connect Upstox to search indices, stocks and option contracts.");
+  else if(connector()?.getIdToken&&connector()?.getUserId?.())refreshBrokerStatus();
+  else{setFeed("SIGN IN REQUIRED","idle");setStatus("Sign in, then connect your Upstox broker account.");}
 })();
