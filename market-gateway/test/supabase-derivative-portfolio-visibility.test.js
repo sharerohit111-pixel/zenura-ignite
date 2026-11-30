@@ -22,7 +22,8 @@ test("open derivative positions remain visible when a provider quote is unavaila
 });
 
 test("futures positions remain listed when market quote retrieval fails after market close",()=>{
-  const route=server.slice(server.indexOf('app.get("/paper/futures/portfolio"'),server.indexOf('app.post("/paper/futures/orders/:orderId/cancel"'));
+  const start=server.indexOf('app.get("/paper/futures/portfolio"');
+  const route=server.slice(start,server.indexOf("// Paper Investing routes were retired",start));
   assert.match(route,/userDb\.from\("paper_futures_positions"\)/);
   assert.match(route,/normalizePortfolioQuote\(entry,p\.instrument_key/);
   assert.match(route,/maxAgeMs:7\*24\*60\*60\*1000/);
