@@ -1087,34 +1087,55 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
     const {user,userDb}=await auth(req);
     const [{data:account,error:accountError},{data:rows,error:positionError}]=await Promise.all([
       userDb.from("paper_accounts").select("cash_paise,realized_pnl_paise").eq("user_id",user.id).maybeSingle(),
-      userDb.from("paper_derivative_positions").select("*").eq("user_id",user.id)
+      userDb.from("paper_derivative_positions").select("*").eq("user_id",user.id).gt("net_quantity",0)
     ]);
     if(accountError||!account)return res.status(404).json({error:"Indian paper account has not been initialized."});
     if(positionError)throw Object.assign(new Error("Derivative positions could not be loaded."),{status:503});
     const positions=(rows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise}));
-    if(!positions.length)return res.set("Cache-Control","private, no-store").json({positions:[],cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,realizedPnlPaise:account.realized_pnl_paise||0,valuationStatus:"no_open_positions",asOfMs:Date.now(),simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
-    await ensureInstrumentCacheAvailable();
+    if(!positions.length)return res.set("Cache-Control","private, no-store").json({positions:[],cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,realizedPnlPaise:account.realized_pnl_paise||0,valuationStatus:"no_open_positions",stalePositions:0,asOfMs:Date.now(),simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
+
+    // Preserve the open-position list even if the broker quote endpoint is temporarily
+    // unavailable. Portfolio marks may use delayed LTP; order execution remains strict.
+    try{await ensureInstrumentCacheAvailable();}catch(_){}
     const instrumentByKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
-    const {token}=await getUpstoxAccessToken(user.id),keys=positions.map(p=>p.instrumentKey);
-    const upstream=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
-    const payload=await readProviderJson(upstream);
-    if(!upstream.ok)throw upstoxHttpError(upstream);
-    const quotes=[];
+    let payload=null;
+    try{
+      const {token}=await getUpstoxAccessToken(user.id),keys=positions.map(p=>p.instrumentKey);
+      const upstream=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
+      const result=await readProviderJson(upstream);
+      if(upstream.ok)payload=result;
+    }catch(_){}
+
+    const now=Date.now(),quotes=[],pricedPositions=[],unpricedKeys=new Set();
     for(const p of positions){
-      const entry=findMarketQuoteEntry(payload,p.instrumentKey);
-      const q=normalizeProviderQuote(entry,p.instrumentKey,{maxAgeMs:15000});
-      quotes.push({instrumentKey:p.instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
+      try{
+        const entry=findMarketQuoteEntry(payload,p.instrumentKey);
+        const q=normalizePortfolioQuote(entry,p.instrumentKey,{now,freshForMs:15000,maxAgeMs:7*24*60*60*1000});
+        quotes.push({instrumentKey:p.instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
+        pricedPositions.push(p);
+      }catch(_){unpricedKeys.add(p.instrumentKey);}
     }
-    const valuation=calculateDerivativePortfolio({positions,quotes,now:Date.now()});
-    const enrichedPositions=valuation.positions.map(position=>{
-      const instrument=instrumentByKey.get(position.instrumentKey);
-      return {...position,
-        tradingSymbol:instrument?.trading_symbol||instrument?.name||position.instrumentKey,
-        exchange:instrument?.exchange||null,expiry:instrument?.expiry??null,
-        strikePrice:instrument?.strike_price??null,lotSize:instrument?.lot_size??null
-      };
+    const valuation=pricedPositions.length
+      ?calculateDerivativePortfolio({positions:pricedPositions,quotes,now})
+      :{positions:[],marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,marginStatus:"unavailable_or_stale",valuationStatus:"partial_stale",simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true};
+    const valuedByKey=new Map(valuation.positions.map(p=>[p.instrumentKey,p]));
+    const enrichedPositions=positions.map(p=>{
+      const instrument=instrumentByKey.get(p.instrumentKey),valued=valuedByKey.get(p.instrumentKey);
+      const identity={instrumentKey:p.instrumentKey,tradingSymbol:instrument?.trading_symbol||p.tradingSymbol||p.instrumentKey,
+        instrumentType:p.instrumentType,netQuantity:p.netQuantity,averagePricePaise:p.averagePricePaise,
+        exchange:instrument?.exchange||p.exchange||null,expiry:instrument?.expiry??p.expiry??null,
+        strikePrice:instrument?.strike_price??p.strikePrice??null,lotSize:instrument?.lot_size??p.lotSize??null};
+      return valued?{...identity,...valued}:{...identity,marketPricePaise:null,marketValuePaise:null,unrealizedPnlPaise:null,valuationStatus:"stale_or_unavailable"};
     });
-    res.set("Cache-Control","private, no-store").json({...valuation,positions:enrichedPositions,asOfMs:Date.now(),cashPaise:account.cash_paise,realizedPnlPaise:account.realized_pnl_paise||0,simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
+    const stalePositions=unpricedKeys.size;
+    res.set("Cache-Control","private, no-store").json({
+      ...valuation,positions:enrichedPositions,
+      marketValuePaise:stalePositions?null:valuation.marketValuePaise,
+      unrealizedPnlPaise:stalePositions?null:valuation.unrealizedPnlPaise,
+      valuationStatus:stalePositions?"partial_stale":valuation.valuationStatus,
+      stalePositions,cashPaise:account.cash_paise,realizedPnlPaise:account.realized_pnl_paise||0,
+      asOfMs:Date.now(),simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true
+    });
   }catch(error){sendError(res,error,"Derivative portfolio valuation could not be loaded.");}
 });
 
