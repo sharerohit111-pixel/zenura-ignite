@@ -120,10 +120,11 @@ test("Protective scan index only covers active, supported equity SELL exits",()=
  assert.match(migration,/where status='ACTIVE' and asset_class='EQUITY' and side='SELL'/);
  assert.match(migration,/product in \('DELIVERY','INTRADAY'\)/);
 });
-test("Public health response confirms the leased LIMIT worker without exposing secrets",()=>{
+test("Public health response confirms the LIMIT worker remains disabled without exposing secrets",()=>{
  assert.match(server,/limitWorker:\{\.\.\.paperLimitWorkerStatus\}/);
- assert.match(server,/lastCycle=\{scanned:result\.scanned,filled:result\.filled,failed:result\.failed,locked:result\.locked,cycleError:false\}/);
- assert.match(deployWorkflow,/jq -e '\.ok and \.instrumentMasterLoaded and \.limitWorker\.enabled and \.limitWorker\.lastRunAt != null and \.limitWorker\.lastCycle\.cycleError == false'/);
+ assert.match(deployWorkflow,/PAPER_LIMIT_WORKER_ENABLED=false/);
+ assert.match(deployWorkflow,/jq -e '\.ok and \(\.limitWorker\.enabled == false\)'/);
+ assert.match(deployWorkflow,/Paper LIMIT worker remains disabled/);
  assert.doesNotMatch(server,/health[^\n]*SERVICE_ROLE_KEY|health[^\n]*UPSTOX_CLIENT_SECRET/i);
 });
 
