@@ -17,19 +17,28 @@ function section(source, start, end) {
   return source.slice(from, to);
 }
 
-test("legacy Firebase gateway applies documentary rights gate to token decryption and instrument cache refresh", () => {
+test("legacy Firebase gateway applies documentary rights gate to shared token use and instrument cache refresh", () => {
   assert.match(legacy, /require\("\.\/lib\/market-data-rights-gate"\)/);
   assert.match(section(legacy, "const refreshInstrumentCache=", "async function loadProto"), /assertMarketDataRightsApproved\(process\.env\)/);
   assert.match(section(legacy, "function decryptToken(", "async function authenticate"), /assertMarketDataRightsApproved\(process\.env\)/);
 });
 
-test("legacy Firebase gateway rechecks rights for warm instrument cache, new paper orders and live streams", () => {
+test("legacy Firebase gateway rechecks rights for instruments, paper orders and live streams", () => {
   assert.match(section(legacy, 'app.get("/instruments"', "// Historical OHLC candles"), /assertMarketDataRightsApproved\(process\.env\)/);
   assert.match(section(legacy, 'app.post("/paper/orders"', 'app.post("/paper/orders/:orderId/cancel"'), /assertMarketDataRightsApproved\(process\.env\)/);
   assert.match(section(legacy, 'app.post("/stream"', "loadProto().then"), /assertMarketDataRightsApproved\(process\.env\)/);
 });
 
-test("Supabase gateway retains rights checks for warm instrument cache and every Upstox market-data token use", () => {
-  assert.match(section(supabase, "async function ensureInstrumentCacheAvailable", "async function loadProto"), /assertMarketDataRightsApproved\(process\.env\)/);
-  assert.match(section(supabase, "async function getUpstoxAccessToken", "async function getQuote"), /assertMarketDataRightsApproved\(process\.env\)/);
+test("Supabase BYOK paths use each user's broker session and keep shared-feed gating separate", () => {
+  const cache = section(supabase, "const refreshInstrumentCache=", "async function ensureInstrumentCacheAvailable");
+  assert.match(cache, /authenticated, user-scoped terminal/);
+  assert.doesNotMatch(cache, /assertMarketDataRightsApproved\(process\.env\)/);
+
+  const token = section(supabase, "async function getUpstoxAccessToken", "async function getUpstoxBrokerFeedAccessToken");
+  assert.match(token, /getConnection\(userId\)/);
+  assert.match(token, /connectionUsable\(connection\)/);
+  assert.doesNotMatch(token, /assertMarketDataRightsApproved\(process\.env\)/);
+
+  const quote = section(supabase, "async function getQuote", 'app.use("/fyers"');
+  assert.match(quote, /assertUserBrokerFeedsEnabled\(process\.env\)/);
 });
