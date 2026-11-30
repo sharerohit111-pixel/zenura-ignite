@@ -343,12 +343,34 @@ app.get("/health",(_req,res)=>res.json({
 app.get("/upstox/connection",async(req,res)=>{
   try{
     const {user}=await auth(req),connection=await getConnection(user.id);
-    const connected=connectionUsable(connection);
+    const storedConnectionUsable=connectionUsable(connection);
+    let connected=false,providerProfile=null,providerCheck="not_checked",providerError=null;
+    if(storedConnectionUsable){
+      // A stored, unexpired encrypted token is not proof that Upstox still
+      // accepts it. Verify against the official profile endpoint before
+      // presenting an authenticated broker state to the client.
+      const {token}=await getUpstoxAccessToken(user.id);
+      const upstream=await fetchProvider("https://api.upstox.com/v2/user/profile",{
+        headers:{Authorization:"Bearer "+token,Accept:"application/json"}
+      });
+      const payload=await readProviderJson(upstream);
+      if(!upstream.ok){
+        providerCheck="rejected";
+        providerError=upstoxHttpError(upstream,{payload});
+      }else if(payload?.status!=="success"||payload?.data?.broker!=="UPSTOX"||payload?.data?.is_active!==true){
+        providerCheck="invalid_profile";
+      }else{
+        connected=true;providerCheck="verified";
+        providerProfile={exchanges:Array.isArray(payload.data.exchanges)?payload.data.exchanges:[],products:Array.isArray(payload.data.products)?payload.data.products:[],orderTypes:Array.isArray(payload.data.order_types)?payload.data.order_types:[]};
+      }
+    }else providerCheck="stored_session_unavailable";
     const marketDataEnabled=!!marketDataRightsApproval(process.env);
     const privateSessionFeedEnabled=userBrokerFeedsEnabled(process.env);
     res.set("Cache-Control","private, no-store");
     res.json({
-      connected,
+      connected,storedConnectionUsable,providerVerified:connected,providerCheck,
+      providerError:providerError?{code:providerError.code||"upstox_profile_check_failed",message:providerError.message}:null,
+      providerProfile,
       feedReady:connected&&privateSessionFeedEnabled,
       privateSessionFeedEnabled,
       publicMarketDataEnabled:marketDataEnabled,
@@ -356,7 +378,7 @@ app.get("/upstox/connection",async(req,res)=>{
       expiresAt:connected?connection.expiresAtMs:null,
       status:connected?"connected":"disconnected"
     });
-  }catch(error){sendError(res,error,"Upstox connection status could not be loaded.");}
+  }catch(error){sendError(res,error,"Upstox connection status could not be verified with the broker.");}
 });
 app.post("/upstox/oauth/start",async(req,res)=>{
   try{
