@@ -211,5 +211,5 @@ test("Short Options persists and enforces one Intraday/Delivery product per open
   assert.match(migration,/if not v_has_order then[\s\S]*?update public\.paper_short_option_positions/);
   assert.match(migration,/set product=p_product[\s\S]*?where user_id=p_user_id and instrument_key=p_instrument_key/);
   assert.match(migration,/set product=p_product[\s\S]*?where user_id=p_user_id and idempotency_key=p_idempotency_key/);
-  assert.match(migration,/revoke all on function public\.execute_paper_short_option_market_order\([\s\S]*?bigint,text\)[\s\S]*?from public,anon,authenticated/);
+  assert.match(migration,/revoke all on function public\.execute_paper_short_option_market_order\([\s\S]*?bigint,text\s*\)[\s\S]*?from public,anon,authenticated/);
 });
