@@ -10,11 +10,12 @@ test("values long option market value and unrealized P&L",()=>{
  const r=calculateDerivativePortfolio({positions:[pos()],quotes:[quote()],now});
  assert.equal(r.marketValuePaise,175000);assert.equal(r.positions[0].marketValuePaise,175000);assert.equal(r.unrealizedPnlPaise,50000);assert.equal(r.reservedMarginPaise,0);
 });
-test("values short option signed P&L and requires margin snapshot",()=>{
+test("values short option signed P&L without requiring a live margin snapshot",()=>{
  const p=pos({netQuantity:-25});
- assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote()],now}),/margin snapshot/);
- const r=calculateDerivativePortfolio({positions:[p],quotes:[quote()],marginSnapshots:[margin()],now});
- assert.equal(r.marketValuePaise,-175000);assert.equal(r.unrealizedPnlPaise,-50000);assert.equal(r.reservedMarginPaise,150000);
+ const r=calculateDerivativePortfolio({positions:[p],quotes:[quote()],now});
+ assert.equal(r.marketValuePaise,-175000);assert.equal(r.unrealizedPnlPaise,-50000);assert.equal(r.reservedMarginPaise,null);
+ const withMargin=calculateDerivativePortfolio({positions:[p],quotes:[quote()],marginSnapshots:[margin()],now});
+ assert.equal(withMargin.reservedMarginPaise,150000);
 });
 test("futures exclude notional market value but mark P&L and margin",()=>{
  const p=pos({instrumentType:"FUT",netQuantity:50,averagePricePaise:10000});
