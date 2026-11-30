@@ -158,3 +158,10 @@ test("Android storage fallback preserves retry key across localStorage failures"
   assert.match(stocks, /try\{if\(window\.sessionStorage\)candidates\.push\(window\.sessionStorage\);?\}catch\(_\)\{\}/);
   assert.match(stocks, /setItem\(key,value\)\{[\s\S]*?for\(const storage of candidates\)[\s\S]*?storage\.setItem\(key,value\);return/);
 });
+
+test("paper product mode is initialized before its order-type change listener is registered", () => {
+  const declarationAt = stocks.indexOf("const paperProductMode=document.getElementById('paper-product-mode')");
+  const listenerAt = stocks.indexOf("paperProductMode?.addEventListener('change'");
+  assert.ok(declarationAt >= 0 && listenerAt > declarationAt,
+    "paperProductMode must be initialized before listener binding to avoid a temporal-dead-zone crash");
+});
