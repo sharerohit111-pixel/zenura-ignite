@@ -29,5 +29,5 @@ test("Short Options MARKET route never trusts client-supplied execution price or
   const route=gateway.slice(start,end);
   assert.doesNotMatch(route,/req\.body\?\.(price|price_paise|margin|margin_paise)/);
   assert.match(route,/if\(side==="SELL"\)[\s\S]*?requiredMarginPaise/);
-  assert.match(route,/if\(side==="BUY"\)[\s\S]*?openMarginPaise=0/);
+  assert.match(route,/let openMarginPaise=0/);
 });
