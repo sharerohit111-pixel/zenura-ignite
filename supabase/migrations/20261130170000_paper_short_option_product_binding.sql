@@ -72,15 +72,8 @@ begin
     raise exception 'Paper Trading account is not initialized.' using errcode='P0002';
   end if;
 
-  select product into v_position_product
-    from public.paper_short_option_positions
-   where user_id=p_user_id and instrument_key=p_instrument_key
-   for update;
-  v_has_position:=found;
-  if v_has_position and v_position_product<>p_product then
-    raise exception 'Short option contract is already open with a different Product. Close it using the original Product first.' using errcode='23514';
-  end if;
-
+  -- A completed idempotent replay is historical: validate its own Product
+  -- before consulting today's open position, which may have since changed.
   select product into v_order_product
     from public.paper_short_option_orders
    where user_id=p_user_id and idempotency_key=p_idempotency_key
@@ -88,6 +81,17 @@ begin
   v_has_order:=found;
   if v_has_order and v_order_product<>p_product then
     raise exception 'Short option idempotency key was reused with a different Product.' using errcode='23505';
+  end if;
+
+  if not v_has_order then
+    select product into v_position_product
+      from public.paper_short_option_positions
+     where user_id=p_user_id and instrument_key=p_instrument_key
+     for update;
+    v_has_position:=found;
+    if v_has_position and v_position_product<>p_product then
+      raise exception 'Short option contract is already open with a different Product. Close it using the original Product first.' using errcode='23514';
+    end if;
   end if;
 
   v_result:=public.execute_paper_short_option_market_order(
