@@ -65,3 +65,16 @@ test("rejects malformed OHLC rows and keeps the last duplicate timestamp", () =>
   assert.equal(bars[0].close, 107);
   assert.equal(bars[0].volume, 30);
 });
+
+test("mobile chart lifecycle rechecks size after viewport and page restoration", () => {
+  const source = readFileSync("markets/stocks/chart-engine.js", "utf8");
+  assert.match(source, /function scheduleChartResize\(\)/);
+  assert.match(source, /requestAnimationFrame\(/);
+  assert.match(source, /getBoundingClientRect\(\)/);
+  assert.match(source, /window\.addEventListener\("resize",scheduleChartResize/);
+  assert.match(source, /window\.addEventListener\("orientationchange",scheduleChartResize/);
+  assert.match(source, /window\.addEventListener\("pageshow",scheduleChartResize/);
+  assert.match(source, /document\.addEventListener\("visibilitychange"/);
+  assert.match(source, /if\(!event\.persisted\)destroy\(\)/,
+    "bfcache pagehide must preserve the chart instance");
+});
