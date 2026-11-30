@@ -151,7 +151,7 @@
       const response=await fetch(gateway+'/paper/account',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
       const data=await response.json();if(request!==paperAccountRequest||connector.getUserId()!==uid)return;if(!response.ok)throw new Error(data.error||'Paper account unavailable');
       paperCash.textContent=inrPaise(data.cashPaise);paperRealized.textContent=inrPaise(paperProductMode?.value==='INTRADAY'?(data.intradayRealizedPnlPaise??0):(data.deliveryRealizedPnlPaise??data.realizedPnlPaise));
-      paperAccountStatus.textContent='Available '+inrPaise(data.availableCashPaise)+' · Reserved margin '+inrPaise(data.reservedMarginPaise||0)+' · Separate Indian-market virtual account · No real funds';
+      paperAccountStatus.textContent='Available '+(Number.isSafeInteger(data.availableCashPaise)?inrPaise(data.availableCashPaise):'—')+' · Reserved margin '+inrPaise(data.reservedMarginPaise||0)+' · Separate Indian-market virtual account · No real funds';
       updatePaperButtons();
     }catch(error){if(request===paperAccountRequest&&connector.getUserId()===uid)paperAccountStatus.textContent=error.message||'Paper account not ready';}
   }
