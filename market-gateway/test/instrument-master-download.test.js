@@ -220,7 +220,7 @@ test("retains bounded safe upstream response headers for HTTP failure diagnosis"
   assert.match(error.message,/cf-ray=abc123/);
   assert.match(error.message,/x-request-id=request-456/);
   assert.match(error.message,/x-correlation-id=bad Injected: yes/);
-  assert.doesNotMatch(error.message,/[\\r\\n]/);
+  assert.doesNotMatch(error.message,/[\r\n]/);
   return true;
  });
 });
