@@ -63,6 +63,7 @@ test("Manual production deployment keeps the scheduled LIMIT worker disabled",()
  assert.match(deployWorkflow,/gcloud run deploy/);
  assert.match(deployWorkflow,/SERVICE:\s*zenura-market-gateway/);
  assert.match(deployWorkflow,/PAPER_LIMIT_WORKER_ENABLED=false/);
+ assert.match(deployWorkflow,/PAPER_INTRADAY_LIMIT_WORKER_ENABLED=false/);
  assert.match(deployWorkflow,/--no-cpu-throttling/);
  assert.match(server,/PAPER_LIMIT_WORKER_ENABLED==="true"/);
  assert.match(server,/setInterval\(runWorker,intervalMs\)/);
