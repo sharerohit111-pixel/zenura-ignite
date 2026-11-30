@@ -84,7 +84,7 @@ const VALID_APP_REDIRECT_URI=validateHttpsRedirectUri(APP_REDIRECT_URI);
 const MAX_KEYS=Math.min(Math.max(Number(process.env.MAX_INSTRUMENT_KEYS||100)||100,1),500);
 const ALLOWED_ORIGINS=[...new Set([
   ...(process.env.ALLOWED_ORIGINS||"").split(","),
-  ...(process.env.ADDITIONAL_ALLOWED_ORIGINS||"").split(",")
+  ...(process.env.ADDITIONAL_ALLOWED_ORIGINS||"").split(","),
   ...(process.env.S_TRADE_PREVIEW_ORIGINS||"").split(",")
 ].map(x=>x.trim()).filter(Boolean))];
 const INSTRUMENTS_URL="https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz";
