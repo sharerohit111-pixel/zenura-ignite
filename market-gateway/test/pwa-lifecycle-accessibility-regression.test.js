@@ -116,7 +116,7 @@ test("S-TRADE sidebar Share App reuses the existing native share and copy-link c
  const share=read("markets/stocks/share-button.js");
  const css=read("markets/stocks/sidebar.css");
  const html=read("markets/stocks/index.html");
- assert.match(sidebar,/id="sidebar-share-app"/);
+ assert.match(sidebar,/shareItem\.id="sidebar-share-app"/);
  assert.match(sidebar,/Share App/);
  assert.match(sidebar,/getElementById\("stocks-share-button"\)/);
  assert.match(sidebar,/shareButton\.click\(\)/);
