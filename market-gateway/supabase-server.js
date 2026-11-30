@@ -890,7 +890,7 @@ app.post("/paper/derivative/short-market-orders",async(req,res)=>{
     if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE CE/PE contract from the official instrument master."});
     const orderId=makeOrderId(user.id,idempotencyKey);
     const metadata=validateDerivativeContract(instrument,{lots,pricePaise:normalizeTickSizePaise(instrument.tick_size),now:Date.now()});
-    const fingerprint=makeOrderFingerprint({instrumentKey,side,quantity:metadata.quantity});
+    const fingerprint=makeOrderFingerprint({instrumentKey,side,quantity:metadata.quantity,product});
     const {data:prior,error:priorError}=await userDb.from("paper_short_option_orders").select("*")
       .eq("user_id",user.id).eq("idempotency_key",idempotencyKey).maybeSingle();
     if(priorError)throw Object.assign(new Error("Short Options idempotency state could not be checked."),{status:503});
