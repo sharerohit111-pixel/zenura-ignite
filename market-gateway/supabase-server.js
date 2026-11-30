@@ -524,7 +524,6 @@ function publicInstrument(item){return {instrument_key:item.instrument_key,segme
 app.get("/watchlists",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),watchlists=await readWatchlists(userDb,user.id);
-    await ensureInstrumentCacheAvailable();
     const mapped={};for(const name of WATCHLIST_NAMES)mapped[name]=watchlists[name].map(key=>instrumentCache.find(x=>x.instrument_key===key)).map(item=>item?publicInstrument(item):{instrument_key:key,trading_symbol:key,name:key,segment:null,exchange:null,instrument_type:null});
     res.set("Cache-Control","private, no-store").json({watchlists:mapped,names:WATCHLIST_NAMES,maxItemsPerList:50});
   }catch(error){sendError(res,error,"Watchlists could not be loaded.");}
@@ -1005,7 +1004,6 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
 app.get("/watchlist/quotes",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),name=watchlistName(req),watchlists=await readWatchlists(userDb,user.id),keys=watchlists[name];
-    await ensureInstrumentCacheAvailable();
     if(!keys.length)return res.set("Cache-Control","private, no-store").json({name,quotes:[],status:"empty"});
     const {token}=await getUpstoxAccessToken(user.id);
     const response=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
