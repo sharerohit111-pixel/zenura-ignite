@@ -21,6 +21,7 @@ test("Live Positions wires authenticated simulated exits for Equity, Options and
   assert.match(html, /id="derivative-positions"/);
   assert.match(html, /id="futures-positions"/);
   assert.match(gateway, /lotSize:p\.lot_size/);
+  assert.match(stocks, /reserved shares are protected from other sells and revalidated at execution/);
 });
 
 test("pending LIMIT order workspaces retain their existing cancellation actions", () => {
