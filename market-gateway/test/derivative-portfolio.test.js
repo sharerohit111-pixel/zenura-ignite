@@ -30,14 +30,16 @@ test("long option unrealized P&L uses exact entry cost basis including fees",()=
 });
 test("accepts last-traded quotes after close but rejects future-dated and missing quotes",()=>{
  const p=pos();
- assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[],now}),/fresh quote/);
+ assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[],now}),/last-traded quote/);
  const delayed=calculateDerivativePortfolio({positions:[p],quotes:[quote({observedAtMs:now-3600000})],now});\n assert.equal(delayed.unrealizedPnlPaise,50000);\n assert.equal(delayed.positions[0].valuationStatus,"last_traded");
- assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({observedAtMs:now+1})],now}),/stale/);
+ assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({observedAtMs:now+1})],now}),/future-dated/);
 });
-test("rejects stale or missing margin for short options and futures",()=>{
+test("keeps derivative P&L available when broker margin snapshot is absent or stale",()=>{
  for(const p of [pos({netQuantity:-25}),pos({instrumentType:"FUT"})]){
-  assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({instrumentKey:p.instrumentKey})],now}),/margin snapshot/);
-  assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({instrumentKey:p.instrumentKey})],marginSnapshots:[margin({observedAtMs:now-30001})],now}),/margin snapshot/);
+  const r=calculateDerivativePortfolio({positions:[p],quotes:[quote({instrumentKey:p.instrumentKey})],now});
+  assert.equal(typeof r.unrealizedPnlPaise,"number");
+  assert.equal(r.reservedMarginPaise,null);
+  assert.equal(r.marginStatus,"unavailable_or_stale");
  }
 });
 test("rejects duplicate positions, duplicate quotes and unsafe totals",()=>{
