@@ -45,11 +45,11 @@
  [['dashboard','⌂','Home'],['options','⌗','Option Chain'],['portfolio','▣','Live Pos. / P&L'],['watchlist','☷','Quick Watchlist'],['orders','▤','Orders']].forEach(([id,icon,label])=>{const b=document.createElement('button');b.type='button';b.dataset.go=id;b.innerHTML='<span class="st-icon">'+icon+'</span><span>'+label+'</span>';bottom.append(b);});
  document.body.append(bottom);
  const lang=document.getElementById('paper-language-toggle');if(lang)lang.classList.add('st-language-slot');
- function show(id,updateHash=true){if(!views[id])id='dashboard';Object.entries(views).forEach(([key,v])=>v.classList.toggle('active',key===id));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===id));if(updateHash&&location.hash!=='#'+id)history.replaceState(null,'','#'+id);closeMenu();window.dispatchEvent(new CustomEvent('s-trade:viewchange',{detail:{view:id}}));}
+ function show(id,updateHash=true){if(!views[id])id='dashboard';Object.entries(views).forEach(([key,v])=>v.classList.toggle('active',key===id));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===id));if(updateHash&&location.hash!=='#'+id)history.pushState(null,'','#'+id);closeMenu();window.dispatchEvent(new CustomEvent('s-trade:viewchange',{detail:{view:id}}));}
  function closeMenu(){sidebar.classList.remove('open');backdrop.classList.remove('open');appbar.querySelector('button').setAttribute('aria-expanded','false');}
  function openMenu(){sidebar.classList.add('open');backdrop.classList.add('open');appbar.querySelector('button').setAttribute('aria-expanded','true');}
  document.addEventListener('click',e=>{const go=e.target.closest('[data-go]');if(go){e.preventDefault();show(go.dataset.go);} });
  appbar.querySelector('button').addEventListener('click',openMenu);sidebar.querySelector('.st-close').addEventListener('click',closeMenu);backdrop.addEventListener('click',closeMenu);
- window.addEventListener('hashchange',()=>show(location.hash.slice(1),false));
+ window.addEventListener('popstate',()=>show(location.hash.slice(1),false));
  show(location.hash.slice(1)||'dashboard',false);
 })();
