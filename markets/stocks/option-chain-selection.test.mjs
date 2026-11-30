@@ -29,5 +29,7 @@ test("manual option-chain refresh rediscovers contracts and expiries before refr
   const {readFile}=await import("node:fs/promises");
   const source=await readFile(new URL("./option-chain-terminal.js",import.meta.url),"utf8");
   assert.match(source,/refresh\.addEventListener\("click",\(\)=>\{if\(selectedUnderlying\)loadContracts\(\);\}\)/);
+  assert.match(source,/if\(!data\.expiries\?\.length\)\{\s*\/\/ Keep retry available[\s\S]*?refresh\.disabled=false;/);
+  assert.match(source,/catch\(error\)\{if\(request===contractSeq&&selectedUnderlying\?\.instrument_key===key\)\{refresh\.disabled=false;/);
   assert.match(source,/await loadChain\(\);/);
 });
