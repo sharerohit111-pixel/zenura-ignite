@@ -14,5 +14,9 @@ GRANT USAGE, SELECT ON SEQUENCE public.paper_option_limit_fills_fill_id_seq TO s
 REVOKE ALL ON TABLE public.upstox_connections, public.upstox_connection_controls
   FROM PUBLIC, anon, authenticated;
 
+-- Keep the pre-existing owner-scoped read surface for Options LIMIT history.
+GRANT SELECT ON TABLE public.paper_option_limit_orders, public.paper_option_limit_fills
+  TO authenticated;
+
 -- The fills ledger is append-only; do not grant UPDATE or DELETE to service_role.
 REVOKE UPDATE, DELETE ON TABLE public.paper_option_limit_fills FROM service_role;
