@@ -842,8 +842,8 @@ app.post("/paper/derivative/margin-preview",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),{instrumentKey,lots,side,product}=parseMarginPreviewInput(req.body);
     await ensureInstrumentCacheAvailable();
-    const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&x.instrument_type==="FUT"&&["NSE_FO","BSE_FO"].includes(x.segment));
-    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE futures contract from the official instrument master."});
+    const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&["FUT","CE","PE"].includes(x.instrument_type)&&["NSE_FO","BSE_FO"].includes(x.segment));
+    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE Futures or CE/PE contract from the official instrument master."});
     // Reject invalid instruments before consuming provider credentials; rate-limit
     // authenticated previews before any broker/network request.
     const rate=await serviceDb.rpc("consume_paper_margin_preview_slot",{p_user_id:user.id,p_now_ms:Date.now(),p_min_interval_ms:5000});
@@ -870,7 +870,7 @@ app.post("/paper/derivative/margin-preview",async(req,res)=>{
       shortfallPaise:Math.max(margin.requiredMarginPaise-availableCashPaise,0),
       source:margin.source,simulationOnly:true,previewOnly:true,executionEnabled:false,persisted:false,marginReserved:false
     });
-  }catch(error){sendError(res,error,"Futures margin preview could not be completed.");}
+  }catch(error){sendError(res,error,"Derivative margin preview could not be completed.");}
 });
 app.post("/paper/derivative/limit-orders",async(req,res)=>{
   try{
