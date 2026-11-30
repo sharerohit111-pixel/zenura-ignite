@@ -18,6 +18,17 @@
  navItems.forEach(([id,label])=>{const b=document.createElement('button');b.type='button';b.className='st-nav-link';b.dataset.go=id;b.innerHTML='<span class="st-icon">'+icons[id]+'</span><span>'+label+'</span>';sidebar.append(b);});
  const extra=document.createElement('div');extra.className='st-nav-group';extra.textContent='PREFERENCES';sidebar.append(extra);
  const settings=document.createElement('button');settings.type='button';settings.className='st-nav-link';settings.dataset.go='settings';settings.innerHTML='<span class="st-icon">⚙</span><span>Settings & Display</span>';sidebar.append(settings);
+ const shareApp=document.createElement('button');shareApp.type='button';shareApp.className='st-nav-link st-share-app';shareApp.innerHTML='<span class="st-icon">↗</span><span>Share App</span>';sidebar.append(shareApp);
+ shareApp.addEventListener('click',async()=>{
+   const shareUrl=location.origin+location.pathname.replace(/[^/]*$/,'') ;
+   const shareData={title:'ZENURA IGNITE — Paper Trading',text:'Explore ZENURA IGNITE Paper Trading & Investing',url:shareUrl};
+   try{
+     if(navigator.share){await navigator.share(shareData);}
+     else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(shareUrl);shareApp.querySelector('span:last-child').textContent='Link Copied';}
+     else {const field=document.createElement('textarea');field.value=shareUrl;field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const copied=document.execCommand('copy');field.remove();if(!copied)throw new Error('Copy unavailable');shareApp.querySelector('span:last-child').textContent='Link Copied';}
+   }catch(error){if(error?.name!=='AbortError'){shareApp.querySelector('span:last-child').textContent='Share unavailable';}}
+   closeMenu();
+ });
  document.body.append(backdrop,sidebar);
  const content=document.createElement('div');content.className='st-main';
  const views={};
