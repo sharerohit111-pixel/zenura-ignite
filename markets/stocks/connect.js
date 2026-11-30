@@ -186,7 +186,20 @@ supabase.auth.onAuthStateChange((_event, session) => {
   // Defer network work until after the auth callback returns to avoid auth-lock deadlocks.
   queueMicrotask(() => refreshStatus(sequence));
 });
-if (new URLSearchParams(location.search).get("upstox") === "connected") {
-  history.replaceState({}, "", location.pathname);
+const upstoxCallbackStatus = new URLSearchParams(location.search).get("upstox");
+if (upstoxCallbackStatus === "connected" || upstoxCallbackStatus === "error") {
+  const heading = document.getElementById("connection-title");
+  const detail = document.getElementById("connection-sub");
+  if (upstoxCallbackStatus === "connected") {
+    if (heading) heading.textContent = "VERIFYING UPSTOX CONNECTION";
+    if (detail) detail.textContent = "Authorization returned successfully. Verifying that your encrypted session was saved…";
+  } else {
+    if (heading) heading.textContent = "UPSTOX CONNECTION NOT COMPLETED";
+    if (detail) detail.textContent = "Upstox returned to the app, but the server could not confirm a saved connection. Check callback configuration and try again.";
+  }
+  // Remove only the one-time status marker, preserving unrelated query/hash state.
+  const cleanUrl = new URL(location.href);
+  cleanUrl.searchParams.delete("upstox");
+  history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
   queueMicrotask(() => refreshStatus());
 }
