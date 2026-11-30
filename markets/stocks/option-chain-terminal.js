@@ -337,6 +337,7 @@
       if(typeof data.orderId!=="string"||!Number.isSafeInteger(data.quantity)||data.quantity<1||!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1)
         throw new Error("Short Options receipt could not be verified. Retry the same request to check its result.");
       sessionStorage.removeItem(shortPendingKey);
+      window.dispatchEvent(new Event("zenura:paper-order-settled"));
       $("oc-order-status").dataset.state="success";
       $("oc-order-status").textContent="PAPER SHORT "+side+" "+(side==="SELL"?"OPENED":"CLOSED")+" · "+(data.tradingSymbol||contract.trading_symbol)+" · "+number(data.quantity,0)+" units · "+money(data.executionPricePaise/100)+" · "+(data.idempotentReplay?"Confirmed prior fill":"FILLED")+" · Margin "+money((side==="SELL"?(data.marginAddedPaise||0):(data.marginReleasedPaise||0))/100)+" · Simulation only.";
     }catch(error){$("oc-order-status").dataset.state="error";$("oc-order-status").textContent=error.message||"Short Options MARKET order failed.";}
