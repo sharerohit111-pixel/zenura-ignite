@@ -18,6 +18,16 @@ test("parses Upstox BOD array rows and preserves stable instrument keys",()=>{
  assert.equal(result[1].exchange,"MCX");
 });
 
+test("skips documented Upstox global index and indicator rows from the Complete BOD file",()=>{
+ const result=parseUpstoxInstrumentMaster([
+  {segment:"GLOBAL_INDEX",name:"GIFT NIFTY",exchange:"GLOBAL",instrument_type:"",instrument_key:"GLOBAL_INDEX|SGX NIFTY",trading_symbol:"GIFT NIFTY"},
+  {segment:"GLOBAL_INDICATOR",name:"Oil (Brent)",exchange:"GLOBAL",instrument_type:"",instrument_key:"GLOBAL_INDICATOR|BZUSD",trading_symbol:"BZUSD"},
+  {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin:"INE002A01018",instrument_type:"EQ",instrument_key:"NSE_EQ|INE002A01018",lot_size:1,tick_size:5,trading_symbol:"RELIANCE"}
+ ]);
+ assert.equal(result.length,1);
+ assert.equal(result[0].providerInstrumentKey,"NSE_EQ|INE002A01018");
+});
+
 test("allows Upstox index records whose official schema omits lot and tick metadata",()=>{
  const [index]=parseUpstoxInstrumentMaster([
   {segment:"NSE_INDEX",name:"NIFTY 50",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty 50",exchange_token:"99926000",trading_symbol:"Nifty 50"}
