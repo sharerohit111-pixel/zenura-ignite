@@ -26,7 +26,7 @@
     rows.forEach(item=>{
       const b=document.createElement('button');b.type='button';b.className='instrument-row'+(selected?.instrument_key===item.instrument_key?' active':'');
       const n=document.createElement('b');n.textContent=item.trading_symbol||item.name||item.instrument_key;
-      const d=document.createElement('small');const expiry=item.expiry?(typeof item.expiry==='number'||/^\\d{10,13}$/.test(String(item.expiry))?new Date(Number(item.expiry)):new Date(String(item.expiry)+'T00:00:00')):null;d.textContent=[item.exchange,item.instrument_type,expiry&&!Number.isNaN(expiry.getTime())?expiry.toLocaleDateString('en-IN'):''].filter(Boolean).join(' · ');
+      const d=document.createElement('small');const expiry=item.expiry?(typeof item.expiry==='number'||/^\d{10,13}$/.test(String(item.expiry))?new Date(Number(item.expiry)):new Date(String(item.expiry)+'T00:00:00')):null;d.textContent=[item.exchange,item.instrument_type,expiry&&!Number.isNaN(expiry.getTime())?expiry.toLocaleDateString('en-IN'):''].filter(Boolean).join(' · ');
       b.append(n,d);b.addEventListener('click',()=>select(item));list.append(b);
     });
   }
@@ -586,7 +586,7 @@
       // such as "current_week". Resolve the selected underlying against the
       // authenticated user's own instrument search before requesting the chain.
       let expiryDate=expiry;
-      if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(expiryDate)){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)){
         const searchParams=new URLSearchParams({
           kind:'options',exchange:'NSE',q:selected.trading_symbol||selected.name||'NIFTY',limit:'30'
         });
@@ -598,12 +598,12 @@
         const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
         const expiries=[...new Set((searchData.results||[]).map(item=>{
           const value=item.expiry;
-          if(typeof value==='number'||/^\\d{10,13}$/.test(String(value||''))){
+          if(typeof value==='number'||/^\d{10,13}$/.test(String(value||''))){
             const ms=Number(value)<1e12?Number(value)*1000:Number(value);
             return new Date(ms).toISOString().slice(0,10);
           }
           return typeof value==='string'?value.slice(0,10):'';
-        }).filter(value=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&value>=today))].sort();
+        }).filter(value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&value>=today))].sort();
         if(!expiries.length)throw new Error('Upstox returned no upcoming option expiry dates for this underlying.');
         const expiryIndex=expiry==='next_week'?1:expiry==='far_week'||expiry==='far_month'?2:0;
         expiryDate=expiries[Math.min(expiryIndex,expiries.length-1)];
