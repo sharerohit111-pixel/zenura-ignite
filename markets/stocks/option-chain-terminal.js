@@ -302,6 +302,49 @@
     }catch(error){$("oc-order-status").dataset.state="error";$("oc-order-status").textContent=error.message||"Paper order failed.";}
     finally{orderBusy=false;$("oc-buy").disabled=!selectedOption;$("oc-sell").disabled=!selectedOption;}
   }
+  async function submitShortMarketOrder(side){
+    if(orderBusy||!selectedOption)return;
+    if(!authReady()){setStatus("Sign in and connect Upstox before submitting a Short Options order.","error");return;}
+    if(!["BUY","SELL"].includes(side))return;
+    const lots=Number($("oc-order-lots").value),contract=selectedOption.contract,uid=connector().getUserId();
+    const product=$("oc-short-product").value==="I"?"I":"D";
+    if(!Number.isSafeInteger(lots)||lots<1||lots>10000){$("oc-order-status").textContent="Enter a whole number of lots from 1 to 10,000.";return;}
+    if(!window.crypto?.randomUUID){$("oc-order-status").textContent="Secure order ID generation is unavailable. No order was sent.";return;}
+    const fingerprint=[uid,"SHORT",selectedOption.key,side,lots,product].join("|");
+    const shortPendingKey=pendingStorageKey+":short";
+    let pending=null;
+    try{pending=JSON.parse(sessionStorage.getItem(shortPendingKey)||"null");}catch(_){}
+    if(pending&&pending.fingerprint!==fingerprint){$("oc-order-status").textContent="A previous Short Options response is uncertain. Retry that same contract, side, lots and product first.";return;}
+    const idempotencyKey=pending?.idempotencyKey||window.crypto.randomUUID();
+    const action=side==="SELL"?"SELL TO OPEN SHORT":"BUY TO CLOSE SHORT";
+    if(!window.confirm(action+" · "+lots+" lot(s) of "+(contract.trading_symbol||contract.instrument_key)+" as a PAPER MARKET order? BUY only closes an existing short; SELL opens/increases a short. No real broker order will be sent."))return;
+    if(!pending){try{sessionStorage.setItem(shortPendingKey,JSON.stringify({fingerprint,idempotencyKey}));}catch(_){$("oc-order-status").textContent="Session storage unavailable. No order was sent.";return;}}
+    orderBusy=true;
+    ["oc-buy","oc-sell","oc-short-buy","oc-short-sell"].forEach(id=>$(id).disabled=true);
+    $("oc-order-status").dataset.state="info";
+    $("oc-order-status").textContent="Verifying fresh Upstox quote"+(side==="SELL"+" and opening margin":"")+" before simulated Short Options settlement…";
+    try{
+      const auth=await authHeaders();
+      const response=await fetch(gateway+"/paper/derivative/short-market-orders",{
+        method:"POST",
+        headers:{...auth.headers,"Content-Type":"application/json"},
+        body:JSON.stringify({instrument_key:selectedOption.key,side,lots,product,idempotency_key:idempotencyKey})
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok){if(response.status>=400&&response.status<500)sessionStorage.removeItem(shortPendingKey);throw new Error(data.error||"Short Options MARKET order rejected.");}
+      if(connector().getUserId()!==uid)throw new Error("Account changed while order was processing.");
+      if(typeof data.orderId!=="string"||!Number.isSafeInteger(data.quantity)||data.quantity<1||!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1)
+        throw new Error("Short Options receipt could not be verified. Retry the same request to check its result.");
+      sessionStorage.removeItem(shortPendingKey);
+      $("oc-order-status").dataset.state="success";
+      $("oc-order-status").textContent="PAPER SHORT "+side+" "+(side==="SELL"?"OPENED":"CLOSED")+" · "+(data.tradingSymbol||contract.trading_symbol)+" · "+number(data.quantity,0)+" units · "+money(data.executionPricePaise/100)+" · "+(data.idempotentReplay?"Confirmed prior fill":"FILLED")+" · Margin "+money((side==="SELL"?(data.marginAddedPaise||0):(data.marginReleasedPaise||0))/100)+" · Simulation only.";
+    }catch(error){$("oc-order-status").dataset.state="error";$("oc-order-status").textContent=error.message||"Short Options MARKET order failed.";}
+    finally{
+      orderBusy=false;
+      $("oc-buy").disabled=!selectedOption;$("oc-sell").disabled=!selectedOption;
+      $("oc-short-buy").disabled=!selectedOption;$("oc-short-sell").disabled=!selectedOption;
+    }
+  }
   searchButton.addEventListener("click",()=>searchUnderlying(query.value));
   query.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();searchUnderlying(query.value);}});
   root.querySelectorAll("[data-oc-symbol]").forEach(button=>button.addEventListener("click",()=>{query.value=button.dataset.ocSymbol;searchUnderlying(query.value);}));
@@ -311,6 +354,8 @@
   $("oc-quick-close").addEventListener("click",()=>{$("oc-quick-actions").hidden=true;selectedOption=null;renderChain();});
   $("oc-buy").addEventListener("click",()=>submitPaperOrder("BUY"));
   $("oc-sell").addEventListener("click",()=>submitPaperOrder("SELL"));
+  $("oc-short-buy").addEventListener("click",()=>submitShortMarketOrder("BUY"));
+  $("oc-short-sell").addEventListener("click",()=>submitShortMarketOrder("SELL"));
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&selectedUnderlying&&expiry.value)loadChain({silent:true});});
   startAutoRefresh();
   if(!gateway)setStatus("Market gateway URL is not configured.","error");
