@@ -27,6 +27,15 @@ const drawer=document.createElement("aside");drawer.id="zenura-sidebar";drawer.c
 drawer.innerHTML='<div class="sidebar-head"><div class="sidebar-brand"><b>ZENURA <i>IGNITE</i></b><small>S-TRADE · PAPER TRADING</small></div><button type="button" class="sidebar-close" aria-label="Close navigation">×</button></div><div class="sidebar-caption">WORKSPACE</div><nav class="sidebar-links" aria-label="Main pages"></nav><div class="sidebar-foot"><span>Paper Trading Only</span><small>Powered by ZENURA IGNITE Technologies</small></div>';
 const nav=drawer.querySelector(".sidebar-links");
 pages.forEach(([id,label,ico])=>{const a=document.createElement("a");a.href="#"+id;a.dataset.sidebarPage=id;a.innerHTML=icons[ico]+'<span>'+label+'</span>';a.addEventListener("click",e=>{e.preventDefault();navigate(id);close()});nav.append(a)});
+const shareItem=document.createElement("button");
+shareItem.type="button";shareItem.className="sidebar-share-app";shareItem.id="sidebar-share-app";
+shareItem.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4m-6.6 9.4 6.6 2.2"/></svg><span>Share App</span>';
+shareItem.addEventListener("click",()=>{
+ const shareButton=document.getElementById("stocks-share-button");
+ if(shareButton){shareButton.click();close();}
+ else {status("Share option is not available on this page.");}
+});
+nav.append(shareItem);
 document.body.append(overlay,drawer);
 const settings=document.querySelector(".settings-page");
 if(settings&&!settings.querySelector(".settings-feature-grid")){

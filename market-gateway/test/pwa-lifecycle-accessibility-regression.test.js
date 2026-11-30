@@ -110,3 +110,18 @@ test("S-TRADE sidebar exposes exactly ten main destinations and six functional S
  assert.match(sidebar,/requestPermission\(\)/);
  assert.match(sidebar,/email-sign-out/);
 });
+
+test("S-TRADE sidebar Share App reuses the existing native share and copy-link control",()=>{
+ const sidebar=read("markets/stocks/sidebar.js");
+ const share=read("markets/stocks/share-button.js");
+ const css=read("markets/stocks/sidebar.css");
+ const html=read("markets/stocks/index.html");
+ assert.match(sidebar,/shareItem\.id="sidebar-share-app"/);
+ assert.match(sidebar,/Share App/);
+ assert.match(sidebar,/getElementById\("stocks-share-button"\)/);
+ assert.match(sidebar,/shareButton\.click\(\)/);
+ assert.match(share,/navigator\.share\(shareData\)/);
+ assert.match(share,/navigator\.clipboard\.writeText\(shareData\.url\)/);
+ assert.match(css,/\.sidebar-share-app/);
+ assert.match(html,/src="\.\/share-button\.js" defer/);
+});

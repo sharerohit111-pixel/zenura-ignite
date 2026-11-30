@@ -42,3 +42,8 @@ body.sidebar-open{overflow:hidden}
 /* The drawer always enters from the right edge. */
 .zenura-sidebar{right:0!important;left:auto!important;transform:translateX(105%)!important}
 .zenura-sidebar.is-open{transform:translateX(0)!important}
+
+.sidebar-share-app{display:flex;align-items:center;gap:13px;min-height:46px;padding:0 11px;border:1px solid color-mix(in srgb,var(--app-accent) 32%,var(--app-line));border-radius:12px;background:color-mix(in srgb,var(--app-accent) 9%,var(--app-surface));color:var(--app-accent-strong);font:700 13px/1 inherit;text-align:left;cursor:pointer}
+.sidebar-share-app svg{width:19px;height:19px;flex:none;color:var(--app-accent)}
+.sidebar-share-app:focus-visible{outline:2px solid var(--app-accent);outline-offset:3px}
+.sidebar-share-app:hover{background:color-mix(in srgb,var(--app-accent) 15%,var(--app-surface))}
