@@ -1188,17 +1188,41 @@ app.get("/paper/derivative/orders",async(req,res)=>{
     res.set("Cache-Control","private, no-store").json({orders,simulationOnly:true,excludesCharges:false});
   }catch(error){sendError(res,error,"Derivative order history could not be loaded.");}
 });
+app.get("/paper/derivative/short-orders",async(req,res)=>{
+  try{
+    const {user,userDb}=await auth(req),raw=String(req.query.limit??"100");
+    if(!/^\\d+$/.test(raw)||Number(raw)<1)return res.status(400).json({error:"Short Options history limit must be from 1 to 100."});
+    const {data,error}=await userDb.from("paper_short_option_orders").select("*")
+      .eq("user_id",user.id).order("created_at",{ascending:false}).limit(Math.min(Number(raw),100));
+    if(error)throw Object.assign(new Error("Short Options order history could not be loaded."),{status:503});
+    const orders=(data||[]).map(o=>({
+      id:o.order_id,tradingSymbol:o.trading_symbol,instrumentKey:o.instrument_key,
+      instrumentType:o.instrument_type,expiry:o.expiry,strikePrice:o.strike_price,
+      side:o.side,product:o.product??"D",quantity:o.quantity,lots:o.lots,lotSize:o.lot_size,
+      executionPricePaise:o.execution_price_paise,grossPaise:o.gross_paise,
+      chargesPaise:o.charges_paise??0,cashDeltaPaise:o.cash_delta_paise??0,
+      marginAddedPaise:o.margin_added_paise??0,marginReleasedPaise:o.margin_released_paise??0,
+      realizedPnlPaise:o.realized_pnl_paise??0,status:o.status,orderType:"MARKET",
+      simulationOnly:true,createdAt:o.created_at?Date.parse(o.created_at):null
+    }));
+    res.set("Cache-Control","private, no-store").json({orders,simulationOnly:true,includesCharges:true});
+  }catch(error){sendError(res,error,"Short Options order history could not be loaded.");}
+});
 app.get("/paper/derivatives/portfolio",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req);
-    const [{data:account,error:accountError},{data:rows,error:positionError}]=await Promise.all([
+    const [{data:account,error:accountError},{data:rows,error:positionError},{data:shortRows,error:shortPositionError}]=await Promise.all([
       userDb.from("paper_accounts").select("cash_paise,realized_pnl_paise").eq("user_id",user.id).maybeSingle(),
-      userDb.from("paper_derivative_positions").select("*").eq("user_id",user.id)
+      userDb.from("paper_derivative_positions").select("*").eq("user_id",user.id),
+      userDb.from("paper_short_option_positions").select("*").eq("user_id",user.id)
     ]);
     if(accountError||!account)return res.status(404).json({error:"Indian paper account has not been initialized."});
-    if(positionError)throw Object.assign(new Error("Derivative positions could not be loaded."),{status:503});
-    const positions=(rows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise}));
+    if(positionError||shortPositionError)throw Object.assign(new Error("Derivative or Short Options positions could not be loaded."),{status:503});
+    const regularPositions=(rows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise,asset:"OPTIONS"}));
+    const shortPositions=(shortRows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:-p.short_quantity,averagePricePaise:p.average_entry_price_paise,asset:"SHORT_OPTIONS",product:p.product??"D",reservedMarginPaise:p.reserved_margin_paise,entryChargesPaise:p.entry_charges_paise}));
+    const positions=[...regularPositions,...shortPositions];
     if(!positions.length)return res.set("Cache-Control","private, no-store").json({positions:[],cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,realizedPnlPaise:account.realized_pnl_paise||0,valuationStatus:"no_open_positions",asOfMs:Date.now(),simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
+    if(positions.length>50)throw Object.assign(new Error("Derivative portfolio contains more than 50 open positions; valuation stopped."),{status:409});
     await ensureInstrumentCacheAvailable();
     const instrumentByKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
     const {token}=await getUpstoxAccessToken(user.id),keys=positions.map(p=>p.instrumentKey);
@@ -1211,13 +1235,20 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
       const q=normalizeProviderQuote(entry,p.instrumentKey,{maxAgeMs:15000});
       quotes.push({instrumentKey:p.instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
     }
-    const valuation=calculateDerivativePortfolio({positions,quotes,now:Date.now()});
+    const now=Date.now();
+    const marginSnapshots=shortPositions.map(position=>({
+      instrumentKey:position.instrumentKey,requiredMarginPaise:position.reservedMarginPaise,
+      observedAtMs:now,source:"paper_short_option_ledger_reserved_margin"
+    }));
+    const valuation=calculateDerivativePortfolio({positions,quotes,marginSnapshots,now});
     const enrichedPositions=valuation.positions.map(position=>{
       const instrument=instrumentByKey.get(position.instrumentKey);
-      return {...position,
+      const source=positions.find(item=>item.instrumentKey===position.instrumentKey);
+      return {...position,asset:source?.asset||"OPTIONS",product:source?.product??null,
         tradingSymbol:instrument?.trading_symbol||instrument?.name||position.instrumentKey,
         exchange:instrument?.exchange||null,expiry:instrument?.expiry??null,
-        strikePrice:instrument?.strike_price??null,lotSize:instrument?.lot_size??null
+        strikePrice:instrument?.strike_price??null,lotSize:instrument?.lot_size??null,
+        reservedMarginPaise:source?.reservedMarginPaise??position.requiredMarginPaise??0
       };
     });
     res.set("Cache-Control","private, no-store").json({...valuation,positions:enrichedPositions,asOfMs:Date.now(),cashPaise:account.cash_paise,realizedPnlPaise:account.realized_pnl_paise||0,simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
