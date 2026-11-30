@@ -44,7 +44,7 @@ function upstoxHttpError(response,{nowMs=Date.now(),payload=null}={}){
   if(status===400)return Object.assign(new Error("Upstox rejected the instrument or candle request. Refresh the instrument selection and retry."+(diagnostic.providerMessage?" Provider: "+diagnostic.providerMessage:"")),{
     status:400,code:"upstox_invalid_request",providerStatus:400,...diagnostic
   });
-  return Object.assign(new Error("Upstox market-data request failed (HTTP "+(Number.isInteger(status)?status:"unknown")+")."),{
+  return Object.assign(new Error("Upstox market-data request failed (HTTP "+(Number.isInteger(status)?status:"unknown")+")."+(diagnostic.providerMessage?" Provider: "+diagnostic.providerMessage:"")),{
     status:502,code:"upstream_provider_error",providerStatus:Number.isInteger(status)?status:null,...diagnostic
   });
 }
