@@ -20,3 +20,13 @@ test("open derivative positions remain visible when a provider quote is unavaila
   assert.match(ui,/positions remain listed for exit when quotes return/);
   assert.doesNotMatch(ui,/body\.querySelectorAll\('tr'\)\.forEach\(tr=>\{if\(!tr\.querySelector\('td\[colspan\]'\)\)tr\.remove\(\);\}\)/);
 });
+
+test("futures positions remain listed when market quote retrieval fails after market close",()=>{
+  const route=server.slice(server.indexOf('app.get("/paper/futures/portfolio"'),server.indexOf('app.post("/paper/futures/orders/:orderId/cancel"'));
+  assert.match(route,/userDb\.from\("paper_futures_positions"\)/);
+  assert.match(route,/normalizePortfolioQuote\(entry,p\.instrument_key/);
+  assert.match(route,/maxAgeMs:7\*24\*60\*60\*1000/);
+  assert.match(route,/valuationStatus:"stale_or_unavailable"/);
+  assert.match(route,/positions:valued/);
+  assert.match(route,/catch\(_\)\{\}/);
+});
