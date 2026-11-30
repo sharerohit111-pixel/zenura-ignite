@@ -1098,23 +1098,33 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
     // unavailable. Portfolio marks may use delayed LTP; order execution remains strict.
     try{await ensureInstrumentCacheAvailable();}catch(_){}
     const instrumentByKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
-    let payload=null;
+    let payload=null,quoteFetchStatus="not_attempted";
     try{
       const {token}=await getUpstoxAccessToken(user.id),keys=positions.map(p=>p.instrumentKey);
       const upstream=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
       const result=await readProviderJson(upstream);
+      quoteFetchStatus=upstream.status;
       if(upstream.ok)payload=result;
-    }catch(_){}
+      else console.warn("Derivative portfolio provider quote request rejected",JSON.stringify({status:upstream.status,providerStatus:result?.status||null,providerErrorCode:result?.errors?.[0]?.errorCode||result?.errors?.[0]?.error_code||null}));
+    }catch(error){
+      quoteFetchStatus=Number.isInteger(error?.status)?error.status:"request_failed";
+      console.warn("Derivative portfolio provider quote request failed",JSON.stringify({status:quoteFetchStatus,code:typeof error?.code==="string"?error.code:null,message:typeof error?.message==="string"?error.message.slice(0,180):"unknown"}));
+    }
 
-    const now=Date.now(),quotes=[],pricedPositions=[],unpricedKeys=new Set();
+    const now=Date.now(),quotes=[],pricedPositions=[],unpricedKeys=new Set(),quoteFailureReasons={};
     for(const p of positions){
       try{
         const entry=findMarketQuoteEntry(payload,p.instrumentKey);
         const q=normalizePortfolioQuote(entry,p.instrumentKey,{now,freshForMs:15000,maxAgeMs:7*24*60*60*1000});
         quotes.push({instrumentKey:p.instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
         pricedPositions.push(p);
-      }catch(_){unpricedKeys.add(p.instrumentKey);}
+      }catch(error){
+        unpricedKeys.add(p.instrumentKey);
+        const reason=typeof error?.message==="string"?error.message:"unknown_quote_error";
+        quoteFailureReasons[reason]=(quoteFailureReasons[reason]||0)+1;
+      }
     }
+    if(unpricedKeys.size)console.warn("Derivative portfolio positions lack usable last-traded quotes",JSON.stringify({providerStatus:quoteFetchStatus,positionCount:positions.length,pricedCount:pricedPositions.length,unpricedCount:unpricedKeys.size,reasons:quoteFailureReasons}));
     const valuation=pricedPositions.length
       ?calculateDerivativePortfolio({positions:pricedPositions,quotes,now})
       :{positions:[],marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,marginStatus:"unavailable_or_stale",valuationStatus:"partial_stale",simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true};
