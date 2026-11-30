@@ -54,7 +54,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object(
     'positionId','EQUITY:'||p.product||':'||p.instrument_key,
     'asset','EQUITY','instrumentKey',p.instrument_key,'side','LONG',
-    'quantity',p.quantity,'product',p.product,
+    'quantity',p.quantity,'product',p.product,'tradingSymbol',p.trading_symbol,'exchange',p.exchange,
     'averagePricePaise',p.average_price_paise,'costBasisPaise',p.cost_basis_paise,
     'reservedQuantity',p.reserved_quantity,'updatedAt',p.updated_at,
     'sourceTable','paper_equity_positions','sourceKey',p.product||':'||p.instrument_key
@@ -67,7 +67,8 @@ begin
     'asset','FUTURES','instrumentKey',p.instrument_key,
     'side',case when p.net_quantity>0 then 'LONG' else 'SHORT' end,
     'quantity',abs(p.net_quantity),'signedQuantity',p.net_quantity,
-    'product',p.product,'averagePricePaise',p.average_price_paise,
+    'product',p.product,'tradingSymbol',p.trading_symbol,'exchange',p.exchange,'segment',p.segment,
+    'expiry',p.expiry,'lotSize',p.lot_size,'averagePricePaise',p.average_price_paise,
     'costBasisPaise',(abs(p.net_quantity)::numeric*p.average_price_paise::numeric)::bigint,
     'reservedMarginPaise',p.reserved_margin_paise,
     'realizedPnlPaise',p.realized_pnl_paise,'updatedAt',p.updated_at,
@@ -81,7 +82,8 @@ begin
     'asset','OPTIONS','instrumentKey',p.instrument_key,'side','LONG',
     'quantity',p.net_quantity,'product','INTRADAY',
     'averagePricePaise',p.average_price_paise,'costBasisPaise',p.cost_basis_paise,
-    'instrumentType',p.instrument_type,'expiry',p.expiry,
+    'instrumentType',p.instrument_type,'tradingSymbol',p.trading_symbol,'exchange',p.exchange,
+    'segment',p.segment,'lotSize',p.lot_size,'expiry',p.expiry,
     'reservedQuantity',p.reserved_quantity,'updatedAt',p.updated_at,
     'sourceTable','paper_derivative_positions','sourceKey',p.instrument_key
   ) order by p.instrument_key),'[]'::jsonb)
