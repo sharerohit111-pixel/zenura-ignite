@@ -8,6 +8,9 @@
   const query=$("oc-underlying-query"),exchange=$("oc-exchange"),searchButton=$("oc-search-button"),results=$("oc-search-results");
   const expiry=$("oc-expiry"),range=$("oc-strike-range"),display=$("oc-display-mode"),refresh=$("oc-refresh");
   const status=$("oc-status"),body=$("oc-chain-body"),feedState=$("oc-feed-state");
+  const connectButton=document.createElement("button");connectButton.type="button";connectButton.id="oc-connect-upstox";connectButton.textContent="CONNECT UPSTOX";connectButton.className="oc-connect-button";feedState.insertAdjacentElement("afterend",connectButton);
+  connectButton.addEventListener("click",()=>{if(typeof window.ZENURA_BROKER_CONNECT_MODAL?.open==="function")window.ZENURA_BROKER_CONNECT_MODAL.open();else if(typeof window.ZENURA_START_UPSTOX_OAUTH==="function")window.ZENURA_START_UPSTOX_OAUTH().catch(error=>setStatus(error.message||"Upstox connection could not start.","error"));else setStatus("Reload the app, sign in, then open Connect & Login from the broker menu.","error");});
+  window.addEventListener("zenura-broker-connection-ready",()=>{connectButton.hidden=true;setFeed("UPSTOX AUTHORIZED","live");setStatus("Upstox connected. Search an index or stock to load the option chain.");});
   const connector=()=>window.ZENURA_MARKET_CONNECTOR;
   let selectedUnderlying=null,contracts=[],contractByKey=new Map(),chainRows=[],selectedOption=null;
   let searchSeq=0,contractSeq=0,chainSeq=0,orderBusy=false,autoRefresh=null,lastUpdatedAt=0;
