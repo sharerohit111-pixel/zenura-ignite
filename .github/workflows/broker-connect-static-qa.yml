@@ -5,6 +5,7 @@ on:
     paths:
       - "markets/stocks/index.html"
       - "markets/stocks/stocks.js"
+      - "markets/stocks/chart-engine.js"
       - "markets/stocks/stocks.css"
       - "markets/stocks/option-chain-terminal.js"
       - "markets/stocks/option-chain-selection.js"
@@ -33,6 +34,7 @@ jobs:
         run: |
           node --check markets/stocks/broker-connect-modal.js
           node --check markets/stocks/stocks.js
+          node --check markets/stocks/chart-engine.js
           node --check markets/stocks/option-chain-terminal.js
           node --check markets/stocks/option-chain-selection.js
           node --check markets/stocks/broker-referrals.js
