@@ -241,7 +241,7 @@ async function loadProto(){
 }
 async function getConnection(userId){
   const {data,error}=await readUserUpstoxConnection(serviceDb,userId);
-  if(error)throw Object.assign(new Error("Upstox connection status could not be read"),{status:503});
+  if(error)throw Object.assign(new Error("Upstox connection status could not be read"),{status:503,code:error.code||"upstox_connection_read_failed"});
   if(!data)return null;
   return {...data,tokenCiphertext:data.token_ciphertext,expiresAtMs:Date.parse(data.token_expires_at)};
 }
@@ -515,26 +515,24 @@ app.get("/watchlists",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),watchlists=await readWatchlists(userDb,user.id);
     await ensureInstrumentCacheAvailable();
-    const mapped={};for(const name of WATCHLIST_NAMES)mapped[name]=watchlists[name].map(key=>instrumentCache.find(x=>x.instrument_key===key)).filter(Boolean).map(publicInstrument);
+    const mapped={};for(const name of WATCHLIST_NAMES)mapped[name]=watchlists[name].map(key=>instrumentCache.find(x=>x.instrument_key===key)).map(item=>item?publicInstrument(item):{instrument_key:key,trading_symbol:key,name:key,segment:null,exchange:null,instrument_type:null});
     res.set("Cache-Control","private, no-store").json({watchlists:mapped,names:WATCHLIST_NAMES,maxItemsPerList:50});
   }catch(error){sendError(res,error,"Watchlists could not be loaded.");}
 });
 app.get("/watchlist",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),name=watchlistName(req),watchlists=await readWatchlists(userDb,user.id);
-    await ensureInstrumentCacheAvailable();
-    const items=watchlists[name].map(key=>instrumentCache.find(x=>x.instrument_key===key)).filter(Boolean).map(publicInstrument);
+    const items=watchlists[name].map(key=>instrumentCache.find(x=>x.instrument_key===key)).map(item=>item?publicInstrument(item):{instrument_key:key,trading_symbol:key,name:key,segment:null,exchange:null,instrument_type:null});
     res.set("Cache-Control","private, no-store").json({name,items,maxItems:50});
   }catch(error){sendError(res,error,"Watchlist could not be loaded.");}
 });
 app.put("/watchlist",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),name=watchlistName(req),raw=req.body?.instrumentKeys;
-    if(!Array.isArray(raw)||raw.length>50||raw.some(x=>typeof x!=="string"||!x||x.length>100))return res.status(400).json({error:"Watchlist must contain up to 50 valid instrument keys."});
-    const keys=[...new Set(raw)];
-    await ensureInstrumentCacheAvailable();
-    const valid=new Set(instrumentCache.map(x=>x.instrument_key));
-    if(keys.some(key=>!valid.has(key)))return res.status(400).json({error:"Watchlist contains an instrument not present in the official instrument master."});
+    if(!Array.isArray(raw)||raw.length>50||raw.some(x=>typeof x!=="string"||! /^[A-Za-z0-9_.:|!-]{1,100}$/.test(x)))return res.status(400).json({error:"Watchlist must contain up to 50 valid instrument keys."});
+    // Watchlist persistence is private user data; it must remain available even
+    // while the separately gated exchange instrument master is unavailable.
+    // Paper-order endpoints still validate every key against the official master.
     const {error}=await userDb.from("paper_watchlists").upsert({user_id:user.id,name,instrument_keys:keys,updated_at:new Date().toISOString()},{onConflict:"user_id,name"});
     if(error)throw Object.assign(new Error("Watchlist could not be saved."),{status:503});
     res.set("Cache-Control","private, no-store").json({saved:true,name,count:keys.length,maxItems:50});
@@ -704,7 +702,6 @@ app.get("/paper/orders",async(req,res)=>{
 app.get("/paper/portfolio",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),product=normalizeProductMode(req.query.product);
-    await ensureInstrumentCacheAvailable();
     if(product===null)return res.status(400).json({error:"product must be DELIVERY or INTRADAY."});
     const [{data:account,error:accountError},{data:rows,error:positionError}]=await Promise.all([
       userDb.from("paper_accounts").select("*").eq("user_id",user.id).maybeSingle(),
@@ -715,6 +712,7 @@ app.get("/paper/portfolio",async(req,res)=>{
     const positions=(rows||[]).map(p=>[p.instrument_key,{quantity:p.quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise}]).filter(([,p])=>p.quantity>0);
     const realized=product==="INTRADAY"?(account.intraday_realized_pnl_paise||0):(account.delivery_realized_pnl_paise??account.realized_pnl_paise??0);
     if(!positions.length)return res.set("Cache-Control","private, no-store").json({product,positions:[],cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:0,equityPaise:account.cash_paise,realizedPnlPaise:realized,valuationStatus:"no_open_positions",stalePositions:0,simulationOnly:true});
+    await ensureInstrumentCacheAvailable();
     if(positions.length>50)return res.status(409).json({error:"Portfolio contains more than 50 open positions; valuation stopped."});
     const {token}=await getUpstoxAccessToken(user.id),keys=positions.map(([key])=>key);
     const response=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});

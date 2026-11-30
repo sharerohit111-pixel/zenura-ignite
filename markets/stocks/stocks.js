@@ -25,13 +25,17 @@
   }
   async function loadInstruments(){
     const request=++instrumentLoadSeq,requestedList=activeList,requestedQuery=search.value.trim();
-    if(!gateway){message('Market gateway URL is not configured yet. Deploy Cloud Run and set the market-gateway-url meta value.');return;}
+    if(!gateway){message('Market gateway URL is not configured yet.');return;}
+    const connector=window.ZENURA_MARKET_CONNECTOR;
+    if(!connector?.getIdToken||!connector?.getUserId?.()){message('Sign in to load the official market instrument list.');return;}
     message('Loading official Upstox instrument master…');
     const params=new URLSearchParams({kind:requestedList,limit:'100'});
     if(requestedQuery)params.set('q',requestedQuery);
     try{
-      const response=await fetch(gateway+'/instruments?'+params.toString(),{headers:{Accept:'application/json'}});
-      if(!response.ok)throw new Error('Instrument service unavailable ('+response.status+').');
+      const token=await connector.getIdToken();
+      if(request!==instrumentLoadSeq||requestedList!==activeList||requestedQuery!==search.value.trim())return;
+      const response=await fetch(gateway+'/instruments?'+params.toString(),{headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'});
+      if(!response.ok){const failure=await response.json().catch(()=>({}));throw new Error(failure.error||'Instrument service unavailable ('+response.status+').');}
       const data=await response.json();
       if(request!==instrumentLoadSeq||requestedList!==activeList||requestedQuery!==search.value.trim())return;
       items=data.results||[];render(items);
