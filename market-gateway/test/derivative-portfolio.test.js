@@ -27,10 +27,10 @@ test("long option unrealized P&L uses exact entry cost basis including fees",()=
  assert.equal(r.unrealizedPnlPaise,13854);
  assert.equal(r.positions[0].costBasisPaise,83646);
 });
-test("rejects stale, future-dated and missing quotes",()=>{
+test("accepts last-traded quotes after close but rejects future-dated and missing quotes",()=>{
  const p=pos();
  assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[],now}),/fresh quote/);
- assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({observedAtMs:now-15001})],now}),/stale/);
+ const delayed=calculateDerivativePortfolio({positions:[p],quotes:[quote({observedAtMs:now-3600000})],now});\n assert.equal(delayed.unrealizedPnlPaise,50000);\n assert.equal(delayed.positions[0].valuationStatus,"last_traded");
  assert.throws(()=>calculateDerivativePortfolio({positions:[p],quotes:[quote({observedAtMs:now+1})],now}),/stale/);
 });
 test("rejects stale or missing margin for short options and futures",()=>{
