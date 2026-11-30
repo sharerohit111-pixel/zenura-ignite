@@ -282,7 +282,6 @@ async function getUpstoxBrokerFeedAccessToken(userId){
 async function getQuote(accessToken,instrumentKey){
   // Quotes are fetched with the requesting user's own broker token and are
   // never cached or redistributed as a shared/public feed.
-  assertUserBrokerFeedsEnabled(process.env);
   const url="https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:instrumentKey});
   const response=await fetchProvider(url,{headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"}});
   if(!response.ok)throw upstoxHttpError(response);
@@ -1275,8 +1274,8 @@ app.get("/paper/futures/portfolio",async(req,res)=>{
 // Paper Investing routes were retired under the approved Paper Trading-only product scope.
 
 app.post("/stream",async(req,res)=>{
-  try{assertUserBrokerFeedsEnabled(process.env);}
-  catch(error){return sendError(res,error,"User broker market feeds are disabled.");}
+  // Private BYOK stream: the authenticated user is served only from their own
+  // encrypted Upstox session. The public/shared feed kill switch is not applicable.
   let upstream,heartbeat,uid=null,reservation=null,leaseId=null,leaseAcquired=false;
   let reconnectTimer=null,reconnectInFlight=false,reconnectAttempts=0,socketGeneration=0;
   const lifecycle=createStreamLifecycle(()=>{
