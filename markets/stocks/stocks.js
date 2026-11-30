@@ -211,11 +211,12 @@
   paperProductMode?.addEventListener('change',()=>{loadPaperAccount();refreshPaperViews();});
   let derivativePortfolioRequest=0,derivativePortfolioLoading=false;
   async function loadDerivativePortfolio({includeHistory=true}={}){
+    if(derivativePortfolioLoading)return;
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     const request=++derivativePortfolioRequest;
     const body=document.getElementById('derivative-positions'),status=document.getElementById('derivative-portfolio-status');
     const marketValue=document.getElementById('derivative-market-value'),unrealized=document.getElementById('derivative-unrealized-pnl');
-    if(!body||!status||!gateway||!connector?.getIdToken||!uid||derivativePortfolioLoading)return;
+    if(!body||!status||!gateway||!connector?.getIdToken||!uid)return;
     derivativePortfolioLoading=true;
     status.textContent='Refreshing verified option quotes…';
     try{
@@ -251,7 +252,7 @@
         });
         body.append(tr);
       });
-      const fresh=data.valuationStatus==='fresh';
+      const fresh=data.valuationStatus==='fresh'||data.valuationStatus==='no_open_positions';
       if(marketValue)marketValue.textContent=fresh?inrPaise(data.marketValuePaise):'—';
       if(unrealized)unrealized.textContent=fresh?signedMoney(data.unrealizedPnlPaise):'—';
       const updated=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
@@ -862,6 +863,8 @@
     if(derivativeBody)tableMessage(derivativeBody,6,'Sign in to view derivative positions.');
     if(derivativeHistory)tableMessage(derivativeHistory,6,'Sign in to view derivative order history.');
     if(derivativeStatus)derivativeStatus.textContent='Sign in required';
+    const derivativeMarketValue=document.getElementById('derivative-market-value'),derivativeUnrealized=document.getElementById('derivative-unrealized-pnl');
+    if(derivativeMarketValue)derivativeMarketValue.textContent='—';if(derivativeUnrealized)derivativeUnrealized.textContent='—';
     paperOrderStatus.textContent='Sign in to place a private paper order.';
     optionStatus.textContent='Sign in to load a private option chain or place an option paper order.';
     price.textContent='—';title.textContent='No instrument selected';symbol.textContent='Sign in to load market data';
