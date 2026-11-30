@@ -629,7 +629,7 @@
         tr.append(action);protectiveBody.append(tr);
       });
       protectiveListStatus.textContent=protectiveWorkerEnabled
-        ?'Equity protective worker is enabled. Orders are simulated; share quantity is rechecked at execution and is not reserved.'
+        ?'Equity protective worker is enabled. Orders are simulated; reserved shares are protected from other sells and revalidated at execution.'
         :'Protective execution is disabled on this gateway. No new protective exits can be created.';
       protectiveStatus.textContent=protectiveWorkerEnabled
         ?'NSE/BSE cash equities only · SELL-to-close · Simulated execution.'
