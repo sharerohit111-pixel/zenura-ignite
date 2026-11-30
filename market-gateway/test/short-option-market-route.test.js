@@ -139,7 +139,7 @@ test("Short Options rejects an idempotency-key collision before session, rate-li
   const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
   const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
   const route=gateway.slice(start,end);
-  const collision=route.indexOf('prior.order_id!==orderId||prior.request_fingerprint!==fingerprint');
+  const collision=route.indexOf('prior.order_id!==orderId||prior.request_fingerprint!==replayFingerprint');
   const conflict=route.indexOf('status(409)',collision);
   const session=route.indexOf('loadVerifiedExchangeSession');
   const rate=route.indexOf('consume_paper_margin_preview_slot');
