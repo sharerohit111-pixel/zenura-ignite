@@ -101,6 +101,7 @@ test("registers the KLineChart v10 loader after symbol and period and always res
   const loader = mount.indexOf("chart.setDataLoader(");
   assert.ok(symbol >= 0 && period > symbol && loader > period,
     "KLineChart v10 requires symbol and period before its data loader");
-  assert.match(mount, /catch\(error\)\{\s*params\.callback\(\[\],false\);\s*context\?\.onError\?\.\(error\);\s*\}/,
+  assert.match(mount, /catch\(error\)\{\s*context\?\.onDataStatus\?\.\(\{phase:"error"/);
+  assert.match(mount, /params\.callback\(\[\],false\);\s*context\?\.onError\?\.\(error\);\s*\}/,
     "a failed REST request must complete getBars with an empty result and surface the error");
 });
