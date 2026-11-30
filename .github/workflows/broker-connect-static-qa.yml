@@ -4,6 +4,11 @@ on:
   pull_request:
     paths:
       - "markets/stocks/index.html"
+      - "markets/stocks/stocks.js"
+      - "markets/stocks/stocks.css"
+      - "markets/stocks/option-chain-terminal.js"
+      - "markets/stocks/option-chain-selection.js"
+      - "markets/stocks/option-chain-selection.test.mjs"
       - "markets/stocks/broker-connect-modal.js"
       - "markets/stocks/broker-referrals.js"
       - "markets/stocks/connect.js"
@@ -27,6 +32,9 @@ jobs:
       - name: Check broker frontend JavaScript syntax
         run: |
           node --check markets/stocks/broker-connect-modal.js
+          node --check markets/stocks/stocks.js
+          node --check markets/stocks/option-chain-terminal.js
+          node --check markets/stocks/option-chain-selection.js
           node --check markets/stocks/broker-referrals.js
           node --input-type=module --check < markets/stocks/connect.js
           node --check markets/broker-home.js
