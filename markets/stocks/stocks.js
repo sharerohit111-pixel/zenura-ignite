@@ -326,8 +326,19 @@
 
   let paperOrderSubmitting=false,paperOrderSubmitSeq=0;
   function updatePaperButtons(){
-    const allowed=!paperOrderSubmitting&&!!selected&&['NSE_EQ','BSE_EQ'].includes(selected.segment)&&selected.instrument_type==='EQ'&&!!window.ZENURA_MARKET_CONNECTOR?.getIdToken&&!!window.ZENURA_MARKET_CONNECTOR?.getUserId?.()&&!!gateway;
-    paperBuy.disabled=!allowed;paperSell.disabled=!allowed;updateProtectiveButton?.();
+    const connector=window.ZENURA_MARKET_CONNECTOR;
+    const cashEquity=!!selected&&['NSE_EQ','BSE_EQ'].includes(selected.segment)&&selected.instrument_type==='EQ';
+    const authenticated=!!connector?.getIdToken&&!!connector?.getUserId?.();
+    const allowed=!paperOrderSubmitting&&cashEquity&&authenticated&&!!gateway;
+    paperBuy.disabled=!allowed;paperSell.disabled=!allowed;
+    if(allowed&&/^Sign in to place a private paper order\.?$/.test(paperOrderStatus.textContent.trim())){
+      paperOrderStatus.textContent='Ready · '+(selected.trading_symbol||selected.name||selected.instrument_key)+' · Paper order only. Verify the live quote before buying or selling.';
+    }else if(!paperOrderSubmitting&&!allowed&&selected&&cashEquity&&!authenticated){
+      paperOrderStatus.textContent='Your market session is not ready. Sign in again to place a private paper order.';
+    }else if(!paperOrderSubmitting&&!allowed&&selected&&!cashEquity){
+      paperOrderStatus.textContent='Select an NSE/BSE cash-equity instrument to use this BUY/SELL ticket.';
+    }
+    updateProtectiveButton?.();
   }
   const pendingOrderStorage=(()=>{try{return window.localStorage;}catch(_){return null;}})();
   const paperPendingStorageKey='zenura-indian-paper-order-pending-v1';
@@ -722,9 +733,10 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     if(!connector?.getIdToken||!uid){chartStatus.textContent='Sign in to load historical candles';return;}
     const request=++chartRequest,instrument={...selected},timeframe=activeTimeframe;
-    chart.textContent='';
-    const loading=document.createElement('b');loading.textContent='Loading professional chart…';chart.append(loading);
-    chartStatus.textContent='Starting KLineChart 10.1.1';
+    // Never clear the chart container here: KLineChart owns its canvas/DOM.
+    // Clearing textContent on a subsequent symbol/auth refresh detaches that canvas
+    // while the existing chart instance is reused, leaving a permanently blank plot.
+    chartStatus.textContent='Loading historical candles · KLineChart 10.1.1';
     try{
       const engine=window.ZenuraProfessionalChart;
       if(!engine)throw new Error('Professional chart engine is not available. Reload the page and retry.');
@@ -739,8 +751,7 @@
         onError:error=>{
           if(request===chartRequest&&connector.getUserId()===uid&&selected?.instrument_key===instrument.instrument_key){
             chartStatus.textContent='Historical data unavailable';
-            const status=document.createElement('span');status.className='chart-engine-error';status.textContent=error?.message||'Could not load historical candles.';
-            if(!chart.querySelector('.chart-engine-error'))chart.append(status);
+            chartStatus.textContent='Historical data unavailable · '+(error?.message||'Could not load historical candles.');
           }
         }
       });
@@ -748,10 +759,7 @@
       chartStatus.textContent='Professional chart · Upstox V3 · '+timeframe;
     }catch(error){
       if(request!==chartRequest||connector.getUserId()!==uid)return;
-      chart.textContent='';
-      const b=document.createElement('b');b.textContent='Chart data unavailable';
-      const span=document.createElement('span');span.textContent=error.message||'Could not load historical candles.';
-      chart.append(b,span);chartStatus.textContent='Not connected';
+      chartStatus.textContent='Chart data unavailable · '+(error.message||'Could not load historical candles.');
     }
   }
   timeframeButtons.forEach(button=>button.addEventListener('click',()=>{activeTimeframe=button.dataset.timeframe;timeframeButtons.forEach(x=>x.classList.toggle('active',x===button));loadCandles();}));
