@@ -103,6 +103,8 @@ declare
   v_has_position boolean := false;
   v_quantity bigint;
   v_gross bigint;
+  v_gross_numeric numeric;
+  v_realized_numeric numeric := 0;
   v_server_now_ms bigint;
   v_quote_age bigint;
   v_expiry_cutoff_ms numeric;
@@ -138,8 +140,9 @@ begin
      or p_lots is null or p_lots not between 1 and 10000
      or p_side is null or p_side not in ('SELL','BUY')
      or p_execution_price_paise is null or p_execution_price_paise<=0
+     or p_execution_price_paise>9007199254740991
      or p_open_margin_paise is null or p_open_margin_paise<0
-     or p_charges_paise is null or p_charges_paise<0
+     or p_charges_paise is null or p_charges_paise<0 or p_charges_paise>9007199254740991
      or p_quote_timestamp_ms is null or p_now_ms is null
      or p_quote_timestamp_ms<=0 or p_now_ms<=0
   then raise exception 'Invalid or unsupported short option order input.' using errcode='22023'; end if;
@@ -148,10 +151,11 @@ begin
   if v_quantity not between 1 and 1000000 then
     raise exception 'Short option quantity exceeds supported limits.' using errcode='22003';
   end if;
-  v_gross:=p_execution_price_paise*v_quantity;
-  if v_gross<=0 or v_gross>9007199254740991 then
+  v_gross_numeric:=p_execution_price_paise::numeric*v_quantity::numeric;
+  if v_gross_numeric<=0 or v_gross_numeric>9007199254740991 then
     raise exception 'Short option turnover exceeds safe calculation limits.' using errcode='22003';
   end if;
+  v_gross:=v_gross_numeric::bigint;
 
   v_server_now_ms:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
   if abs(v_server_now_ms-p_now_ms)>2000 then
@@ -229,7 +233,12 @@ begin
     v_entry_charges_released:=case when v_quantity=v_old_qty then v_old_entry_charges
       else floor(v_old_entry_charges::numeric*v_quantity::numeric/v_old_qty::numeric)::bigint end;
     v_entry_charges:=v_old_entry_charges-v_entry_charges_released;
-    v_realized:=(v_new_average-p_execution_price_paise)*v_quantity-v_entry_charges_released-p_charges_paise;
+    v_realized_numeric:=(v_new_average::numeric-p_execution_price_paise::numeric)*v_quantity::numeric
+      -v_entry_charges_released::numeric-p_charges_paise::numeric;
+    if abs(v_realized_numeric)>9007199254740991 then
+      raise exception 'Short option realized P&L exceeds safe calculation limits.' using errcode='22003';
+    end if;
+    v_realized:=v_realized_numeric::bigint;
     v_cash_delta:=-(v_gross+p_charges_paise);
   end if;
 
