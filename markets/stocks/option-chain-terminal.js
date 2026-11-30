@@ -123,7 +123,7 @@
   }
   async function loadContracts(){
     if(!selectedUnderlying)return;
-    const request=++contractSeq,key=selectedUnderlying.instrument_key;
+    const request=++contractSeq,key=selectedUnderlying.instrument_key,preferredExpiry=expiry.value;
     try{
       const params=new URLSearchParams({instrument_key:key});
       const data=await api("/option-contracts?"+params.toString());
@@ -143,7 +143,7 @@
         setFeed("UNAVAILABLE","error");
         setStatus("Upstox returned no active CE/PE contracts for "+(selectedUnderlying?.trading_symbol||selectedUnderlying?.name||key)+". Retry contract refresh or choose another expiry.","error");return;
       }
-      expiry.value=data.expiries[0];
+      expiry.value=data.expiries.includes(preferredExpiry)?preferredExpiry:data.expiries[0];
       setStatus(contracts.length+" verified CE/PE contracts · "+data.expiries.length+" expiry dates available.");
       await loadChain();
     }catch(error){if(request===contractSeq&&selectedUnderlying?.instrument_key===key){refresh.disabled=false;clearChain(error.message);setStatus(error.message,"error");setFeed("UNAVAILABLE","error");}}
