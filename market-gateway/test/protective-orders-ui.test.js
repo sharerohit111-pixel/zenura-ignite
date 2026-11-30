@@ -24,7 +24,7 @@ test("protective-order UI calls only authenticated server-side paper endpoints",
   assert.match(source,/Authorization:'Bearer '\+token/);
   assert.match(gateway,/create_paper_equity_protective_order/);
   assert.match(gateway,/cancel_paper_protective_order/);
-  assert.match(gateway,/instrument_type==="EQ"&&\["NSE_EQ","BSE_EQ"\]\.includes\(item\.segment\)/);
+  assert.match(gateway,/if\(!item\|\|!\["NSE_EQ","BSE_EQ"\]\.includes\(item\.segment\)\)return false/);\n  assert.match(gateway,/if\(item\.segment==="NSE_EQ"\)return item\.instrument_type==="EQ"/);\n  assert.match(gateway,/return typeof item\.instrument_type==="string"&&\/\^\[A-Z\]\{1,3\}\$\//);
 });
 
 test("protective-order creation fails closed unless the server reports its worker enabled",()=>{
