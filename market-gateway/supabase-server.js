@@ -536,8 +536,27 @@ app.get("/option-contracts",async(req,res)=>{
     const payload=await readProviderJson(upstream);
     if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
     const contracts=(Array.isArray(payload?.data)?payload.data:[])
-      .filter(item=>item?.underlying_key===instrumentKey&&["CE","PE"].includes(item.instrument_type))
+      .filter(item=>item?.underlying_key===instrumentKey&&["CE","PE"].includes(item.instrument_type)
+        &&["NSE_FO","BSE_FO"].includes(item.segment)&&["NSE","BSE"].includes(item.exchange)
+        &&typeof item.instrument_key==="string"&&typeof item.trading_symbol==="string"
+        &&Number.isSafeInteger(Number(item.lot_size))&&Number(item.lot_size)>0
+        &&Number.isFinite(Number(item.tick_size))&&Number(item.tick_size)>0
+        &&validDate(item.expiry))
       .sort((a,b)=>String(a.expiry).localeCompare(String(b.expiry))||Number(a.strike_price)-Number(b.strike_price));
+    // The authenticated option-contract response is an official, user-scoped
+    // contract source. Add its complete metadata to the short-lived resolver
+    // cache so paper option orders can validate contracts even while the
+    // separate bulk BOD download is unavailable.
+    const byKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
+    for(const item of contracts)byKey.set(item.instrument_key,{
+      instrument_key:item.instrument_key,segment:item.segment,exchange:item.exchange,
+      name:item.name,trading_symbol:item.trading_symbol,instrument_type:item.instrument_type,
+      expiry:item.expiry,strike_price:item.strike_price,lot_size:Number(item.lot_size),
+      tick_size:item.tick_size,underlying_key:item.underlying_key,
+      underlying_symbol:item.underlying_symbol
+    });
+    instrumentCache=[...byKey.values()].slice(-100000);
+    instrumentCacheUpdatedAt=Date.now();
     const expiries=[...new Set(contracts.map(item=>item.expiry).filter(value=>validDate(value)))].sort();
     res.set("Cache-Control","private, no-store").json({
       status:"success",underlyingKey:instrumentKey,expiries,contracts,count:contracts.length
