@@ -71,10 +71,15 @@
     if(!Array.isArray(candles))return [];
     const byTime=new Map();
     for(const row of candles){
-      if(!Array.isArray(row)||row.length<5)continue;
-      const timestamp=typeof row[0]==="number"?row[0]:Date.parse(row[0]);
-      const open=Number(row[1]),high=Number(row[2]),low=Number(row[3]),close=Number(row[4]);
-      const volume=Number(row[5]??0),turnover=Number(row[7]??0);
+      const values=Array.isArray(row)?row:null;
+      if(!values&&(!row||typeof row!=="object"))continue;
+      const rawTime=values?values[0]:(row.timestamp??row.time);
+      let timestamp=typeof rawTime==="number"?rawTime:Date.parse(rawTime);
+      if(Number.isFinite(timestamp)&&timestamp>0&&timestamp<1000000000000)timestamp*=1000;
+      const open=Number(values?values[1]:row.open),high=Number(values?values[2]:row.high);
+      const low=Number(values?values[3]:row.low),close=Number(values?values[4]:row.close);
+      const volume=Number((values?values[5]:row.volume)??0);
+      const turnover=Number((values?values[7]:row.turnover)??0);
       if(!Number.isFinite(timestamp)||timestamp<=0||![open,high,low,close].every(Number.isFinite))continue;
       if(open<=0||high<=0||low<=0||close<=0||high<low||high<Math.max(open,close)||low>Math.min(open,close))continue;
       const bar={timestamp,open,high,low,close,volume:Number.isFinite(volume)&&volume>=0?volume:0};
@@ -258,7 +263,9 @@
     if(!response.ok){const failure=await response.json().catch(()=>({}));throw new Error(failure.error||"Historical candles unavailable ("+response.status+").");}
     const payload=await response.json();
     if(context!==current)return callback([],{forward:false,backward:false});
-    let bars=normalizeBars(payload.data?.candles||[]);
+    const candleRows=payload?.data?.candles??payload?.candles??payload?.data?.data?.candles??[];
+    let bars=normalizeBars(candleRows);
+    if(type==="init"&&!bars.length)context?.onError?.(new Error("Upstox returned an empty or unsupported OHLC candle payload for this instrument/timeframe."));
     if(type==="forward"&&timestamp)bars=bars.filter(bar=>bar.timestamp<timestamp);
     if(type==="backward"&&timestamp)bars=bars.filter(bar=>bar.timestamp>timestamp);
     const ttl=type==="backward"?300000:15000;
