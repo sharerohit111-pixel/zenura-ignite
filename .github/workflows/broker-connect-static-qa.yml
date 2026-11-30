@@ -14,6 +14,7 @@ on:
       - "markets/stocks/broker-referrals.js"
       - "markets/stocks/connect.js"
       - "markets/stocks/broker-connect-static.test.mjs"
+      - "markets/stocks/chart-engine.test.mjs"
       - "markets/index.html"
       - "markets/broker-home.css"
       - "markets/broker-home.js"
@@ -42,4 +43,4 @@ jobs:
           node --check markets/broker-home.js
           node --check markets/language-toggle.js
       - name: Run isolated Broker Connect static regression tests
-        run: node --test markets/stocks/broker-connect-static.test.mjs markets/broker-home.test.mjs markets/stocks/option-chain-selection.test.mjs
+        run: node --test markets/stocks/broker-connect-static.test.mjs markets/broker-home.test.mjs markets/stocks/option-chain-selection.test.mjs markets/stocks/chart-engine.test.mjs
