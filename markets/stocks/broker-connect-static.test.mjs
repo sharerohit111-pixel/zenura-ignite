@@ -77,6 +77,8 @@ test("chart refresh never detaches the KLineChart-owned canvas", () => {
   const loaderAt = chartEngine.indexOf("chart.setDataLoader(", periodAt);
   assert.ok(symbolAt >= 0 && periodAt > symbolAt && loaderAt > periodAt,
     "KLineChart v10 requires symbol, period, then data loader");
+  const resetAt = chartEngine.indexOf("chart.resetData()", loaderAt);
+  assert.ok(resetAt > loaderAt, "Initial chart data must be explicitly reset after the v10 loader is registered");
   assert.ok(chartEngine.includes("container.__zenuraDataLoaderReady=false"), "new chart instances must register a fresh data loader");
   assert.ok(chartEngine.includes("if(container)container.__zenuraDataLoaderReady=false"), "disposing a chart must clear its loader marker");
 });
