@@ -407,10 +407,39 @@
     updateProtectiveButton?.();
   }
   const pendingOrderStorage=(()=>{
-    try{if(window.localStorage)return window.localStorage;}catch(_){}
-    // Some Android WebView/PWA privacy modes deny localStorage while sessionStorage remains available.
-    try{if(window.sessionStorage)return window.sessionStorage;}catch(_){}
-    return null;
+    // Android WebView/PWA may expose localStorage but reject writes (privacy
+    // mode, quota, or storage policy). Keep a session fallback for safe retries.
+    const candidates=[];
+    try{if(window.localStorage)candidates.push(window.localStorage);}catch(_){}
+    try{if(window.sessionStorage)candidates.push(window.sessionStorage);}catch(_){}
+    if(!candidates.length)return null;
+    return {
+      getItem(key){
+        let failure=null;
+        for(const storage of candidates){
+          try{const value=storage.getItem(key);if(value!==null&&value!==undefined)return value;}
+          catch(error){failure=error;}
+        }
+        if(failure)throw failure;
+        return null;
+      },
+      setItem(key,value){
+        let failure=null;
+        for(const storage of candidates){
+          try{storage.setItem(key,value);return;}
+          catch(error){failure=error;}
+        }
+        throw failure||new Error('Browser storage is unavailable.');
+      },
+      removeItem(key){
+        let failure=null,removed=false;
+        for(const storage of candidates){
+          try{storage.removeItem(key);removed=true;}
+          catch(error){failure=error;}
+        }
+        if(failure&&!removed)throw failure;
+      }
+    };
   })();
   const paperPendingStorageKey='zenura-indian-paper-order-pending-v1';
   const derivativePendingStorageKey='zenura-indian-derivative-order-pending-v1';
