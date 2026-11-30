@@ -1091,7 +1091,7 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
     ]);
     if(accountError||!account)return res.status(404).json({error:"Indian paper account has not been initialized."});
     if(positionError)throw Object.assign(new Error("Derivative positions could not be loaded."),{status:503});
-    const positions=(rows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise}));
+    const positions=(rows||[]).map(p=>({instrumentKey:p.instrument_key,tradingSymbol:p.trading_symbol||null,exchange:p.exchange||null,expiry:p.expiry??null,strikePrice:p.strike_price??null,lotSize:p.lot_size??null,instrumentType:p.instrument_type,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise}));
     if(!positions.length)return res.set("Cache-Control","private, no-store").json({positions:[],cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,realizedPnlPaise:account.realized_pnl_paise||0,valuationStatus:"no_open_positions",stalePositions:0,asOfMs:Date.now(),simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
 
     // Preserve the open-position list even if the broker quote endpoint is temporarily
