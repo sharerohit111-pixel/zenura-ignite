@@ -109,3 +109,23 @@ body[data-chart-theme="light"] .angel-one-login-form input{background:#fff;borde
  .broker-account-card{text-align:left}
  .broker-account-title{justify-content:flex-start}
 }
+
+
+/* Mobile broker chooser: compact, scrollable bottom-sheet with stable close action. */
+@media(max-width:520px){
+ .broker-connect-overlay{padding:0;place-items:end center}
+ .broker-connect-dialog{
+  width:100%;max-width:none;max-height:min(88dvh,760px);
+  padding:58px 16px calc(18px + env(safe-area-inset-bottom));
+  border-radius:22px 22px 0 0;border-bottom:0;
+  overflow-x:hidden;overflow-y:auto;
+  overscroll-behavior:contain;
+ }
+ .broker-connect-close{position:absolute;right:14px;top:12px;z-index:2;width:40px;height:40px}
+ .broker-connect-heading{padding:0 8px 16px}
+ .broker-connect-heading h2{font-size:20px}
+ .broker-connect-grid,.broker-account-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .broker-connect-card{padding:13px}
+ .broker-account-card{text-align:left}
+ .broker-account-title{justify-content:flex-start}
+}
