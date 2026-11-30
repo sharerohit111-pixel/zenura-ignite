@@ -209,43 +209,84 @@
   }
   paperHistoryMore?.addEventListener('click',()=>loadPaperHistory({append:true}));
   paperProductMode?.addEventListener('change',()=>{loadPaperAccount();refreshPaperViews();});
-  let derivativePortfolioRequest=0;
-  async function loadDerivativePortfolio(){
-    const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++derivativePortfolioRequest;
+  let derivativePortfolioRequest=0,derivativePortfolioLoading=false;
+  async function loadDerivativePortfolio({includeHistory=true}={}){
+    const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
+    const request=++derivativePortfolioRequest;
     const body=document.getElementById('derivative-positions'),status=document.getElementById('derivative-portfolio-status');
-    if(!body||!status||!gateway||!connector?.getIdToken||!uid)return;
+    const marketValue=document.getElementById('derivative-market-value'),unrealized=document.getElementById('derivative-unrealized-pnl');
+    if(!body||!status||!gateway||!connector?.getIdToken||!uid||derivativePortfolioLoading)return;
+    derivativePortfolioLoading=true;
     status.textContent='Refreshing verified option quotes…';
     try{
       const token=await connector.getIdToken();
       if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
-      const [response,historyResponse]=await Promise.all([
-        fetch(gateway+'/paper/derivatives/portfolio',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}}),
-        fetch(gateway+'/paper/derivative/orders?limit=50',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}})
-      ]);
-      const data=await response.json(),history=await historyResponse.json();
+      const response=await fetch(gateway+'/paper/derivatives/portfolio',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'});
+      const data=await response.json();
       if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Derivative portfolio unavailable');
-      if(!historyResponse.ok)throw new Error(history.error||'Derivative order history unavailable');
+      let history=null;
+      if(includeHistory){
+        const historyResponse=await fetch(gateway+'/paper/derivative/orders?limit=50',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'});
+        history=await historyResponse.json();
+        if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
+        if(!historyResponse.ok)throw new Error(history.error||'Derivative order history unavailable');
+      }
       body.textContent='';
       if(!data.positions?.length)tableMessage(body,6,'No open derivative positions.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
-        [p.instrumentKey,p.netQuantity,inrPaise(p.averagePricePaise),inrPaise(p.marketPricePaise),inrPaise(Math.abs(p.marketValuePaise)),signedMoney(p.unrealizedPnlPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
+        const values=[
+          ['CONTRACT',p.tradingSymbol||p.instrumentKey],
+          ['NET QTY',p.netQuantity],
+          ['AVG COST',inrPaise(p.averagePricePaise)],
+          ['LTP',p.marketPricePaise==null?'—':inrPaise(p.marketPricePaise)],
+          ['MARKET VALUE',p.marketValuePaise==null?'—':inrPaise(Math.abs(p.marketValuePaise))],
+          ['UNREALIZED P&L',p.unrealizedPnlPaise==null?'—':signedMoney(p.unrealizedPnlPaise)]
+        ];
+        values.forEach(([label,value],index)=>{
+          const td=document.createElement('td');td.dataset.label=label;td.textContent=String(value);
+          if(index===5&&Number.isSafeInteger(p.unrealizedPnlPaise))td.className=p.unrealizedPnlPaise>0?'derivative-pnl-positive':p.unrealizedPnlPaise<0?'derivative-pnl-negative':'derivative-pnl-flat';
+          tr.append(td);
+        });
         body.append(tr);
       });
-      status.textContent=data.valuationStatus==='fresh'?'Long CE/PE positions · Fresh Upstox quotes · Entry charges included; exit charges excluded':'No open derivative positions';
-      const historyBody=document.getElementById('derivative-history');
-      if(historyBody){
-        historyBody.textContent='';
-        if(!history.orders?.length)tableMessage(historyBody,6,'No derivative orders yet.');
-        else history.orders.forEach(order=>{
-          const tr=document.createElement('tr'),date=order.createdAt?new Date(order.createdAt).toLocaleString('en-IN'):'—';
-          [date,order.tradingSymbol,order.side,order.lots,inrPaise(order.grossPaise),order.status+' · fees '+inrPaise(order.chargesPaise)+' · SIM'].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
-          historyBody.append(tr);
-        });
+      const fresh=data.valuationStatus==='fresh';
+      if(marketValue)marketValue.textContent=fresh?inrPaise(data.marketValuePaise):'—';
+      if(unrealized)unrealized.textContent=fresh?signedMoney(data.unrealizedPnlPaise):'—';
+      const updated=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      status.textContent=fresh?'Fresh Upstox option quotes · Updated '+updated+' · Auto-refresh 10 sec':'Option valuation unavailable · '+(data.valuationStatus||'quote not fresh');
+      if(includeHistory){
+        const historyBody=document.getElementById('derivative-history');
+        if(historyBody){
+          historyBody.textContent='';
+          if(!history.orders?.length)tableMessage(historyBody,6,'No derivative orders yet.');
+          else history.orders.forEach(order=>{
+            const tr=document.createElement('tr'),date=order.createdAt?new Date(order.createdAt).toLocaleString('en-IN'):'—';
+            [date,order.tradingSymbol,order.side,order.lots,inrPaise(order.grossPaise),order.status+' · fees '+inrPaise(order.chargesPaise)+' · SIM'].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
+            historyBody.append(tr);
+          });
+        }
       }
-    }catch(error){if(request===derivativePortfolioRequest&&connector.getUserId()===uid)status.textContent=error.message||'Derivative valuation unavailable';}
+    }catch(error){
+      if(request===derivativePortfolioRequest&&connector.getUserId()===uid){
+        status.textContent=error.message||'Derivative portfolio unavailable';
+        if(marketValue)marketValue.textContent='—';
+        if(unrealized)unrealized.textContent='—';
+        body.querySelectorAll('tr').forEach(tr=>{if(!tr.querySelector('td[colspan]'))tr.remove();});
+        tableMessage(body,6,'Live option valuation unavailable. Refresh after your Upstox quote is available.');
+      }
+    }finally{
+      derivativePortfolioLoading=false;
+    }
   }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible')loadDerivativePortfolio({includeHistory:false});
+  });
+  window.setInterval(()=>{
+    if(document.visibilityState==='visible'&&window.ZENURA_MARKET_CONNECTOR?.getUserId?.())
+      loadDerivativePortfolio({includeHistory:false});
+  },10000);
   let futuresPortfolioRequest=0;
   async function loadFuturesPortfolio(){
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++futuresPortfolioRequest;
