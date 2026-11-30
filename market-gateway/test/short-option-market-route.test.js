@@ -165,7 +165,7 @@ test("Short Options route requires authenticated identity and returns private no
   assert.ok(route.indexOf('const {user,userDb}=await auth(req)')>=0);
   assert.match(route,/res\.set\("Cache-Control","private, no-store"\)\.json\(/);
   assert.match(route,/res\.set\("Cache-Control","private, no-store"\)\.status\(settled\.idempotent_replay\?200:201\)\.json\(/);
-  assert.match(route,/catch\(error\)\{sendError\(res,error,"Short Options MARKET order could not be completed\."\)\}/);
+  assert.ok(route.includes('catch(error){sendError(res,error,"Short Options MARKET order could not be completed.");}'));
 });
 
 
