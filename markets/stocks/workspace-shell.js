@@ -10,14 +10,14 @@
   dashboard:[top,hero,notice],
   chart:[chart,ticket],
   watchlist:[watch],
-  options:[$('.option-panel'),$('.options-limit-panel')],
+  options:[$('#option-chain-terminal'),$('.options-limit-panel')],
   portfolio:[$('.portfolio-panel'),$('.futures-portfolio-panel')],
   orders:[$('.paper-order-book'),$('.protective-orders-panel')],
   futures:[$('.futures-margin-panel'),$('.futures-order-panel'),$('.futures-limit-panel')]
  };
- const titles={dashboard:['Dashboard','Your Indian paper-trading workspace'],chart:['Chart & Trade','Select an instrument, analyze charts and place virtual orders'],watchlist:['Watchlist','Find and manage your saved instruments'],options:['Option Chain','Explore verified NSE/BSE option contracts'],portfolio:['Portfolio & P&L','Holdings, positions and performance'],orders:['Orders & History','Pending, filled and protective paper orders'],futures:['Futures Workspace','Margin preview and futures paper tools']};
+ const titles={dashboard:['Dashboard','Your Indian paper-trading workspace'],chart:['Chart & Trade','Select an instrument, analyze charts and place virtual orders'],watchlist:['Watchlist','Find and manage your saved instruments'],options:['Option Chain','Live option-chain workspace · CE / PE · Paper execution'],portfolio:['Portfolio & P&L','Holdings, positions and performance'],orders:['Orders & History','Pending, filled and protective paper orders'],futures:['Futures Workspace','Margin preview and futures paper tools']};
  const icons={dashboard:'⌂',chart:'⌁',watchlist:'☷',options:'⌗',portfolio:'▣',orders:'▤',futures:'⇄'};
- const navItems=[['dashboard','Dashboard'],['chart','Chart & Trade'],['watchlist','Watchlist'],['options','Option Chain'],['portfolio','Portfolio & P&L'],['orders','Orders & History'],['futures','Futures']];
+ const navItems=[['dashboard','Dashboard'],['chart','Chart & Trade'],['watchlist','Watchlist'],['options,'Option Chain'],['portfolio','Portfolio & P&L'],['orders','Orders & History'],['futures','Futures']];
  const appbar=document.createElement('header');appbar.className='st-appbar';appbar.innerHTML='<a class="st-appbrand" href="#dashboard"><span class="st-appbrand-mark">Z✦</span><span><b>ZENURA <em>IGNITE</em></b><small>S-TRADE · PAPER TRADING</small></span></a><button class="st-menu-button" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>';
  document.body.insertBefore(appbar,main);
  const backdrop=document.createElement('button');backdrop.type='button';backdrop.className='st-sidebar-backdrop';backdrop.setAttribute('aria-label','Close navigation');
