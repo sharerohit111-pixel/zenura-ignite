@@ -71,6 +71,17 @@ test("Manual production deployment keeps the scheduled LIMIT worker disabled",()
  assert.doesNotMatch(deployWorkflow,/gcloud run jobs deploy|gcloud scheduler jobs create|firebase deploy|firebase functions:deploy|service_account_key:/i);
 });
 
+test("Paper Intraday LIMIT is available by default with a bounded paper-only execution worker",()=>{
+ assert.doesNotMatch(server,/orderType==="LIMIT"&&product==="INTRADAY"&&!paperIntradayLimitWorkerStatus\.enabled/);
+ assert.match(server,/PAPER_INTRADAY_LIMIT_WORKER_ENABLED!=="false"/);
+ assert.match(server,/createPaperIntradayLimitWorker/);
+ assert.match(server,/runPaperIntradayLimitWorker\(\{maxOrders:10\}\)/);
+ assert.match(server,/p_state_key:"paper_intraday_limit_orders"/);
+ assert.match(server,/execute_paper_intraday_limit_fill/);
+ assert.match(server,/cancel_paper_intraday_limit_order/);
+ assert.match(server,/paperIntradayLimitWorker:\{\.\.\.paperIntradayLimitWorkerStatus\}/);
+});
+
 test("Paper Trading frontend gates protective exits on server worker readiness",()=>{
  const html=fs.readFileSync(path.join(root,"../markets/stocks/index.html"),"utf8");
  const js=fs.readFileSync(path.join(root,"../markets/stocks/stocks.js"),"utf8");
