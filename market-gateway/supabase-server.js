@@ -1087,7 +1087,7 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
     const {user,userDb}=await auth(req);
     const [{data:account,error:accountError},{data:rows,error:positionError}]=await Promise.all([
       userDb.from("paper_accounts").select("cash_paise,realized_pnl_paise").eq("user_id",user.id).maybeSingle(),
-      userDb.from("paper_derivative_positions").select("*").eq("user_id",user.id).gt("net_quantity",0)
+      userDb.from("paper_derivative_positions").select("*").eq("user_id",user.id).neq("net_quantity",0)
     ]);
     if(accountError||!account)return res.status(404).json({error:"Indian paper account has not been initialized."});
     if(positionError)throw Object.assign(new Error("Derivative positions could not be loaded."),{status:503});
