@@ -1,0 +1,8 @@
+.stocks-share-control{display:flex;align-items:center;gap:8px;margin-left:8px;position:relative}
+.stocks-share-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 13px;border:1px solid #cfe2dc;border-radius:12px;background:#edf7f3;color:#087a5f;font:850 10px/1 inherit;letter-spacing:.06em;cursor:pointer;white-space:nowrap;box-shadow:0 4px 14px rgba(24,49,61,.06)}
+.stocks-share-button:hover{border-color:#83bfae;background:#e2f3ec}
+.stocks-share-button:focus-visible{outline:2px solid #087a5f;outline-offset:3px}
+.stocks-share-button svg{width:15px;height:15px;flex:none}
+.stocks-share-status{position:absolute;right:0;top:calc(100% + 7px);z-index:30;min-width:150px;padding:7px 10px;border:1px solid #cfe2dc;border-radius:9px;background:#fff;color:#087a5f;font-size:10px;text-align:center;box-shadow:0 8px 24px rgba(24,49,61,.12)}
+.stocks-share-status[hidden]{display:none}
+@media(max-width:760px){.stocks-share-control{margin-left:auto}.stocks-share-button{min-height:40px;padding:9px 11px}.stocks-share-status{right:0}}

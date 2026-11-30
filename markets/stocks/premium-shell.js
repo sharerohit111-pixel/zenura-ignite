@@ -46,7 +46,7 @@ document.querySelectorAll(".terminal-nav > a[data-terminal-page]").forEach(a=>{
  a.classList.add("terminal-nav-link");
 });
 const bottom=document.createElement("nav");bottom.id="zenura-quick-actions";bottom.className="app-bottom-nav";bottom.dataset.appBottomNav="";bottom.setAttribute("aria-label","Primary app navigation");bottom.setAttribute("role","navigation");bottom.dataset.quickTradeNav="";
-const items=[["dashboard","Home"],["derivatives","Option Chain"],["positions","Live Pos. / P&L"],["watchlist","Quick Watchlist"],["support","Help & Support"]];
+const items=[["dashboard","Home"],["derivatives","Option Chain"],["positions","Live Pos. / P&L"],["watchlist","Quick Watchlist"],["chart","Chart"]];
 items.forEach(([page,label])=>{
  const a=document.createElement("a");
  a.href="#"+page;
