@@ -923,11 +923,27 @@
     resetOptionChain('Sign in to load a private option chain.');
     updatePaperButtons();updateFuturesMarginButton();protectiveWorkerEnabled=false;protectiveLoadSeq++;updateProtectiveButton();tableMessage(protectiveBody,8,"Sign in to view protective orders.");protectiveListStatus.textContent="Sign in required";protectiveStatus.textContent="Sign in to load protective execution status.";
   }
+  // Track the owner of the private workspace. Supabase emits INITIAL_SESSION and
+  // TOKEN_REFRESHED as well as sign-in/out events; clearing the workspace on every
+  // event used to detach the chart canvas and discard the selected instrument on
+  // routine token refreshes, leaving both chart and BUY/SELL unusable.
+  let activePrivateUserId=null;
   window.addEventListener('zenura-market-auth-ready',event=>{
-    // Never leave one account's private data visible while another account is loading.
-    clearPrivateSession();
-    if(!event.detail?.signedIn||!window.ZENURA_MARKET_CONNECTOR?.isAuthenticated?.())return;
-    loadInstruments();loadCandles();loadPaperAccount();refreshPaperViews();loadSavedWatchlist();loadProtectiveOrders();
+    const connector=window.ZENURA_MARKET_CONNECTOR;
+    const signedIn=!!event.detail?.signedIn&&!!connector?.isAuthenticated?.();
+    const nextUserId=signedIn?connector.getUserId():null;
+    if(!nextUserId){
+      activePrivateUserId=null;
+      clearPrivateSession();
+      return;
+    }
+    // Clear private state only when ownership actually changes, never for a
+    // same-user INITIAL_SESSION, TOKEN_REFRESHED, or USER_UPDATED notification.
+    if(activePrivateUserId&&activePrivateUserId!==nextUserId)clearPrivateSession();
+    activePrivateUserId=nextUserId;
+    loadInstruments();
+    if(selected)loadCandles();
+    loadPaperAccount();refreshPaperViews();loadSavedWatchlist();loadProtectiveOrders();
   });
   window.ZENURA_INDIAN_MARKET={mode:'indian-stocks',provider:'upstox',status:'gateway-configurable',activeList:()=>activeList,getSelectedInstrument:()=>selected,refresh:loadInstruments};
   loadInstruments();
