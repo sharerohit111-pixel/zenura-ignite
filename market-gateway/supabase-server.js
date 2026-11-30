@@ -315,7 +315,7 @@ app.post("/market-feed/tickets",async(req,res)=>{
 });
 app.get("/health",(_req,res)=>res.json({
   ok:true,service:"zenura-supabase-market-gateway",authProvider:"supabase",
-  feedProtocol:"upstox-v3",userBrokerFeedsEnabled:userBrokerFeedsEnabled(process.env),marketDataEnabled:!!marketDataRightsApproval(process.env),marketDataBlockReason:marketDataRightsApproval(process.env)?null:"written_provider_and_regulatory_approval_required",instrumentMasterLoaded:instrumentCache.length>0,
+  feedProtocol:"upstox-v3",userBrokerFeedsEnabled:userBrokerFeedsEnabled(process.env),marketDataEnabled:userBrokerFeedsEnabled(process.env),privateUserMarketDataEnabled:userBrokerFeedsEnabled(process.env),marketDataBlockReason:userBrokerFeedsEnabled(process.env)?null:"user_broker_feeds_disabled",instrumentMasterLoaded:instrumentCache.length>0,
   instrumentMasterUpdatedAt:instrumentCacheUpdatedAt||null,
   marketFeedRuntime:marketFeedRuntime?marketFeedRuntime.getStatus():{mode:"not_started"},
   marketFeedWebSocket:marketFeedWebSocketProxy?marketFeedWebSocketProxy.getStatus():{mounted:false},
