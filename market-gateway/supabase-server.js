@@ -842,8 +842,8 @@ app.post("/paper/derivative/margin-preview",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),{instrumentKey,lots,side,product}=parseMarginPreviewInput(req.body);
     await ensureInstrumentCacheAvailable();
-    const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&x.instrument_type==="FUT"&&["NSE_FO","BSE_FO"].includes(x.segment));
-    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE futures contract from the official instrument master."});
+    const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&["FUT","CE","PE"].includes(x.instrument_type)&&["NSE_FO","BSE_FO"].includes(x.segment));
+    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE Futures or CE/PE contract from the official instrument master."});
     // Reject invalid instruments before consuming provider credentials; rate-limit
     // authenticated previews before any broker/network request.
     const rate=await serviceDb.rpc("consume_paper_margin_preview_slot",{p_user_id:user.id,p_now_ms:Date.now(),p_min_interval_ms:5000});
@@ -870,7 +870,7 @@ app.post("/paper/derivative/margin-preview",async(req,res)=>{
       shortfallPaise:Math.max(margin.requiredMarginPaise-availableCashPaise,0),
       source:margin.source,simulationOnly:true,previewOnly:true,executionEnabled:false,persisted:false,marginReserved:false
     });
-  }catch(error){sendError(res,error,"Futures margin preview could not be completed.");}
+  }catch(error){sendError(res,error,"Derivative margin preview could not be completed.");}
 });
 app.post("/paper/derivative/limit-orders",async(req,res)=>{
   try{
@@ -1346,10 +1346,10 @@ app.get("/paper/futures/portfolio",async(req,res)=>{
     const valued=positions.map(p=>{
       const entry=entries.find(x=>x?.instrument_token===p.instrument_key);
       let q=null;try{q=normalizeProviderQuote(entry,p.instrument_key,{now,maxAgeMs:15000});}catch(_){}
-      if(!q){stalePositions++;return {instrumentKey:p.instrument_key,tradingSymbol:p.trading_symbol,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,marketPricePaise:null,unrealizedPnlPaise:null,marginReservedPaise:p.reserved_margin_paise,valuationStatus:"stale_or_unavailable"};}
+      if(!q){stalePositions++;return {instrumentKey:p.instrument_key,tradingSymbol:p.trading_symbol,netQuantity:p.net_quantity,lotSize:p.lot_size,product:p.product,exchange:p.exchange,expiry:p.expiry,averagePricePaise:p.average_price_paise,marketPricePaise:null,unrealizedPnlPaise:null,marginReservedPaise:p.reserved_margin_paise,valuationStatus:"stale_or_unavailable"};}
       const pnl=(q.pricePaise-p.average_price_paise)*p.net_quantity;
       unrealizedPnlPaise+=pnl;
-      return {instrumentKey:p.instrument_key,tradingSymbol:p.trading_symbol,exchange:p.exchange,expiry:p.expiry,product:p.product,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,marketPricePaise:q.pricePaise,unrealizedPnlPaise:pnl,marginReservedPaise:p.reserved_margin_paise,quoteAgeMs:q.quoteAgeMs,valuationStatus:"fresh"};
+      return {instrumentKey:p.instrument_key,tradingSymbol:p.trading_symbol,exchange:p.exchange,expiry:p.expiry,product:p.product,netQuantity:p.net_quantity,lotSize:p.lot_size,averagePricePaise:p.average_price_paise,marketPricePaise:q.pricePaise,unrealizedPnlPaise:pnl,marginReservedPaise:p.reserved_margin_paise,quoteAgeMs:q.quoteAgeMs,valuationStatus:"fresh"};
     });
     res.set("Cache-Control","private, no-store").json({positions:valued,cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:stalePositions?null:unrealizedPnlPaise,reservedMarginPaise:account.reserved_margin_paise||0,realizedPnlPaise:account.realized_pnl_paise||0,equityPaise:stalePositions?null:account.cash_paise+unrealizedPnlPaise,valuationStatus:stalePositions?"partial_stale":"fresh",stalePositions,marginStatus:"entry_estimate",simulationOnly:true});
   }catch(error){sendError(res,error,"Futures portfolio could not be loaded.");}

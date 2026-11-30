@@ -158,6 +158,83 @@
   const paperMarketValue=document.getElementById('paper-market-value'),paperUnrealized=document.getElementById('paper-unrealized'),paperEquity=document.getElementById('paper-equity'),paperPortfolioStatus=document.getElementById('paper-portfolio-status'),paperPositions=document.getElementById('paper-positions'),paperHistory=document.getElementById('paper-history'),paperRefresh=document.getElementById('refresh-paper-portfolio'),paperHistoryMore=document.getElementById('paper-history-more'),paperHistoryStatus=document.getElementById('paper-history-status');
   function tableMessage(body,columns,message){body.textContent='';const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=columns;td.textContent=message;tr.append(td);body.append(tr);}
   function signedMoney(value){const n=Number(value||0);return (n>0?'+':n<0?'−':'')+inrPaise(Math.abs(n));}
+  let currentProtectiveOrders=[];
+  const positionExitPendingStorageKey='zenura-position-exit-pending-v1';
+  async function submitPositionExit(position,button){
+    if(button?.disabled)return;
+    if(!window.confirm('Exit the full '+(position.tradingSymbol||position.instrumentKey)+' position at the current verified Upstox market quote?'))return;
+    if(button){button.disabled=true;button.textContent='EXITING…';}
+    const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
+    try{
+      if(!gateway||!uid||!connector?.getIdToken)throw new Error('Sign in and connect your Upstox account before exiting a position.');
+      if(!window.crypto?.randomUUID||!window.ZenuraPaperOrderRetryPolicy)throw new Error('Secure order retry protection is unavailable in this browser. Reload before exiting.');
+      const token=await connector.getIdToken();if(connector.getUserId()!==uid)throw new Error('Account changed. Sign in again before retrying.');
+      const key=position.instrumentKey,quantity=Math.abs(Number(position.quantity??position.netQuantity));
+      if(!key||!Number.isSafeInteger(quantity)||quantity<1)throw new Error('Position quantity or contract identity is invalid; exit was blocked.');
+      let url,body;
+      if(position.asset==='EQUITY'){
+        const netQuantity=Number(position.netQuantity??position.quantity);
+        if(!Number.isSafeInteger(netQuantity)||netQuantity<=0)throw new Error('Only a positive long Equity holding can be exited by the supported SELL flow.');
+        const active=currentProtectiveOrders.find(x=>x.instrumentKey===key&&x.product===position.product&&['ACTIVE','TRIGGERED'].includes(x.status));
+        if(active)throw new Error('Cancel the active Stop Loss / Target first to release its reserved shares, then retry EXIT.');
+        url='/paper/orders';body={instrument_key:key,side:'SELL',quantity,product:position.product,order_type:'MARKET'};
+      }else if(position.asset==='OPTIONS'){
+        if(Number(position.netQuantity??position.quantity)<=0)throw new Error('Only a long CE/PE position can be exited by the supported Options SELL flow.');
+        const lotSize=Number(position.lotSize),lots=quantity/lotSize;
+        if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1)throw new Error('Verified Options lot size is missing or position quantity is not a whole number of lots.');
+        url='/paper/derivative/orders';body={instrument_key:key,side:'SELL',lots,order_type:'MARKET'};
+      }else if(position.asset==='FUTURES'){
+        const lotSize=Number(position.lotSize),lots=quantity/lotSize,net=Number(position.netQuantity);
+        if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1||!Number.isSafeInteger(net)||net===0)throw new Error('Verified Futures lot size or signed position quantity is invalid.');
+        url='/paper/futures/orders';body={instrument_key:key,side:net>0?'SELL':'BUY',lots,product:position.product,order_type:'MARKET'};
+      }else throw new Error('Unsupported position type.');
+      const retry=window.ZenuraPaperOrderRetryPolicy,storageKey=retry.userScopedStorageKey(positionExitPendingStorageKey,uid);
+      if(!storageKey)throw new Error('Could not identify the signed-in account for safe exit retry.');
+      const fingerprint=JSON.stringify({asset:position.asset,instrumentKey:key,quantity,product:position.product||null,netQuantity:position.netQuantity??null});
+      const pending=retry.readPendingPaperOrder(pendingOrderStorage,storageKey);let pendingKey=pending?.key||null;
+      if(pendingKey&&!retry.canRetryPendingPaperOrder(pending.fingerprint,fingerprint))throw new Error('A previous exit response is uncertain. Retry the same position exit first; do not submit a different exit.');
+      if(!pendingKey){pendingKey=window.crypto.randomUUID();if(!retry.writePendingPaperOrder(pendingOrderStorage,storageKey,{key:pendingKey,fingerprint}))throw new Error('Safe exit retry storage is unavailable. No exit order was sent.');}
+      body.idempotency_key=pendingKey;
+      const response=await fetch(gateway+url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body),cache:'no-store'});
+      const data=await response.json().catch(()=>({}));
+      if(connector.getUserId()!==uid)throw new Error('Account changed while the exit was processing. Reopen the original account to verify its result.');
+      if(!response.ok){if(response.status>=400&&response.status<500)retry.clearPendingPaperOrder(pendingOrderStorage,storageKey);throw new Error(data.error||'Paper exit order was rejected.');}
+      if(data.simulationOnly!==true||typeof data.orderId!=='string')throw new Error('Exit response failed the Paper Trading verification check. Retry the same exit to safely verify its result.');
+      retry.clearPendingPaperOrder(pendingOrderStorage,storageKey);
+      const status=position.asset==='EQUITY'?paperOrderStatus:position.asset==='OPTIONS'?optionStatus:futuresOrderStatus;
+      if(status)status.textContent='EXIT '+(data.status||'accepted')+' · '+(position.tradingSymbol||key)+' · Simulated only.';
+      await loadPaperAccount();await refreshPaperViews();
+    }catch(error){
+      const status=position.asset==='EQUITY'?paperOrderStatus:position.asset==='OPTIONS'?optionStatus:futuresOrderStatus;
+      if(status)status.textContent=error.message||'Paper position exit failed.';
+    }finally{if(button){button.disabled=false;button.textContent='EXIT';}}
+  }
+  async function createPositionProtection(position,triggerType,button){
+    if(button?.disabled)return;
+    if(position.asset!=='EQUITY')return;
+    if(!protectiveWorkerEnabled){paperPortfolioStatus.textContent='Equity protective execution is not enabled on this gateway; no trigger was sent.';return;}
+    if(currentProtectiveOrders.some(x=>x.instrumentKey===position.instrumentKey&&x.product===position.product&&['ACTIVE','TRIGGERED'].includes(x.status))){paperPortfolioStatus.textContent='Cancel the existing active Stop Loss / Target before creating its replacement.';return;}
+    if(!window.crypto?.randomUUID){paperPortfolioStatus.textContent='Secure protective-order identity is unavailable in this browser.';return;}
+    const raw=window.prompt((triggerType==='STOP_LOSS'?'Stop Loss':'Target')+' price in ₹ per share:');
+    if(raw===null)return;
+    const rupees=Number(raw),triggerPricePaise=Math.round(rupees*100);
+    if(!Number.isFinite(rupees)||rupees<=0||!Number.isSafeInteger(triggerPricePaise)||triggerPricePaise<1){paperPortfolioStatus.textContent='Enter a valid positive trigger price.';return;}
+    const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
+    if(!uid||!connector?.getIdToken)return;
+    if(button){button.disabled=true;button.textContent='SAVING…';}
+    try{
+      const token=await connector.getIdToken();if(connector.getUserId()!==uid)throw new Error('Account changed. Sign in again.');
+      const response=await fetch(gateway+'/paper/protective-orders',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({order_id:window.crypto.randomUUID(),instrument_key:position.instrumentKey,product:position.product,trigger_type:triggerType,trigger_price_paise:triggerPricePaise,quantity:position.quantity}),cache:'no-store'});
+      const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Protective order could not be created.');
+      paperPortfolioStatus.textContent=triggerType+' created for '+(position.tradingSymbol||position.instrumentKey)+' · '+inrPaise(triggerPricePaise)+' · Paper only.';
+      await loadProtectiveOrders();await refreshPaperViews();
+    }catch(error){paperPortfolioStatus.textContent=error.message||'Protective order failed.';}
+    finally{if(button){button.disabled=false;button.textContent=triggerType==='STOP_LOSS'?'STOP LOSS':'TARGET';}}
+  }
+  function positionActionButton(label,handler,disabled=false){
+    const button=document.createElement('button');button.type='button';button.className='position-action-button';button.textContent=label;button.disabled=disabled;
+    button.addEventListener('click',()=>handler(button));return button;
+  }
   let paperPortfolioRequest=0;
   async function loadPaperPortfolio(){
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++paperPortfolioRequest;
@@ -171,11 +248,14 @@
       paperMarketValue.textContent=inrPaise(data.marketValuePaise);paperUnrealized.textContent=signedMoney(data.unrealizedPnlPaise);paperEquity.textContent=inrPaise(data.equityPaise);
       paperPortfolioStatus.textContent=data.valuationStatus==='fresh'?'All holdings valued from fresh Upstox quotes.':data.valuationStatus==='no_open_positions'?'No open holdings.':'Some quotes are stale or unavailable; those positions are excluded from totals ('+data.stalePositions+').';
       paperPositions.textContent='';
-      if(!data.positions?.length)tableMessage(paperPositions,6,'No open holdings.');
+      if(!data.positions?.length)tableMessage(paperPositions,7,'No open holdings.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
         [p.tradingSymbol,p.quantity,inrPaise(p.averagePricePaise),p.lastPricePaise===null?'STALE':inrPaise(p.lastPricePaise),p.marketValuePaise===null?'—':inrPaise(p.marketValuePaise),p.unrealizedPnlPaise===null?'—':signedMoney(p.unrealizedPnlPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
-        paperPositions.append(tr);
+        const actions=document.createElement('td');actions.append(positionActionButton('EXIT',button=>submitPositionExit({...p,asset:'EQUITY',product},button)));
+        actions.append(positionActionButton('STOP LOSS',button=>createPositionProtection({...p,asset:'EQUITY',product},'STOP_LOSS',button)));
+        actions.append(positionActionButton('TARGET',button=>createPositionProtection({...p,asset:'EQUITY',product},'TARGET',button)));
+        tr.append(actions);paperPositions.append(tr);
       });
     }catch(error){if(request===paperPortfolioRequest&&connector.getUserId()===uid)paperPortfolioStatus.textContent=error.message||'Portfolio refresh failed.';}
   }
@@ -227,7 +307,7 @@
       if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Derivative portfolio unavailable');
       body.textContent='';
-      if(!data.positions?.length)tableMessage(body,6,'No open derivative positions.');
+      if(!data.positions?.length)tableMessage(body,7,'No open derivative positions.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
         const values=[
@@ -243,7 +323,10 @@
           if(index===5&&Number.isSafeInteger(p.unrealizedPnlPaise))td.className=p.unrealizedPnlPaise>0?'derivative-pnl-positive':p.unrealizedPnlPaise<0?'derivative-pnl-negative':'derivative-pnl-flat';
           tr.append(td);
         });
-        body.append(tr);
+        const actions=document.createElement('td');actions.dataset.label='ACTIONS';
+        actions.append(positionActionButton('EXIT',button=>submitPositionExit({...p,asset:'OPTIONS',quantity:p.netQuantity},button)));
+        const unavailable=document.createElement('small');unavailable.className='position-action-note';unavailable.textContent='F&O Stop Loss / Target not enabled';actions.append(unavailable);
+        tr.append(actions);body.append(tr);
       });
       const fresh=data.valuationStatus==='fresh'||data.valuationStatus==='no_open_positions';
       if(marketValue)marketValue.textContent=fresh?inrPaise(data.marketValuePaise):'—';
@@ -256,7 +339,7 @@
         if(marketValue)marketValue.textContent='—';
         if(unrealized)unrealized.textContent='—';
         body.querySelectorAll('tr').forEach(tr=>{if(!tr.querySelector('td[colspan]'))tr.remove();});
-        tableMessage(body,6,'Live option valuation unavailable. Refresh after your Upstox quote is available.');
+        tableMessage(body,7,'Live option valuation unavailable. Refresh after your Upstox quote is available.');
       }
     }finally{
       derivativePortfolioLoading=false;
@@ -307,11 +390,13 @@
       if(request!==futuresPortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Futures portfolio unavailable');
       body.textContent='';
-      if(!data.positions?.length)tableMessage(body,7,'No open futures positions.');
+      if(!data.positions?.length)tableMessage(body,8,'No open futures positions.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
         [p.tradingSymbol||p.instrumentKey,p.product,p.netQuantity,inrPaise(p.averagePricePaise),p.marketPricePaise==null?'STALE':inrPaise(p.marketPricePaise),p.unrealizedPnlPaise==null?'—':signedMoney(p.unrealizedPnlPaise),inrPaise(p.marginReservedPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
-        body.append(tr);
+        const actions=document.createElement('td');actions.append(positionActionButton('EXIT',button=>submitPositionExit({...p,asset:'FUTURES',quantity:Math.abs(p.netQuantity)},button)));
+        const unavailable=document.createElement('small');unavailable.className='position-action-note';unavailable.textContent='F&O Stop Loss / Target not enabled';actions.append(unavailable);
+        tr.append(actions);body.append(tr);
       });
       status.textContent=data.stalePositions>0?'Stale/unavailable quotes for '+data.stalePositions+' of '+data.positions.length+' futures positions. Aggregate unrealized P&L and equity are withheld until every quote is fresh. Margin shown is the entry reservation estimate.':data.marginStatus==='entry_estimate'?'Fresh futures quotes · Margin shown is the entry reservation estimate.':'No open futures positions.';
     }catch(error){if(request===futuresPortfolioRequest&&connector.getUserId()===uid)status.textContent=error.message||'Futures portfolio unavailable';}
@@ -526,7 +611,7 @@
       const data=await response.json().catch(()=>({}));
       if(request!==protectiveLoadSeq||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Protective orders could not be loaded.');
-      protectiveWorkerEnabled=data.workerEnabled===true;updateProtectiveButton();
+      protectiveWorkerEnabled=data.workerEnabled===true;currentProtectiveOrders=data.orders||[];updateProtectiveButton();
       protectiveBody.textContent='';
       const orders=data.orders||[];
       if(!orders.length)tableMessage(protectiveBody,8,'No protective orders yet.');
@@ -544,14 +629,14 @@
         tr.append(action);protectiveBody.append(tr);
       });
       protectiveListStatus.textContent=protectiveWorkerEnabled
-        ?'Equity protective worker is enabled. Orders are simulated; share quantity is rechecked at execution and is not reserved.'
+        ?'Equity protective worker is enabled. Orders are simulated; reserved shares are protected from other sells and revalidated at execution.'
         :'Protective execution is disabled on this gateway. No new protective exits can be created.';
       protectiveStatus.textContent=protectiveWorkerEnabled
         ?'NSE/BSE cash equities only · SELL-to-close · Simulated execution.'
         :'Protective execution is not enabled on this gateway.';
     }catch(error){
       if(request===protectiveLoadSeq&&connector.getUserId()===uid){
-        protectiveWorkerEnabled=false;updateProtectiveButton();
+        protectiveWorkerEnabled=false;currentProtectiveOrders=[];updateProtectiveButton();
         protectiveListStatus.textContent=error.message||'Protective order list unavailable.';
         protectiveStatus.textContent=protectiveListStatus.textContent;
       }
@@ -967,14 +1052,14 @@
     paperMarketValue.textContent='—';paperUnrealized.textContent='—';paperEquity.textContent='—';
     const combinedValue=document.getElementById('combined-portfolio-unrealized'),combinedStatus=document.getElementById('combined-portfolio-status');if(combinedValue)combinedValue.textContent='—';if(combinedStatus)combinedStatus.textContent='Sign in to view combined Stock + F&O + Futures P&L.';
     paperPortfolioStatus.textContent='Sign in to view your private portfolio.';
-    tableMessage(paperPositions,6,'Sign in to view holdings.');
+    tableMessage(paperPositions,7,'Sign in to view holdings.');
     tableMessage(paperHistory,10,'Sign in to view order history.');
     if(paperHistoryStatus)paperHistoryStatus.textContent='Sign in required';
     if(paperHistoryMore)paperHistoryMore.disabled=true;
     const derivativeBody=document.getElementById('derivative-positions');
     const derivativeStatus=document.getElementById('derivative-portfolio-status');
     const derivativeHistory=document.getElementById('derivative-history');
-    if(derivativeBody)tableMessage(derivativeBody,6,'Sign in to view derivative positions.');
+    if(derivativeBody)tableMessage(derivativeBody,7,'Sign in to view derivative positions.');
     if(derivativeHistory)tableMessage(derivativeHistory,6,'Sign in to view derivative order history.');
     if(derivativeStatus)derivativeStatus.textContent='Sign in required';
     const derivativeMarketValue=document.getElementById('derivative-market-value'),derivativeUnrealized=document.getElementById('derivative-unrealized-pnl');
@@ -984,7 +1069,7 @@
     price.textContent='—';title.textContent='No instrument selected';symbol.textContent='Sign in to load market data';
     setFeedStatus('SIGN IN REQUIRED','Your private market session has ended.');
     resetOptionChain('Sign in to load a private option chain.');
-    updatePaperButtons();updateFuturesMarginButton();protectiveWorkerEnabled=false;protectiveLoadSeq++;updateProtectiveButton();tableMessage(protectiveBody,8,"Sign in to view protective orders.");protectiveListStatus.textContent="Sign in required";protectiveStatus.textContent="Sign in to load protective execution status.";
+    updatePaperButtons();updateFuturesMarginButton();protectiveWorkerEnabled=false;currentProtectiveOrders=[];protectiveLoadSeq++;updateProtectiveButton();tableMessage(protectiveBody,8,"Sign in to view protective orders.");protectiveListStatus.textContent="Sign in required";protectiveStatus.textContent="Sign in to load protective execution status.";
   }
   // Track the owner of the private workspace. Supabase emits INITIAL_SESSION and
   // TOKEN_REFRESHED as well as sign-in/out events; clearing the workspace on every
