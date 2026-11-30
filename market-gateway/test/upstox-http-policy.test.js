@@ -45,8 +45,8 @@ test("includes bounded provider diagnostics for denied requests without leaking 
 });
 test("sanitizes and bounds provider diagnostic messages",()=>{
  const {providerDiagnostic}=require("../lib/upstox-http-policy");
- const result=providerDiagnostic({error:{code:"BAD CODE!",message:"bad\\nmessage "+"x".repeat(500)}});
+ const result=providerDiagnostic({error:{code:"BAD CODE!",message:"bad\nmessage "+"x".repeat(500)}});
  assert.equal(result.providerCode,"BADCODE");
  assert.ok(result.providerMessage.length<=180);
- assert.doesNotMatch(result.providerMessage,/\\n/);
+ assert.doesNotMatch(result.providerMessage,/\n/);
 });
