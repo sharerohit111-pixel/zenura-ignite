@@ -1,0 +1,91 @@
+.legacy-option-panel{display:none!important}
+.option-terminal{margin-top:16px;padding:18px;overflow:hidden;background:linear-gradient(155deg,#10243a,#081522);border:1px solid #25435e;border-radius:18px;color:#eaf3fa}
+.option-terminal-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:18px}
+.option-terminal-heading small,.oc-selected-underlying small,.oc-quick-top small{font-size:9px;letter-spacing:1.5px;color:#7f9bb3;font-weight:900}
+.option-terminal-heading h2{font-size:25px;margin:6px 0;color:#f5fbff;letter-spacing:-.7px}
+.option-terminal-heading p{margin:0;color:#91a8bb;font-size:12px}
+.option-live-state{padding:7px 10px;border:1px solid #5b5235;border-radius:30px;color:#f3ca78;background:#282419;font-size:9px;font-weight:900;letter-spacing:.8px;white-space:nowrap}
+.option-live-state[data-state="live"]{border-color:#267d69;color:#74e8c9;background:#10372f}
+.option-live-state[data-state="error"]{border-color:#8b4650;color:#ffadb2;background:#3a2029}
+.oc-underlying-search{padding:14px;border:1px solid #27445e;border-radius:13px;background:#0a1929}
+.oc-underlying-search>label{display:block;margin-bottom:8px;color:#91a9bd;font-size:9px;font-weight:900;letter-spacing:1px}
+.oc-search-row{display:grid;grid-template-columns:minmax(0,1fr) 92px auto;gap:8px}
+.oc-search-row input,.oc-search-row select,.oc-toolbar select,.oc-order-controls input,.oc-order-controls select{min-width:0;min-height:43px;box-sizing:border-box;border:1px solid #385671;border-radius:9px;background:#071421;color:#f2f7fb;padding:10px 12px;font:inherit;font-size:13px}
+.oc-search-row input:focus,.oc-search-row select:focus,.oc-toolbar select:focus,.oc-order-controls input:focus,.oc-order-controls select:focus{outline:2px solid #37d8b3;outline-offset:1px}
+.oc-search-row button,.oc-toolbar button,.oc-order-controls button{border:1px solid #287d6a;border-radius:9px;background:#104238;color:#7ce8ca;font-size:10px;font-weight:900;letter-spacing:.6px;padding:10px 15px;cursor:pointer}
+.oc-search-row button:disabled,.oc-toolbar button:disabled,.oc-order-controls button:disabled{opacity:.4;cursor:not-allowed}
+.oc-quick-symbols{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px}
+.oc-quick-symbols button{border:1px solid #31506b;border-radius:20px;background:#122b40;color:#b7cad9;padding:7px 10px;font-size:10px;font-weight:800;cursor:pointer}
+.oc-search-results{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;min-height:25px}
+.oc-search-results>span{color:#8ba2b6;font-size:11px;padding:6px 0}
+.oc-search-result{display:grid;gap:3px;text-align:left;min-width:145px;border:1px solid #31506b;border-radius:9px;background:#10263a;color:#edf5fb;padding:9px 11px;cursor:pointer}
+.oc-search-result strong{font-size:12px}.oc-search-result small{font-size:9px;color:#91a8bb}
+.oc-selected-underlying{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 2px 13px;border-bottom:1px solid #29445c}
+.oc-selected-underlying>div:first-child{display:grid;gap:4px;min-width:0}
+.oc-selected-underlying strong{font-size:17px;color:#f6fbff}
+.oc-selected-underlying span{font-size:10px;color:#91a8bb;overflow-wrap:anywhere}
+.oc-spot-price{text-align:right;display:grid;gap:4px;flex:none}
+.oc-spot-price strong{font-size:19px;color:#f6fbff;font-variant-numeric:tabular-nums}
+.oc-spot-price span{font-size:11px;color:#74e8c9}
+.oc-toolbar{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:13px 0}
+.oc-toolbar label{display:grid;gap:5px;color:#90a8bc;font-size:9px;font-weight:900;letter-spacing:.6px}
+.oc-toolbar select{min-height:39px;min-width:135px;padding:8px 10px}
+.oc-toolbar button{min-height:39px}
+.oc-status{padding:9px 11px;margin-bottom:12px;border-radius:8px;background:#0b1a29;color:#91abc0;font-size:11px}
+.oc-status[data-state="error"]{color:#ffadb2;background:#321f2a}
+.oc-status[data-state="success"]{color:#7ce8ca}
+.oc-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.oc-metrics>div{min-width:0;padding:10px;border:1px solid #263f56;border-radius:9px;background:#0c1b2a}
+.oc-metrics small{display:block;color:#829bb1;font-size:8px;font-weight:900;letter-spacing:.6px;line-height:1.4}
+.oc-metrics strong{display:block;margin-top:5px;color:#eaf3fa;font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.oc-chain-wrap{width:100%;overflow:auto;border:1px solid #2c465e;border-radius:10px;overscroll-behavior-x:contain}
+.oc-chain-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1080px;font-size:11px;font-variant-numeric:tabular-nums}
+.oc-chain-table th,.oc-chain-table td{padding:9px 8px;border-bottom:1px solid #1e3449;text-align:right;white-space:nowrap}
+.oc-chain-table thead th{position:sticky;top:0;z-index:1;background:#142b40;color:#a9bdcc;font-size:9px;letter-spacing:.45px}
+.oc-chain-table thead .oc-call-head{text-align:center;background:#3a2228;color:#ffaaa8}
+.oc-chain-table thead .oc-put-head{text-align:center;background:#17352e;color:#78e4bf}
+.oc-chain-table thead .oc-strike-head{background:#243b2d;color:#e6f3b0;text-align:center}
+.oc-chain-table tbody tr{background:#0d1d2d}
+.oc-chain-table tbody tr:nth-child(even){background:#102337}
+.oc-chain-table tbody tr.atm-row{background:#253a2c}
+.oc-chain-table tbody tr:hover{background:#18334a}
+.oc-chain-table td{color:#dce7ef}
+.oc-chain-table td.oc-strike{background:#182d27;color:#f0f4c4;font-weight:900;text-align:center}
+.oc-chain-table td.oc-call-cell,.oc-chain-table td.oc-put-cell{cursor:pointer}
+.oc-chain-table td.oc-call-cell:hover{background:#3a2228}
+.oc-chain-table td.oc-put-cell:hover{background:#17382e}
+.oc-chain-table .oc-ltp{font-weight:900;color:#fff}
+.oc-chain-table .oc-positive{color:#74e8c9}.oc-chain-table .oc-negative{color:#ff999e}
+.oc-chain-table .oc-selected-call{box-shadow:inset 0 0 0 2px #ed9b83}
+.oc-chain-table .oc-selected-put{box-shadow:inset 0 0 0 2px #62dcb9}
+.oc-empty{text-align:center!important;padding:28px!important;color:#8ca5ba!important}
+.oc-footnote{margin:10px 0 0;color:#748da4;font-size:9px;line-height:1.5}
+.oc-quick-actions{position:sticky;bottom:8px;z-index:5;margin-top:15px;padding:14px;border:1px solid #3a7669;border-radius:14px;background:rgba(7,21,32,.97);box-shadow:0 10px 35px #0008;backdrop-filter:blur(12px)}
+.oc-quick-top{display:flex;justify-content:space-between;gap:12px}
+.oc-quick-top h3{margin:5px 0;font-size:17px;color:#f5fbff}
+.oc-quick-top span{font-size:10px;color:#95acbf}
+#oc-quick-close{align-self:flex-start;border:1px solid #38556d;border-radius:8px;background:#122b40;color:#eaf3fa;font-size:20px;width:34px;height:34px}
+.oc-quick-stats{display:flex;gap:8px 18px;flex-wrap:wrap;margin:12px 0;color:#91a8bb;font-size:10px}
+.oc-quick-stats b{color:#f2f7fb;margin-left:4px}
+.oc-order-controls{display:grid;grid-template-columns:100px 145px 1fr 1fr;gap:8px;align-items:end}
+.oc-order-controls label{display:grid;gap:5px;color:#91a8bb;font-size:9px;font-weight:900}
+.oc-order-controls input,.oc-order-controls select{width:100%;min-height:42px}
+.oc-order-controls #oc-buy{background:#087a49;border-color:#1ca66a;color:#fff;font-size:12px}
+.oc-order-controls #oc-sell{background:#a72d1d;border-color:#cf523e;color:#fff;font-size:12px}
+#oc-order-status{margin:10px 0 4px;color:#a7bdce;font-size:11px}
+#oc-order-status[data-state="error"]{color:#ffadb2}#oc-order-status[data-state="success"]{color:#78e8c8}
+.oc-quick-actions>small{color:#718ba2;font-size:9px}
+@media(max-width:760px){
+ .option-terminal{padding:12px;margin-top:12px;border-radius:13px}
+ .option-terminal-heading h2{font-size:21px}.option-terminal-heading p{font-size:10px}
+ .oc-search-row{grid-template-columns:minmax(0,1fr) 76px}.oc-search-row button{grid-column:1/-1;min-height:39px}
+ .oc-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .oc-metrics>div{padding:8px}.oc-metrics strong{font-size:12px}
+ .oc-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .oc-toolbar label,.oc-toolbar select{width:100%;box-sizing:border-box;min-width:0}
+ .oc-toolbar button{grid-column:1/-1}
+ .oc-chain-table{min-width:1120px}
+ .oc-order-controls{grid-template-columns:85px 1fr 1fr}
+ .oc-order-controls label:nth-child(2){grid-column:2/4}
+ .oc-order-controls #oc-buy,.oc-order-controls #oc-sell{min-height:44px}
+}
