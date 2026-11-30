@@ -415,30 +415,42 @@ app.delete("/upstox/connection",async(req,res)=>{
 
 app.get("/instruments",async(req,res)=>{
   try{
-    // Never expose exchange-derived reference data publicly or anonymously.
-    await auth(req);
-    assertMarketDataRightsApproved(process.env);
-    await ensureInstrumentCacheAvailable();
-    const kind=String(req.query.kind||"all").toLowerCase(),exchange=String(req.query.exchange||"").toUpperCase();
-    const q=String(req.query.q||"").trim().toLowerCase().slice(0,60);
-    const limit=Math.min(Math.max(Number.parseInt(req.query.limit||"50",10)||50,1),100);
-    const matches=instrumentCache.filter(item=>{
-      if(exchange&&item.exchange!==exchange)return false;
-      if(kind==="equities"&&!(item.instrument_type==="EQ"&&["NSE_EQ","BSE_EQ"].includes(item.segment)))return false;
-      if(kind==="indices"&&!(item.instrument_type==="INDEX"&&["NSE_INDEX","BSE_INDEX"].includes(item.segment)))return false;
-      if(kind==="futures"&&!(item.instrument_type==="FUT"&&["NSE_FO","BSE_FO"].includes(item.segment)))return false;
-      if(kind==="options"&&!((["CE","PE"].includes(item.instrument_type))&&["NSE_FO","BSE_FO"].includes(item.segment)))return false;
-      if(q&&!String(item.trading_symbol||"").toLowerCase().includes(q)&&!String(item.name||"").toLowerCase().includes(q)&&!String(item.underlying_symbol||"").toLowerCase().includes(q))return false;
-      return true;
-    }).slice(0,limit).map(item=>({
+    const {user}=await auth(req);
+    const kind=String(req.query.kind||"equities").toLowerCase();
+    const exchange=String(req.query.exchange||"ALL").toUpperCase();
+    const q=String(req.query.q||"").trim().slice(0,50);
+    const page=Math.max(1,Math.min(1000,Number.parseInt(req.query.page||"1",10)||1));
+    const records=Math.max(1,Math.min(30,Number.parseInt(req.query.limit||"30",10)||30));
+    const defaults={indices:"NIFTY",equities:"RELIANCE",futures:"NIFTY",options:"NIFTY"};
+    const query=q||defaults[kind];
+    if(!query)return res.status(400).json({error:"Search by symbol or company name to find instruments."});
+    const filters={
+      indices:{segments:"INDEX",instrument_types:"INDEX"},
+      equities:{segments:"EQ",instrument_types:"EQ"},
+      futures:{segments:"FO",instrument_types:"FUT"},
+      options:{segments:"FO",instrument_types:"CE,PE"}
+    }[kind];
+    if(!filters)return res.status(400).json({error:"Unsupported instrument category."});
+    if(!["ALL","NSE","BSE","MCX"].includes(exchange))return res.status(400).json({error:"Unsupported exchange."});
+    const {token}=await getUpstoxAccessToken(user.id);
+    const params=new URLSearchParams({query,exchanges:exchange,segments:filters.segments,instrument_types:filters.instrument_types,page_number:String(page),records:String(records)});
+    const upstream=await fetchProvider("https://api.upstox.com/v2/instruments/search?"+params.toString(),{
+      headers:{Authorization:"Bearer "+token,Accept:"application/json"}
+    });
+    const payload=await readProviderJson(upstream);
+    if(!upstream.ok)throw upstoxHttpError(upstream);
+    const results=(Array.isArray(payload?.data)?payload.data:[]).map(item=>({
       instrument_key:item.instrument_key,segment:item.segment,exchange:item.exchange,
       name:item.name,trading_symbol:item.trading_symbol,instrument_type:item.instrument_type,
       expiry:item.expiry??null,strike_price:item.strike_price??null,
       lot_size:item.lot_size??null,tick_size:item.tick_size??null,
       underlying_symbol:item.underlying_symbol??null
     }));
-    res.set("Cache-Control","private, no-store").json({source:"Upstox BOD instrument master",updatedAt:instrumentCacheUpdatedAt,count:matches.length,results:matches});
-  }catch(error){sendError(res,error,"Official instrument master is temporarily unavailable.");}
+    res.set("Cache-Control","private, no-store").json({
+      source:"Upstox authenticated Instrument Search API",results,count:results.length,
+      page:payload?.meta_data?.page||{page_number:page,total_pages:1,total_records:results.length}
+    });
+  }catch(error){sendError(res,error,"Instrument search could not be completed.");}
 });
 app.get("/candles",async(req,res)=>{
   try{
@@ -456,8 +468,7 @@ app.get("/candles",async(req,res)=>{
       const maxDays=unit==="minutes"?(interval<=15?31:92):unit==="hours"?92:unit==="days"?3653:Infinity;
       if(days>maxDays)return res.status(400).json({error:"Requested date range exceeds the supported historical window."});
     }
-    await ensureInstrumentCacheAvailable();
-    if(!instrumentCache.some(item=>item.instrument_key===instrumentKey))return res.status(400).json({error:"Instrument key is not present in the official instrument master."});
+    if(!/^(?:NSE_EQ|BSE_EQ|NSE_INDEX|BSE_INDEX|NSE_FO|BSE_FO|MCX_FO|NSE_COM)\\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))return res.status(400).json({error:"Instrument key format is invalid."});
     const {token}=await getUpstoxAccessToken(user.id);
     const parts=[encodeURIComponent(instrumentKey),unit,String(interval),encodeURIComponent(toDate)];
     if(fromDate)parts.push(encodeURIComponent(fromDate));
@@ -473,9 +484,7 @@ app.get("/option-chain",async(req,res)=>{
     if(!instrumentKey||instrumentKey.length>100||/[\r\n]/.test(instrumentKey))return res.status(400).json({error:"A valid underlying instrument_key is required."});
     const relative=["current_week","next_week","far_week","current_month","next_month","far_month"];
     if(!relative.includes(expiry)&&!validDate(expiry))return res.status(400).json({error:"expiry_date must be YYYY-MM-DD or a supported expiry keyword."});
-    await ensureInstrumentCacheAvailable();
-    const underlying=instrumentCache.find(item=>item.instrument_key===instrumentKey);
-    if(!underlying||!["NSE_INDEX","BSE_INDEX","NSE_EQ","BSE_EQ"].includes(underlying.segment))return res.status(400).json({error:"Select a verified NSE/BSE equity or index underlying."});
+    if(!/^(?:NSE_INDEX|BSE_INDEX|NSE_EQ|BSE_EQ)\\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))return res.status(400).json({error:"Select a valid NSE/BSE equity or index instrument."});
     const {token}=await getUpstoxAccessToken(user.id);
     const params=new URLSearchParams({instrument_key:instrumentKey,expiry_date:expiry});
     const upstream=await fetchProvider("https://api.upstox.com/v2/option/chain?"+params,{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
@@ -1234,7 +1243,7 @@ app.get("/paper/futures/portfolio",async(req,res)=>{
 // Paper Investing routes were retired under the approved Paper Trading-only product scope.
 
 app.post("/stream",async(req,res)=>{
-  try{assertUserBrokerFeedsEnabled(process.env);assertMarketDataRightsApproved(process.env);}
+  try{assertUserBrokerFeedsEnabled(process.env);}
   catch(error){return sendError(res,error,"User broker market feeds are disabled.");}
   let upstream,heartbeat,uid=null,reservation=null,leaseId=null,leaseAcquired=false;
   let reconnectTimer=null,reconnectInFlight=false,reconnectAttempts=0,socketGeneration=0;
@@ -1287,8 +1296,11 @@ app.post("/stream",async(req,res)=>{
       onLost:()=>finishStream("Live market stream lease expired. Reconnect to continue.","stream_lease_expired"),
       onError:()=>finishStream("Live market stream lease could not be renewed.","stream_lease_renewal_failed")
     });
-    await ensureInstrumentCacheAvailable();
-    const keys=validateStreamInstrumentKeys(req.body?.instrumentKeys,instrumentCache.map(item=>item.instrument_key),MAX_KEYS);
+    const requestedKeys=Array.isArray(req.body?.instrumentKeys)?req.body.instrumentKeys:[];
+    const validInstrumentKey=/^(?:NSE_EQ|BSE_EQ|NSE_INDEX|BSE_INDEX|NSE_FO|BSE_FO|MCX_FO|NSE_COM)\\|[A-Za-z0-9 ._-]{1,80}$/;
+    if(requestedKeys.length<1||requestedKeys.length>MAX_KEYS||requestedKeys.some(key=>typeof key!=="string"||!validInstrumentKey.test(key))||new Set(requestedKeys).size!==requestedKeys.length)
+      return res.status(400).json({error:"One to "+MAX_KEYS+" unique canonical instrument keys are required."});
+    const keys=requestedKeys;
     const mode=req.body?.mode||"ltpc";
     if(!["ltpc","full","option_greeks"].includes(mode))return res.status(400).json({error:"Unsupported feed mode."});
     const {token}=await getUpstoxAccessToken(uid);
