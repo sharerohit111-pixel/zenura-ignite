@@ -171,14 +171,10 @@
       const token=await connector.getIdToken();if(connector.getUserId()!==uid)throw new Error('Account changed. Sign in again before retrying.');
       const key=position.instrumentKey,quantity=Math.abs(Number(position.quantity??position.netQuantity));
       if(!key||!Number.isSafeInteger(quantity)||quantity<1)throw new Error('Position quantity or contract identity is invalid; exit was blocked.');
-      const retry=window.ZenuraPaperOrderRetryPolicy,storageKey=retry.userScopedStorageKey(positionExitPendingStorageKey,uid);
-      if(!storageKey)throw new Error('Could not identify the signed-in account for safe exit retry.');
-      const fingerprint=JSON.stringify({asset:position.asset,instrumentKey:key,quantity,product:position.product||null,netQuantity:position.netQuantity??null});
-      const pending=retry.readPendingPaperOrder(pendingOrderStorage,storageKey);let pendingKey=pending?.key||null;
-      if(pendingKey&&!retry.canRetryPendingPaperOrder(pending.fingerprint,fingerprint))throw new Error('A previous exit response is uncertain. Retry the same position exit first; do not submit a different exit.');
-      if(!pendingKey){pendingKey=window.crypto.randomUUID();if(!retry.writePendingPaperOrder(pendingOrderStorage,storageKey,{key:pendingKey,fingerprint}))throw new Error('Safe exit retry storage is unavailable. No exit order was sent.');}
       let url,body;
       if(position.asset==='EQUITY'){
+        const netQuantity=Number(position.netQuantity??position.quantity);
+        if(!Number.isSafeInteger(netQuantity)||netQuantity<=0)throw new Error('Only a positive long Equity holding can be exited by the supported SELL flow.');
         const active=currentProtectiveOrders.find(x=>x.instrumentKey===key&&x.product===position.product&&['ACTIVE','TRIGGERED'].includes(x.status));
         if(active)throw new Error('Cancel the active Stop Loss / Target first to release its reserved shares, then retry EXIT.');
         url='/paper/orders';body={instrument_key:key,side:'SELL',quantity,product:position.product,order_type:'MARKET',idempotency_key:pendingKey};
@@ -192,6 +188,13 @@
         if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1||!Number.isSafeInteger(net)||net===0)throw new Error('Verified Futures lot size or signed position quantity is invalid.');
         url='/paper/futures/orders';body={instrument_key:key,side:net>0?'SELL':'BUY',lots,product:position.product,order_type:'MARKET',idempotency_key:pendingKey};
       }else throw new Error('Unsupported position type.');
+      const retry=window.ZenuraPaperOrderRetryPolicy,storageKey=retry.userScopedStorageKey(positionExitPendingStorageKey,uid);
+      if(!storageKey)throw new Error('Could not identify the signed-in account for safe exit retry.');
+      const fingerprint=JSON.stringify({asset:position.asset,instrumentKey:key,quantity,product:position.product||null,netQuantity:position.netQuantity??null});
+      const pending=retry.readPendingPaperOrder(pendingOrderStorage,storageKey);let pendingKey=pending?.key||null;
+      if(pendingKey&&!retry.canRetryPendingPaperOrder(pending.fingerprint,fingerprint))throw new Error('A previous exit response is uncertain. Retry the same position exit first; do not submit a different exit.');
+      if(!pendingKey){pendingKey=window.crypto.randomUUID();if(!retry.writePendingPaperOrder(pendingOrderStorage,storageKey,{key:pendingKey,fingerprint}))throw new Error('Safe exit retry storage is unavailable. No exit order was sent.');}
+      body.idempotency_key=pendingKey;
       const response=await fetch(gateway+url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body),cache:'no-store'});
       const data=await response.json().catch(()=>({}));
       if(connector.getUserId()!==uid)throw new Error('Account changed while the exit was processing. Reopen the original account to verify its result.');
