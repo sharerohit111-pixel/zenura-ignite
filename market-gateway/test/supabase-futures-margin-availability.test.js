@@ -80,7 +80,8 @@ test("Futures portfolio uses last-traded prices after close and withholds totals
   assert.match(route,/equityPaise:stalePositions\?null:account\.cash_paise\+unrealizedPnlPaise/);
   assert.match(route,/valuationStatus:stalePositions\?"partial_stale":delayedPositions\?"last_traded":"fresh"/);
   const ui=fs.readFileSync(path.join(__dirname,"../../markets/stocks/stocks.js"),"utf8");
-  assert.match(ui,/Last-traded price unavailable for/);\n  assert.match(ui,/Market closed · P&L uses latest available futures traded prices/);
+  assert.match(ui,/Last-traded price unavailable for/);
+  assert.match(ui,/Market closed · P&L uses latest available futures traded prices/);
 });
 
 test("Futures order margin is based on the full submitted quantity, not a stale pre-transaction position read",()=>{
