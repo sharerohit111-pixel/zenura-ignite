@@ -177,3 +177,6 @@
 .order-history-group{margin-top:18px;padding-top:14px;border-top:1px solid #203b54;}
 .order-history-group .history-heading{border-top:0;padding-top:0;}
 .order-history-group .history-heading h2,.order-history-group .history-heading h3{margin-bottom:4px;}
+
+.position-action-button{margin:3px;padding:7px 9px;border:1px solid #3b6f8f;border-radius:8px;background:#12344a;color:#e9f5ff;font-size:11px;font-weight:800;white-space:nowrap}.position-action-button:hover{background:#185574}.position-action-button:disabled{opacity:.5;cursor:not-allowed}.position-action-note{display:block;max-width:140px;color:#8fa8bc;font-size:10px;line-height:1.35;white-space:normal}
+@media(max-width:700px){.position-action-button{padding:8px 10px;margin:2px}.derivative-positions-table td:last-child,.futures-portfolio-panel td:last-child,.portfolio-panel td:last-child{min-width:145px;white-space:normal}}
