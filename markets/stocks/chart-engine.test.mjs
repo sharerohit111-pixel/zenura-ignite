@@ -79,6 +79,18 @@ test("mobile chart lifecycle rechecks size after viewport and page restoration",
     "bfcache pagehide must preserve the chart instance");
 });
 
+test("reports historical candle request phases and returned bar counts", () => {
+  const source = readFileSync("markets/stocks/chart-engine.js", "utf8");
+  assert.match(source, /onDataStatus\?\.\(\{phase:"loading",source:"network"/);
+  assert.match(source, /phase:bars\.length\?"loaded":"empty",source:"network",count:bars\.length/);
+  assert.match(source, /phase:bars\.length\?"loaded":"empty",source:"cache",count:bars\.length/);
+  assert.match(source, /phase:"error",message:error\?\.message/);
+  const stocks = readFileSync("markets/stocks/stocks.js", "utf8");
+  assert.match(stocks, /Loaded '\+status\.count\+' candles/);
+  assert.match(stocks, /Upstox returned 0 candles/);
+  assert.match(stocks, /Candle request failed/);
+});
+
 test("registers the KLineChart v10 loader after symbol and period and always resolves load failures", () => {
   const source = readFileSync("markets/stocks/chart-engine.js", "utf8");
   const mountStart = source.indexOf("async function mount(options)");
