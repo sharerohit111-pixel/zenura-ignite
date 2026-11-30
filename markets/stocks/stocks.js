@@ -151,7 +151,7 @@
       const response=await fetch(gateway+'/paper/account',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
       const data=await response.json();if(request!==paperAccountRequest||connector.getUserId()!==uid)return;if(!response.ok)throw new Error(data.error||'Paper account unavailable');
       paperCash.textContent=inrPaise(data.cashPaise);paperRealized.textContent=inrPaise(paperProductMode?.value==='INTRADAY'?(data.intradayRealizedPnlPaise??0):(data.deliveryRealizedPnlPaise??data.realizedPnlPaise));
-      paperAccountStatus.textContent='Separate Indian-market virtual account · No real funds';
+      paperAccountStatus.textContent='Available '+inrPaise(data.availableCashPaise)+' · Reserved margin '+inrPaise(data.reservedMarginPaise||0)+' · Separate Indian-market virtual account · No real funds';
       updatePaperButtons();
     }catch(error){if(request===paperAccountRequest&&connector.getUserId()===uid)paperAccountStatus.textContent=error.message||'Paper account not ready';}
   }
@@ -210,7 +210,7 @@
       if(status)status.textContent='EXIT '+(data.status||'accepted')+' · '+(position.tradingSymbol||key)+' · Simulated only.';
       await loadPaperAccount();await refreshPaperViews();
     }catch(error){
-      const status=position.asset==='EQUITY'?paperOrderStatus:position.asset==='OPTIONS'?optionStatus:futuresOrderStatus;
+      const status=position.asset==='EQUITY'?paperOrderStatus:['OPTIONS','SHORT_OPTIONS'].includes(position.asset)?optionStatus:futuresOrderStatus;
       if(status)status.textContent=error.message||'Paper position exit failed.';
     }finally{if(button){button.disabled=false;button.textContent='EXIT';}}
   }
@@ -480,8 +480,9 @@
       if(request===futuresHistoryRequest&&connector.getUserId()===uid)tableMessage(body,8,error.message||'Could not load Futures order history.');
     }
   }
-  async function refreshPaperViews(){await Promise.all([loadPaperPortfolio(),loadPaperHistory(),loadDerivativePortfolio(),loadDerivativeHistory(),loadFuturesPortfolio(),loadFuturesHistory(),loadCombinedPortfolio()]);}
+  async function refreshPaperViews(){await Promise.all([loadPaperAccount(),loadPaperPortfolio(),loadPaperHistory(),loadDerivativePortfolio(),loadDerivativeHistory(),loadFuturesPortfolio(),loadFuturesHistory(),loadCombinedPortfolio()]);}
   paperRefresh.addEventListener('click',refreshPaperViews);
+  window.addEventListener('zenura:paper-order-settled',()=>refreshPaperViews());
 
   let paperOrderSubmitting=false,paperOrderSubmitSeq=0;
   function isCashEquityInstrument(item){
