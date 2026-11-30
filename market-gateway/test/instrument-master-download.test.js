@@ -211,7 +211,7 @@ test("FYERS secure downloader blocks private DNS before opening a socket",async(
 test("retains bounded safe upstream response headers for HTTP failure diagnosis",async()=>{
  const errorResponse=responseFor(Buffer.from("denied"),{
   ok:false,status:403,url:"https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
-  headers:{server:"cloudflare","cf-ray":"abc123","x-request-id":"request-456","content-type":"text/html","x-correlation-id":"bad\\r\\nInjected: yes"}
+  headers:{server:"cloudflare","cf-ray":"abc123","x-request-id":"request-456","content-type":"text/html","x-correlation-id":"bad\r\nInjected: yes"}
  });
  await assert.rejects(downloadInstrumentMasterArtifact(errorResponse),error=>{
   assert.equal(error.code,"instrument_master_upstream_http_error");
