@@ -81,7 +81,9 @@ test("Paper Intraday LIMIT is available by default with a bounded paper-only exe
  assert.match(intradayWorker,/execute_paper_intraday_limit_fill/);
  assert.match(intradayWorker,/release_paper_market_worker_lease/);
  assert.match(server,/cancel_paper_intraday_limit_order/);
- assert.match(server,/paperIntradayLimitWorker:\{\.\.\.paperIntradayLimitWorkerStatus\}/);
+ assert.match(server,/const paperIntradayLimitWorkerStatus=\{enabled:false,intervalMs:null,lastRunAt:null,lastCycle:null\}/);
+ assert.match(server,/paperIntradayLimitWorkerStatus\.enabled=true/);
+ assert.match(server,/Paper Intraday LIMIT worker enabled/);
 });
 
 test("Paper Trading frontend gates protective exits on server worker readiness",()=>{
