@@ -385,9 +385,15 @@
   paperRefresh.addEventListener('click',refreshPaperViews);
 
   let paperOrderSubmitting=false,paperOrderSubmitSeq=0;
+  function isCashEquityInstrument(item){
+    if(!item)return false;
+    const segment=String(item.segment||item.instrument_key||'').split('|')[0].toUpperCase();
+    const type=String(item.instrument_type||'').toUpperCase();
+    return ['NSE_EQ','BSE_EQ'].includes(segment)&&(!type||type==='EQ'||type==='EQUITY');
+  }
   function updatePaperButtons(){
     const connector=window.ZENURA_MARKET_CONNECTOR;
-    const cashEquity=!!selected&&['NSE_EQ','BSE_EQ'].includes(selected.segment)&&selected.instrument_type==='EQ';
+    const cashEquity=isCashEquityInstrument(selected);
     const authenticated=!!connector?.getIdToken&&!!connector?.getUserId?.();
     const allowed=!paperOrderSubmitting&&cashEquity&&authenticated&&!!gateway;
     paperBuy.disabled=!allowed;paperSell.disabled=!allowed;
@@ -400,7 +406,12 @@
     }
     updateProtectiveButton?.();
   }
-  const pendingOrderStorage=(()=>{try{return window.localStorage;}catch(_){return null;}})();
+  const pendingOrderStorage=(()=>{
+    try{if(window.localStorage)return window.localStorage;}catch(_){}
+    // Some Android WebView/PWA privacy modes deny localStorage while sessionStorage remains available.
+    try{if(window.sessionStorage)return window.sessionStorage;}catch(_){}
+    return null;
+  })();
   const paperPendingStorageKey='zenura-indian-paper-order-pending-v1';
   const derivativePendingStorageKey='zenura-indian-derivative-order-pending-v1';
   const retryPolicy=window.ZenuraPaperOrderRetryPolicy;
@@ -408,9 +419,10 @@
     if(paperOrderSubmitting)return;
     const qty=Number(paperQuantity.value);
     if(!Number.isSafeInteger(qty)||qty<1||qty>1000000){paperOrderStatus.textContent='Enter a whole-number quantity between 1 and 1,000,000.';return;}
-    if(!selected||!['NSE_EQ','BSE_EQ'].includes(selected.segment)||selected.instrument_type!=='EQ'){paperOrderStatus.textContent='Select an NSE/BSE cash equity first.';return;}
+    if(!isCashEquityInstrument(selected)){paperOrderStatus.textContent='Select an NSE/BSE cash equity first.';return;}
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     if(!uid||!connector?.getIdToken){paperOrderStatus.textContent='Sign in before placing a paper order.';return;}
+    if(!retryPolicy){paperOrderStatus.textContent='Secure order retry protection is unavailable. Reload the page before placing an order.';return;}
     const storageKey=retryPolicy.userScopedStorageKey(paperPendingStorageKey,uid);
     if(!storageKey){paperOrderStatus.textContent='Could not identify the signed-in account. Please sign in again.';return;}
     const legacy=retryPolicy.inspectLegacyPendingPaperOrder(pendingOrderStorage,paperPendingStorageKey,uid,storageKey);
