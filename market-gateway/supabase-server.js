@@ -515,6 +515,35 @@ app.get("/candles",async(req,res)=>{
     res.set("Cache-Control","private, no-store").json(payload);
   }catch(error){sendError(res,error,"Historical candles could not be loaded.");}
 });
+app.get("/option-contracts",async(req,res)=>{
+  try{
+    const {user}=await auth(req);
+    const instrumentKey=String(req.query.instrument_key||"");
+    const expiry=String(req.query.expiry_date||"").trim();
+    if(!instrumentKey||instrumentKey.length>100||/[\\r\\n]/.test(instrumentKey))
+      return res.status(400).json({error:"A valid underlying instrument_key is required."});
+    if(!/^(?:NSE_INDEX|BSE_INDEX|NSE_EQ|BSE_EQ)\\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))
+      return res.status(400).json({error:"Select a valid NSE/BSE equity or index instrument."});
+    const relative=["current_week","next_week","far_week","current_month","next_month","far_month"];
+    if(expiry&&!relative.includes(expiry)&&!validDate(expiry))
+      return res.status(400).json({error:"expiry_date must be YYYY-MM-DD or a supported expiry keyword."});
+    const {token}=await getUpstoxAccessToken(user.id);
+    const params=new URLSearchParams({instrument_key:instrumentKey});
+    if(expiry)params.set("expiry_date",expiry);
+    const upstream=await fetchProvider("https://api.upstox.com/v2/option/contract?"+params.toString(),{
+      headers:{Authorization:"Bearer "+token,Accept:"application/json"}
+    });
+    const payload=await readProviderJson(upstream);
+    if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
+    const contracts=(Array.isArray(payload?.data)?payload.data:[])
+      .filter(item=>item?.underlying_key===instrumentKey&&["CE","PE"].includes(item.instrument_type))
+      .sort((a,b)=>String(a.expiry).localeCompare(String(b.expiry))||Number(a.strike_price)-Number(b.strike_price));
+    const expiries=[...new Set(contracts.map(item=>item.expiry).filter(value=>validDate(value)))].sort();
+    res.set("Cache-Control","private, no-store").json({
+      status:"success",underlyingKey:instrumentKey,expiries,contracts,count:contracts.length
+    });
+  }catch(error){sendError(error,res,"Option contracts could not be loaded.");}
+});
 app.get("/option-chain",async(req,res)=>{
   try{
     const {user}=await auth(req),instrumentKey=String(req.query.instrument_key||""),expiry=String(req.query.expiry_date||"");
