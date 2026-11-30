@@ -47,7 +47,7 @@ test("normalizes Upstox V3 candle arrays, converts epoch seconds and sorts ascen
     [1699999900000, 100, 104, 98, 102, 800]
   ]);
   assert.equal(bars.length, 3);
-  assert.deepEqual(bars.map(bar => bar.timestamp), [1699999900000, 1700000000000, 1700000120000]);
+  assert.deepEqual(Array.from(bars, bar => bar.timestamp), [1699999900000, 1700000000000, 1700000120000]);
   assert.equal(bars[2].volume, 1200);
   assert.equal(bars[2].turnover, 126000);
 });
