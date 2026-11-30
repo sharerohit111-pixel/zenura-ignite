@@ -140,6 +140,22 @@
   });
   const watchRefresh=document.getElementById('watchlist-refresh');
   watchRefresh.addEventListener('click',loadWatchlistQuotes);
+  const paperOrderTypeButtons=[...document.querySelectorAll('[data-order-type]')],paperLimitPrice=document.getElementById('paper-limit-price'),paperLimitNotice=document.getElementById('limit-api-notice');
+  let activePaperOrderType='MARKET';
+  function setPaperOrderType(type){
+    activePaperOrderType=type==='LIMIT'?'LIMIT':'MARKET';
+    paperOrderTypeButtons.forEach(button=>{const active=button.dataset.orderType===activePaperOrderType;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
+    if(paperLimitPrice){paperLimitPrice.disabled=activePaperOrderType!=='LIMIT';paperLimitPrice.closest('label')?.toggleAttribute('hidden',activePaperOrderType!=='LIMIT');}
+    if(paperLimitNotice){paperLimitNotice.hidden=activePaperOrderType!=='LIMIT';paperLimitNotice.textContent=paperProductMode?.value==='INTRADAY'?'Intraday LIMIT orders are not enabled yet. Choose Delivery for a pending LIMIT paper order.':'Delivery LIMIT orders can be placed as pending paper orders while the market is closed.';}
+  }
+  paperOrderTypeButtons.forEach(button=>button.addEventListener('click',()=>setPaperOrderType(button.dataset.orderType)));
+  paperProductMode?.addEventListener('change',()=>setPaperOrderType(activePaperOrderType));
+  function isIndianMarketSessionOpen(){
+    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+    const value=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+    const day=value.weekday,minutes=Number(value.hour)*60+Number(value.minute);
+    return !['Sat','Sun'].includes(day)&&minutes>=555&&minutes<930;
+  }
   const paperProductMode=document.getElementById('paper-product-mode'),paperCash=document.getElementById('paper-cash'),paperRealized=document.getElementById('paper-realized'),paperAccountStatus=document.getElementById('paper-account-status'),paperOrderStatus=document.getElementById('paper-order-status'),paperQuantity=document.getElementById('paper-quantity'),paperBuy=document.getElementById('paper-buy'),paperSell=document.getElementById('paper-sell');
   function inrPaise(value){const amount=Number(value||0)/100,formatted=Math.abs(amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});return amount<0?'-₹'+formatted:'₹'+formatted;}
   let paperAccountRequest=0;
@@ -465,7 +481,12 @@
     let pendingKey=pending?.key||null;
     const instrumentKey=selected.instrument_key,tradingSymbol=selected.trading_symbol||selected.name||selected.instrument_key;
     const product=paperProductMode?.value==='INTRADAY'?'INTRADAY':'DELIVERY';
-    const fingerprintPayload={instrument_key:instrumentKey,side,quantity:qty};if(product==='INTRADAY')fingerprintPayload.product=product;
+    const orderType=activePaperOrderType;
+    const limitPricePaise=orderType==='LIMIT'?Math.round(Number(paperLimitPrice?.value)*100):null;
+    if(orderType==='LIMIT'&&(!Number.isSafeInteger(limitPricePaise)||limitPricePaise<1)){paperOrderStatus.textContent='Enter a valid LIMIT price greater than zero.';return;}
+    if(orderType==='LIMIT'&&product==='INTRADAY'){paperOrderStatus.textContent='Intraday LIMIT worker is not enabled. Choose Delivery for a pending LIMIT order.';return;}
+    if(orderType==='MARKET'&&!isIndianMarketSessionOpen()){window.alert('Indian stock market is currently closed. MARKET orders cannot be placed now. Select LIMIT to place a pending Delivery paper order.');paperOrderStatus.textContent='Market closed · Choose LIMIT for a pending Delivery paper order.';return;}
+    const fingerprintPayload={instrument_key:instrumentKey,side,quantity:qty,order_type:orderType,product,...(orderType==='LIMIT'?{limit_price_paise:limitPricePaise}:{})};
     const fingerprint=JSON.stringify(fingerprintPayload);
     if(pendingKey&&!retryPolicy.canRetryPendingPaperOrder(pending.fingerprint,fingerprint)){
       paperOrderStatus.textContent='A previous order response is uncertain for this account. Retry the same stock, side and quantity first.';return;
@@ -482,17 +503,26 @@
     try{
       const token=await connector.getIdToken();
       if(connector.getUserId()!==uid)throw new Error('Account changed. Sign back into the original account to safely verify this pending order.');
-      const response=await fetch(gateway+'/paper/orders',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({instrument_key:instrumentKey,side,quantity:qty,product,idempotency_key:pendingKey})});
+      const response=await fetch(gateway+'/paper/orders',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({instrument_key:instrumentKey,side,quantity:qty,product,order_type:orderType,...(orderType==='LIMIT'?{limit_price_paise:limitPricePaise}:{}),idempotency_key:pendingKey})});
       const data=await response.json().catch(()=>({}));
       if(connector.getUserId()!==uid)throw new Error('Account changed while the order was processing. Sign back into the original account to verify its result.');
       if(!response.ok){if(response.status>=400&&response.status<500)retryPolicy.clearPendingPaperOrder(pendingOrderStorage,storageKey);throw new Error(data.error||'Paper order rejected');}
-      if(typeof data.orderId!=='string'||!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1)
-        throw new Error('Order response could not be verified. Retry the same order to safely check its result.');
-      retryPolicy.clearPendingPaperOrder(pendingOrderStorage,storageKey);
-      const fillMessage=side+' '+qty+' '+(data.tradingSymbol||tradingSymbol)+' filled at '+inrPaise(data.executionPricePaise)+' · Simulated only';
-      paperOrderStatus.textContent=fillMessage;
-      try{await loadPaperAccount();await refreshPaperViews();}
-      catch(refreshError){if(connector.getUserId()===uid)paperOrderStatus.textContent=fillMessage+' Portfolio refresh failed; use Refresh to reload balances.';}
+      if(typeof data.orderId!=='string')throw new Error('Order response could not be verified. Retry the same order to safely check its result.');
+      if(orderType==='LIMIT'){
+        if(data.status!=='PENDING')throw new Error('LIMIT order response did not confirm PENDING status. Retry the same request to verify.');
+        retryPolicy.clearPendingPaperOrder(pendingOrderStorage,storageKey);
+        const pendingMessage=side+' LIMIT '+qty+' '+(data.tradingSymbol||tradingSymbol)+' · '+inrPaise(data.limitPricePaise??limitPricePaise)+' · PENDING · Paper only';
+        paperOrderStatus.textContent=pendingMessage;
+        try{await loadPaperAccount();await refreshPaperViews();}
+        catch(refreshError){if(connector.getUserId()===uid)paperOrderStatus.textContent=pendingMessage+' Account refresh failed; use Refresh.';}
+      }else{
+        if(!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1)throw new Error('Order response could not be verified. Retry the same order to safely check its result.');
+        retryPolicy.clearPendingPaperOrder(pendingOrderStorage,storageKey);
+        const fillMessage=side+' '+qty+' '+(data.tradingSymbol||tradingSymbol)+' filled at '+inrPaise(data.executionPricePaise)+' · Simulated only';
+        paperOrderStatus.textContent=fillMessage;
+        try{await loadPaperAccount();await refreshPaperViews();}
+        catch(refreshError){if(connector.getUserId()===uid)paperOrderStatus.textContent=fillMessage+' Portfolio refresh failed; use Refresh to reload balances.';}
+      }
     }catch(error){if(connector.getUserId()===uid)paperOrderStatus.textContent=error.message||'Paper order failed.';}
     finally{if(submitSeq===paperOrderSubmitSeq){paperOrderSubmitting=false;updatePaperButtons();}}
   }
