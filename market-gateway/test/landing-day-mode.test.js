@@ -12,8 +12,11 @@ test("Paper Trading landing page defaults to a readable white Day Mode", () => {
   const portal = read("markets/portal.css");
   const broker = read("markets/broker-home.css");
   const updates = read("markets/pwa-register.js");
+  const manifest = read("markets/manifest.webmanifest");
 
   assert.match(html, /<meta name="theme-color" content="#f7faff">/);
+  assert.match(manifest, /"background_color": "#f7faff"/);
+  assert.match(manifest, /"theme_color": "#f7faff"/);
   assert.match(html, /href="\.\/portal\.css"/);
   assert.match(html, /href="\.\/broker-home\.css"/);
   assert.match(html, /id="paper-language-toggle"/);
