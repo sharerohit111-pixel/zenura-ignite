@@ -132,6 +132,11 @@ function canonicalExchange(instrumentId){
   const parts=instrumentId.split(":");
   return parts[1]==="NSE"||parts[1]==="BSE"?parts[1]:null;
 }
+function isCashEquityInstrument(item){
+  if(!item||!["NSE_EQ","BSE_EQ"].includes(item.segment))return false;
+  if(item.segment==="NSE_EQ")return item.instrument_type==="EQ";
+  return typeof item.instrument_type==="string"&&/^[A-Z]{1,3}$/.test(item.instrument_type);
+}
 async function authorizeMarketFeedInstrument({principal,providerId,instrumentId}={}){
   if(process.env.ENABLE_USER_BROKER_FEEDS!=="true"||!principal||principal.userId!==principal.tenantId)
     return {allowed:false};
@@ -450,6 +455,12 @@ app.get("/instruments",async(req,res)=>{
       lot_size:item.lot_size??null,tick_size:item.tick_size??null,
       underlying_symbol:item.underlying_symbol??null
     }));
+    // Merge only instruments returned by this authenticated Upstox search.
+    // This is a partial resolver cache, never represented as a complete BOD master.
+    const byKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
+    for(const item of results)byKey.set(item.instrument_key,item);
+    instrumentCache=[...byKey.values()].slice(-100000);
+    instrumentCacheUpdatedAt=Date.now();
     const pageInfo=payload?.meta_data?.page||{page_number:page,total_pages:1,total_records:results.length,records};
     res.set("Cache-Control","private, no-store").json({
       source:"Upstox authenticated Instrument Search API",results,count:results.length,
@@ -576,7 +587,7 @@ app.post("/paper/orders",async(req,res)=>{
       if(!Number.isSafeInteger(limitPricePaise)||limitPricePaise<1)return res.status(400).json({error:"LIMIT orders require a valid positive price in paise."});
     }
     await ensureInstrumentCacheAvailable();
-    const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&x.instrument_type==="EQ"&&["NSE_EQ","BSE_EQ"].includes(x.segment));
+    const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&isCashEquityInstrument(x));
     if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE cash-equity instrument from the official instrument master."});
     const orderId=makeOrderId(user.id,idempotencyKey);
     const requestFingerprint=makeOrderFingerprint({instrumentKey,side,quantity,orderType,product,...(orderType==="LIMIT"?{limitPricePaise}:{})});
@@ -654,8 +665,7 @@ app.post("/paper/protective-orders",async(req,res)=>{
        ||!Number.isSafeInteger(quantity)||quantity<1||quantity>1000000)
       return res.status(400).json({error:"Invalid equity protective order details."});
     await ensureInstrumentCacheAvailable();
-    const instrument=instrumentCache.find(item=>item.instrument_key===instrumentKey
-      &&item.instrument_type==="EQ"&&["NSE_EQ","BSE_EQ"].includes(item.segment));
+    const instrument=instrumentCache.find(item=>item.instrument_key===instrumentKey&&isCashEquityInstrument(item));
     if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE cash equity instrument."});
     const {data,error}=await userDb.rpc("create_paper_equity_protective_order",{
       p_order_id:orderId,p_user_id:user.id,p_instrument_key:instrumentKey,p_product:product,
@@ -1428,7 +1438,7 @@ async function runPaperLimitWorker({maxOrders=50}={}){
       try{
         const validOrders=userOrders.filter(order=>{
           const item=instrumentCache.find(x=>x.instrument_key===order.instrument_key);
-          return item&&item.instrument_type==="EQ"&&["NSE_EQ","BSE_EQ"].includes(item.segment)
+          return isCashEquityInstrument(item)
             &&item.exchange===order.exchange&&order.side&&order.product==="DELIVERY";
         });
         if(!validOrders.length){summary.notEligible+=userOrders.length;return;}
