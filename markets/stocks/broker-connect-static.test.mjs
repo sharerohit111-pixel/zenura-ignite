@@ -76,6 +76,8 @@ test("chart refresh never detaches the KLineChart-owned canvas", () => {
   const periodAt = chartEngine.indexOf("chart.setPeriod(", symbolAt);
   const loaderAt = chartEngine.indexOf("chart.setDataLoader(", periodAt);
   assert.ok(symbolAt >= 0 && periodAt > symbolAt && loaderAt > periodAt, "KLineChart initialization order must follow v10 contract");
+  assert.ok(chartEngine.includes("container.__zenuraDataLoaderReady=false"), "new chart instances must register a fresh data loader");
+  assert.ok(chartEngine.includes("if(container)container.__zenuraDataLoaderReady=false"), "disposing a chart must clear its loader marker");
 });
 
 test("cash-equity selection clears stale signed-out paper-order status", () => {
