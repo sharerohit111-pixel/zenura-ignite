@@ -30,3 +30,9 @@ body.stocks-page{background:var(--st-bg)!important;color:var(--st-ink)!important
  .stocks-page .st-main{padding-top:12px}
  .stocks-page .st-bottom-nav button{font-size:9px}
 }
+
+
+/* Sidebar Share App action */
+.st-sidebar .st-share-app{margin-top:10px;border-top:1px solid var(--st-line);padding-top:14px}
+.st-sidebar .st-share-app .st-icon{background:#e3f4ee;color:#08785f}
+.st-sidebar .st-share-app:focus-visible{outline:3px solid #078568;outline-offset:2px}
