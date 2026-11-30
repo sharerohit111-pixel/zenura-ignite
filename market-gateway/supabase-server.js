@@ -522,7 +522,7 @@ app.get("/option-contracts",async(req,res)=>{
     const expiry=String(req.query.expiry_date||"").trim();
     if(!instrumentKey||instrumentKey.length>100||/[\\r\\n]/.test(instrumentKey))
       return res.status(400).json({error:"A valid underlying instrument_key is required."});
-    if(!/^(?:NSE_INDEX|BSE_INDEX|NSE_EQ|BSE_EQ)\\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))
+    if(!/^(?:NSE_INDEX|BSE_INDEX|NSE_EQ|BSE_EQ)\|[A-Za-z0-9 ._-]{1,80}$/.test(instrumentKey))
       return res.status(400).json({error:"Select a valid NSE/BSE equity or index instrument."});
     const relative=["current_week","next_week","far_week","current_month","next_month","far_month"];
     if(expiry&&!relative.includes(expiry)&&!validDate(expiry))
