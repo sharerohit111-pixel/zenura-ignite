@@ -381,7 +381,7 @@
       if(request===futuresHistoryRequest&&connector.getUserId()===uid)tableMessage(body,8,error.message||'Could not load Futures order history.');
     }
   }
-  async function refreshPaperViews(){await Promise.all([loadPaperPortfolio(),loadDerivativePortfolio(),loadFuturesPortfolio(),loadCombinedPortfolio()]);}
+  async function refreshPaperViews(){await Promise.all([loadPaperPortfolio(),loadPaperHistory(),loadDerivativePortfolio(),loadDerivativeHistory(),loadFuturesPortfolio(),loadFuturesHistory(),loadCombinedPortfolio()]);}
   paperRefresh.addEventListener('click',refreshPaperViews);
 
   let paperOrderSubmitting=false,paperOrderSubmitSeq=0;
@@ -910,7 +910,7 @@
     if(streamAbort){streamAbort.abort();streamAbort=null;}
     selected=null;window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:null}}));lastQuoteText='';reconnectAttempt=0;
     ++watchlistLoadSeq;++watchQuoteSeq;++watchlistEditSeq;++paperAccountRequest;++paperPortfolioRequest;
-    ++paperHistoryLoadSeq;++derivativePortfolioRequest;++optionChainRequest;++futuresMarginRequest;++chartRequest;
+    ++paperHistoryLoadSeq;++derivativeHistoryRequest;++futuresHistoryRequest;++derivativePortfolioRequest;++optionChainRequest;++futuresMarginRequest;++chartRequest;
     ++paperOrderSubmitSeq;++derivativeOrderSubmitSeq;paperOrderSubmitting=false;derivativeOrderSubmitting=false;
     chart.textContent='';chartStatus.textContent='Sign in to load historical candles';
     futuresMarginStatus.textContent='Sign in to request broker margin preview.';
@@ -923,7 +923,7 @@
     const combinedValue=document.getElementById('combined-portfolio-unrealized'),combinedStatus=document.getElementById('combined-portfolio-status');if(combinedValue)combinedValue.textContent='—';if(combinedStatus)combinedStatus.textContent='Sign in to view combined Stock + F&O + Futures P&L.';
     paperPortfolioStatus.textContent='Sign in to view your private portfolio.';
     tableMessage(paperPositions,6,'Sign in to view holdings.');
-    tableMessage(paperHistory,8,'Sign in to view order history.');
+    tableMessage(paperHistory,10,'Sign in to view order history.');
     if(paperHistoryStatus)paperHistoryStatus.textContent='Sign in required';
     if(paperHistoryMore)paperHistoryMore.disabled=true;
     const derivativeBody=document.getElementById('derivative-positions');
@@ -961,7 +961,7 @@
     activePrivateUserId=nextUserId;
     loadInstruments();
     if(selected)loadCandles();
-    loadPaperAccount();refreshPaperViews();loadPaperHistory();loadDerivativeHistory();loadFuturesHistory();loadSavedWatchlist();loadProtectiveOrders();
+    loadPaperAccount();refreshPaperViews();loadSavedWatchlist();loadProtectiveOrders();
   });
   window.ZENURA_INDIAN_MARKET={mode:'indian-stocks',provider:'upstox',status:'gateway-configurable',activeList:()=>activeList,getSelectedInstrument:()=>selected,refresh:loadInstruments};
   loadInstruments();
