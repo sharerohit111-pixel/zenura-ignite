@@ -288,6 +288,7 @@
     if(document.visibilityState==='visible'&&window.ZENURA_MARKET_CONNECTOR?.getUserId?.())
       loadDerivativePortfolio({includeHistory:false});
   },10000);
+  window.setInterval(()=>{if(document.visibilityState==='visible'&&window.ZENURA_MARKET_CONNECTOR?.getUserId?.())loadCombinedPortfolio();},30000);
   let futuresPortfolioRequest=0;
   async function loadFuturesPortfolio(){
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++futuresPortfolioRequest;
@@ -321,7 +322,48 @@
       });
     }catch(error){if(request===futuresPortfolioRequest&&connector.getUserId()===uid)status.textContent=error.message||'Futures portfolio unavailable';}
   }
-  async function refreshPaperViews(){await Promise.all([loadPaperPortfolio(),loadPaperHistory(),loadDerivativePortfolio(),loadFuturesPortfolio()]);}
+  let combinedPortfolioRequest=0;
+  async function loadCombinedPortfolio(){
+    const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++combinedPortfolioRequest;
+    const value=document.getElementById('combined-portfolio-unrealized'),status=document.getElementById('combined-portfolio-status');
+    if(!value||!status||!gateway||!connector?.getIdToken||!uid)return;
+    status.textContent='Refreshing combined Stock + F&O + Futures valuation…';
+    try{
+      const token=await connector.getIdToken();
+      if(request!==combinedPortfolioRequest||connector.getUserId()!==uid)return;
+      const headers={Authorization:'Bearer '+token,Accept:'application/json'};
+      const urls=[
+        gateway+'/paper/portfolio?product=DELIVERY',
+        gateway+'/paper/portfolio?product=INTRADAY',
+        gateway+'/paper/derivatives/portfolio',
+        gateway+'/paper/futures/portfolio'
+      ];
+      const responses=await Promise.all(urls.map(url=>fetch(url,{headers,cache:'no-store'})));
+      const data=await Promise.all(responses.map(response=>response.json()));
+      if(request!==combinedPortfolioRequest||connector.getUserId()!==uid)return;
+      const failed=responses.findIndex(response=>!response.ok);
+      if(failed>=0)throw new Error(data[failed]?.error||'One portfolio segment could not be valued.');
+      const fresh=x=>['fresh','no_open_positions'].includes(x?.valuationStatus)&&!(Number(x?.stalePositions)>0);
+      if(!data.every(fresh)){
+        value.textContent='—';
+        const stale=data.map((x,i)=>!fresh(x)?['Delivery','Intraday','Options','Futures'][i]:null).filter(Boolean);
+        status.textContent='Combined P&L withheld: fresh quotes required for '+stale.join(', ')+'. Individual segment values remain below.';
+        return;
+      }
+      const total=[0,1,2,3].reduce((sum,index)=>sum+Number(data[index].unrealizedPnlPaise||0),0);
+      if(!Number.isSafeInteger(total))throw new Error('Combined P&L total is outside the supported range.');
+      value.textContent=signedMoney(total);
+      value.dataset.pnl=total>0?'positive':total<0?'negative':'flat';
+      const updated=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      status.textContent='Delivery + Intraday stocks + Options + Futures · All quotes fresh · Updated '+updated;
+    }catch(error){
+      if(request===combinedPortfolioRequest&&connector.getUserId()===uid){
+        value.textContent='—';
+        status.textContent='Combined P&L unavailable: '+(error.message||'portfolio valuation failed')+'. Refresh to retry.';
+      }
+    }
+  }
+  async function refreshPaperViews(){await Promise.all([loadPaperPortfolio(),loadPaperHistory(),loadDerivativePortfolio(),loadFuturesPortfolio(),loadCombinedPortfolio()]);}
   paperRefresh.addEventListener('click',refreshPaperViews);
 
   let paperOrderSubmitting=false,paperOrderSubmitSeq=0;
@@ -860,6 +902,7 @@
     paperCash.textContent='—';paperRealized.textContent='—';
     paperAccountStatus.textContent='Sign in to load your private Indian-market account.';
     paperMarketValue.textContent='—';paperUnrealized.textContent='—';paperEquity.textContent='—';
+    const combinedValue=document.getElementById('combined-portfolio-unrealized'),combinedStatus=document.getElementById('combined-portfolio-status');if(combinedValue)combinedValue.textContent='—';if(combinedStatus)combinedStatus.textContent='Sign in to view combined Stock + F&O + Futures P&L.';
     paperPortfolioStatus.textContent='Sign in to view your private portfolio.';
     tableMessage(paperPositions,6,'Sign in to view holdings.');
     tableMessage(paperHistory,8,'Sign in to view order history.');
