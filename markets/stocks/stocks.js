@@ -146,7 +146,7 @@
     activePaperOrderType=type==='LIMIT'?'LIMIT':'MARKET';
     paperOrderTypeButtons.forEach(button=>{const active=button.dataset.orderType===activePaperOrderType;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
     if(paperLimitPrice){paperLimitPrice.disabled=activePaperOrderType!=='LIMIT';paperLimitPrice.closest('label')?.toggleAttribute('hidden',activePaperOrderType!=='LIMIT');}
-    if(paperLimitNotice){paperLimitNotice.hidden=activePaperOrderType!=='LIMIT';paperLimitNotice.textContent='LIMIT orders are accepted as pending paper orders. Automatic execution is currently disabled; they will not fill until a separately approved worker is enabled.';}
+    if(paperLimitNotice){const intraday=paperProductMode?.value==='INTRADAY';const intradayLimit=activePaperOrderType==='LIMIT'&&intraday;paperLimitNotice.hidden=activePaperOrderType!=='LIMIT';paperLimitNotice.textContent=intradayLimit?'Intraday LIMIT orders are not enabled yet. Choose Delivery LIMIT or Intraday MARKET.':'LIMIT orders are accepted as pending DELIVERY paper orders. Automatic execution is currently disabled; they will not fill until a separately approved worker is enabled.';}
   }
   paperOrderTypeButtons.forEach(button=>button.addEventListener('click',()=>setPaperOrderType(button.dataset.orderType)));
   paperProductMode?.addEventListener('change',()=>setPaperOrderType(activePaperOrderType));
@@ -482,6 +482,7 @@
     const instrumentKey=selected.instrument_key,tradingSymbol=selected.trading_symbol||selected.name||selected.instrument_key;
     const product=paperProductMode?.value==='INTRADAY'?'INTRADAY':'DELIVERY';
     const orderType=activePaperOrderType;
+    if(orderType==='LIMIT'&&product==='INTRADAY'){paperOrderStatus.textContent='Intraday LIMIT orders are not enabled yet. Choose Delivery LIMIT or Intraday MARKET.';return;}
     const limitPricePaise=orderType==='LIMIT'?Math.round(Number(paperLimitPrice?.value)*100):null;
     if(orderType==='LIMIT'&&(!Number.isSafeInteger(limitPricePaise)||limitPricePaise<1)){paperOrderStatus.textContent='Enter a valid LIMIT price greater than zero.';return;}
     if(orderType==='MARKET'&&!isIndianMarketSessionOpen()){window.alert('Indian stock market is currently closed. MARKET orders cannot be placed now. Select LIMIT to place a pending paper order.');paperOrderStatus.textContent='Market closed · Choose LIMIT for a pending paper order.';return;}
