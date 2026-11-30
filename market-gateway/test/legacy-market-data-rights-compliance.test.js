@@ -40,5 +40,8 @@ test("Supabase BYOK paths use each user's broker session and keep shared-feed ga
   assert.doesNotMatch(token, /assertMarketDataRightsApproved\(process\.env\)/);
 
   const quote = section(supabase, "async function getQuote", 'app.use("/fyers"');
-  assert.match(quote, /assertUserBrokerFeedsEnabled\(process\.env\)/);
+  assert.match(quote, /requesting user's own broker token/);
+  assert.match(quote, /never cached or redistributed as a shared\/public feed/);
+  assert.match(quote, /Authorization:"Bearer "\+accessToken/);
+  assert.doesNotMatch(quote, /assertUserBrokerFeedsEnabled\(process\.env\)/);
 });
