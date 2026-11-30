@@ -63,6 +63,19 @@ test("Short Options BUY close does not request opening margin; SELL open require
   assert.match(route,/normalized\.tradeTimeMs>nowMs/);
 });
 
+test("Short Options idempotent replay returns the same accounting fields as a settled order",()=>{
+  const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
+  const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
+  const end=gateway.indexOf('app.post("/paper/derivative/limit-orders"',start);
+  const route=gateway.slice(start,end);
+  const replay=route.slice(route.indexOf("if(prior){"),route.indexOf("const session=",route.indexOf("if(prior){")));
+  for(const field of ["grossPaise:prior.gross_paise","chargesPaise:prior.charges_paise",
+    "cashDeltaPaise:prior.cash_delta_paise","marginAddedPaise:prior.margin_added_paise",
+    "marginReleasedPaise:prior.margin_released_paise","realizedPnlPaise:prior.realized_pnl_paise",
+    "quoteTimestampMs:prior.quote_timestamp_ms","idempotentReplay:true","simulationOnly:true"])
+    assert.ok(replay.includes(field), "replay response must include "+field);
+});
+
 test("Short Options MARKET endpoint remains paper-only and excludes LIMIT/protective execution",()=>{
   const gateway=fs.readFileSync(path.join(__dirname,"../supabase-server.js"),"utf8");
   const start=gateway.indexOf('app.post("/paper/derivative/short-market-orders"');
