@@ -69,14 +69,17 @@ test("broker modal traps keyboard focus and supports Escape dismissal", () => {
 test("chart refresh never detaches the KLineChart-owned canvas", () => {
   const loadCandles = stocks.slice(stocks.indexOf("async function loadCandles()"), stocks.indexOf("timeframeButtons.forEach"));
   assert.ok(loadCandles.length > 0, "loadCandles implementation must exist");
-  assert.doesNotMatch(loadCandles, /chart\\.textContent\\s*=/);
-  assert.doesNotMatch(loadCandles, /chart\\.append\\(/);
-  assert.match(loadCandles, /Loading historical candles/);
-  assert.match(chartEngine, /chart\\.setSymbol\\([\\s\\S]*?chart\\.setPeriod\\([\\s\\S]*?chart\\.setDataLoader\\(/);
+  assert.equal(loadCandles.includes("chart.textContent"), false);
+  assert.equal(loadCandles.includes("chart.append("), false);
+  assert.ok(loadCandles.includes("Loading historical candles"));
+  const symbolAt = chartEngine.indexOf("chart.setSymbol(");
+  const periodAt = chartEngine.indexOf("chart.setPeriod(", symbolAt);
+  const loaderAt = chartEngine.indexOf("chart.setDataLoader(", periodAt);
+  assert.ok(symbolAt >= 0 && periodAt > symbolAt && loaderAt > periodAt, "KLineChart initialization order must follow v10 contract");
 });
 
 test("cash-equity selection clears stale signed-out paper-order status", () => {
-  assert.match(stocks, /const cashEquity=!!selected&&\\['NSE_EQ','BSE_EQ'\\]\\.includes\\(selected\\.segment\\)&&selected\\.instrument_type==='EQ'/);
-  assert.match(stocks, /if\\(allowed&&\\/\\^Sign in to place a private paper order/);
-  assert.match(stocks, /paperBuy\\.disabled=!allowed;paperSell\\.disabled=!allowed/);
+  assert.ok(stocks.includes("const cashEquity=!!selected&&['NSE_EQ','BSE_EQ'].includes(selected.segment)&&selected.instrument_type==='EQ'"));
+  assert.ok(stocks.includes("if(allowed&&/^Sign in to place a private paper order"));
+  assert.ok(stocks.includes("paperBuy.disabled=!allowed;paperSell.disabled=!allowed"));
 });
