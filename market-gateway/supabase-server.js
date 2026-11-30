@@ -1121,7 +1121,7 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
     const valuedByKey=new Map(valuation.positions.map(p=>[p.instrumentKey,p]));
     const enrichedPositions=positions.map(p=>{
       const instrument=instrumentByKey.get(p.instrumentKey),valued=valuedByKey.get(p.instrumentKey);
-      const identity={instrumentKey:p.instrumentKey,tradingSymbol:instrument?.trading_symbol||p.tradingSymbol||p.instrumentKey,
+      const identity={instrumentKey:p.instrumentKey,tradingSymbol:instrument?.trading_symbol||p.trading_symbol||p.instrumentKey,
         instrumentType:p.instrumentType,netQuantity:p.netQuantity,averagePricePaise:p.averagePricePaise,
         exchange:instrument?.exchange||p.exchange||null,expiry:instrument?.expiry??p.expiry??null,
         strikePrice:instrument?.strike_price??p.strikePrice??null,lotSize:instrument?.lot_size??p.lotSize??null};
