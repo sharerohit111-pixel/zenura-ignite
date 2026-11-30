@@ -1,6 +1,5 @@
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { buildPortfolioWorkspace, exportPortfolioCsv } from "../../markets/stocks/portfolio-workspace.mjs";
 
