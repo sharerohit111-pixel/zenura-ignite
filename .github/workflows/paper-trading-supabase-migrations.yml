@@ -199,6 +199,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/market_gateway_service_role_grants.sql
       - name: Reconcile Indian-market Futures ledger cash, charges, realized P&L and margin
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/futures_market_order_accounting.sql
+      - name: Exercise isolated Short CE/PE MARKET settlement, margin release and P&L accounting
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/short_option_market_order_accounting.sql
       - name: Exercise atomic Futures LIMIT submit, reservation, cancel and expiry
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/futures_limit_submit_release.sql
       - name: Exercise atomic Futures LIMIT partial fills and settlement conservation
@@ -1771,7 +1773,8 @@ jobs:
               'paper_market_worker_state','paper_margin_preview_limits',
               'paper_futures_positions','paper_futures_orders','paper_protective_orders',
               'paper_chart_drawings','paper_chart_templates','paper_chart_preferences',
-              'broker_connections','broker_oauth_states','angel_one_login_attempts'
+              'broker_connections','broker_oauth_states','angel_one_login_attempts',
+              'paper_short_option_positions','paper_short_option_orders'
             ];
             table_name text;
           BEGIN
@@ -1781,7 +1784,7 @@ jobs:
               END IF;
             END LOOP;
             IF (SELECT count(*) FROM pg_tables
-                WHERE schemaname='public' AND tablename = ANY(expected_tables)) <> 21 THEN
+                WHERE schemaname='public' AND tablename = ANY(expected_tables)) <> 23 THEN
               RAISE EXCEPTION 'Unexpected public table count for migration schema';
             END IF;
             IF to_regprocedure('public.execute_paper_market_order(uuid,text,uuid,text,text,text,text,text,text,integer,bigint,bigint,bigint)') IS NULL
@@ -1790,6 +1793,7 @@ jobs:
               OR to_regprocedure('public.cancel_paper_limit_order(uuid,text)') IS NULL
               OR to_regprocedure('public.initialize_paper_trading_account(uuid)') IS NULL
               OR to_regprocedure('public.execute_paper_futures_market_order(uuid,text,uuid,text,text,text,text,text,date,integer,integer,text,text,integer,bigint,bigint,bigint,bigint,bigint)') IS NULL
+              OR to_regprocedure('public.execute_paper_short_option_market_order(uuid,text,uuid,text,text,text,text,text,text,date,numeric,integer,integer,text,bigint,bigint,bigint,bigint,bigint)') IS NULL
               OR to_regprocedure('public.execute_paper_futures_limit_fill(text,text,integer,integer,bigint,bigint,bigint,integer,integer,bigint,bigint,bigint)') IS NULL
               OR to_regprocedure('public.execute_paper_long_option_order(uuid,text,uuid,text,text,text,text,text,text,date,numeric,integer,integer,integer,text,bigint,bigint,bigint)') IS NULL THEN
               RAISE EXCEPTION 'One or more expected trading RPC functions are missing';
