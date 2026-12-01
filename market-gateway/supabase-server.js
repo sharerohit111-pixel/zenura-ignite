@@ -9,6 +9,7 @@ const path=require("node:path");
 const {createClient}=require("@supabase/supabase-js");
 const {createSupabaseRuntime,readBearerToken}=require("./lib/supabase-runtime");
 const {isAllowedBrowserOrigin}=require("./lib/netlify-origin-policy");
+const {isMissingShortOptionTable}=require("./lib/missing-short-option-schema");
 const {downloadInstrumentMaster}=require("./lib/instrument-master-download");
 const {validateUpstoxFeedUrl}=require("./lib/upstox-feed-url");
 const {WATCHLIST_NAMES,normalizeWatchlists,mergeWatchlistUpdate}=require("./lib/watchlists");
@@ -197,12 +198,6 @@ function errorStatus(error){
   if(Number.isInteger(error?.status))return error.status;
   if(error?.name==="TimeoutError"||error?.name==="AbortError")return 504;
   return 500;
-}
-function isMissingShortOptionTable(error,tableName){
-  if(!["42P01","PGRST205"].includes(String(error?.code||"")))return false;
-  const message=String(error?.message||"").toLowerCase();
-  return message.includes(tableName.toLowerCase())
-    &&/(does not exist|could not find|schema cache|not found)/.test(message);
 }
 function sendError(res,error,fallback){
   if(res.headersSent)return;
