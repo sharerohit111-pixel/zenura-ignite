@@ -27,6 +27,9 @@ on:
       - "market-gateway/package.json"
       - "market-gateway/lib/central-feed-provider-bridge.js"
       - "market-gateway/lib/user-broker-authenticated-socket-clients.js"
+      - "market-gateway/lib/upstox-token-crypto.js"
+      - "market-gateway/test/central-market-feed-entitlement.test.js"
+      - "market-gateway/test/user-broker-authenticated-socket-clients.test.js"
       - "market-gateway/lib/upstox-authenticated-socket-client.js"
       - "market-gateway/lib/market-feed-fanout-event-bridge.js"
       - "market-gateway/lib/optional-market-feed-runtime.js"
@@ -138,6 +141,9 @@ jobs:
           node --check lib/central-market-feed.js
           node --check lib/central-feed-provider-bridge.js
           node --check lib/user-broker-authenticated-socket-clients.js
+          node --check lib/upstox-token-crypto.js
+          node --check test/central-market-feed-entitlement.test.js
+          node --check test/user-broker-authenticated-socket-clients.test.js
           node --check lib/upstox-authenticated-socket-client.js
           node --check lib/market-feed-fanout-event-bridge.js
           node --check lib/optional-market-feed-runtime.js
@@ -206,6 +212,8 @@ jobs:
             test/provider-reconnect-isolation.integration.test.js \
             test/resilient-market-stream.test.js \
             test/central-market-feed.test.js \
+            test/central-market-feed-entitlement.test.js \
+            test/user-broker-authenticated-socket-clients.test.js \
             test/central-feed-provider-bridge.test.js \
             test/central-feed-authenticated-broker-socket.integration.test.js \
             test/market-feed-fanout-event-bridge.test.js \
