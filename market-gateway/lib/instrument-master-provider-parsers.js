@@ -93,13 +93,15 @@ function parseFyersInstrumentMaster(payload){
    BSE:{"10":"BSE_EQ","11":"BSE_FO"},
    MCX:{"20":"MCX_COM"}
   };
-  const segment=segmentMaps[exchange]?.[providerSegment]||"";
+  const baseSegment=segmentMaps[exchange]?.[providerSegment]||"";
+  const typeCode=String(row.exInstType??"");
+  const segment=baseSegment.endsWith("_EQ")&&typeCode==="10"?(exchange==="NSE"?"NSE_INDEX":"BSE_INDEX"):baseSegment;
   const instrumentType=String(row.exInstType??"UNKNOWN");
   const record=commonRecord("fyers",text(row.fyToken),ticker,exchange,segment,providerSegment,instrumentType,row);
   const lotSize=positiveNumber(row.minLotSize);
   const tickSize=positiveNumber(row.tickSize);
   const tradeStatus=row.tradeStatus===undefined||row.tradeStatus===""?null:Number(row.tradeStatus);
-  if(row.exInstType!==0&&(lotSize===null||tickSize===null)) fail("fyers","FYERS tradable instrument has invalid minLotSize or tickSize.");
+  if(typeCode!=="10"&&(lotSize===null||tickSize===null)) fail("fyers","FYERS tradable instrument has invalid minLotSize or tickSize.");
   if(tradeStatus!==null&&![0,1].includes(tradeStatus)) fail("fyers","FYERS tradeStatus must be 0, 1 or absent.");
   return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.symDetails)||text(row.exSymName)||null,
    lotSize,tickSize,expiryTimestamp:nonNegativeNumber(row.expiryDate),strikePrice:nonNegativeNumber(row.strikePrice),
