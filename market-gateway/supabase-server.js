@@ -1256,6 +1256,62 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
   }catch(error){sendError(res,error,"Derivative portfolio valuation could not be loaded.");}
 });
 
+// Official Indian index instruments and private per-user live quote snapshots.
+const INDEX_TICKER_GROUPS=[
+  {id:"NIFTY",label:"NIFTY 50",exchange:"NSE",aliases:["NIFTY","NIFTY 50"]},
+  {id:"BANKNIFTY",label:"BANK NIFTY",exchange:"NSE",aliases:["BANKNIFTY","NIFTY BANK"]},
+  {id:"SENSEX",label:"SENSEX",exchange:"BSE",aliases:["SENSEX","BSE SENSEX"]},
+  {id:"BANKEX",label:"BANKEX",exchange:"BSE",aliases:["BANKEX","BSE BANKEX"]},
+  {id:"MIDCAP",label:"NIFTY MIDCAP",exchange:"NSE",aliases:["MIDCPNIFTY","NIFTY MID SELECT","NIFTY MIDCAP SELECT","NIFTY MIDCAP 50"]}
+];
+app.get("/index-ticker/instruments",async(req,res)=>{
+  try{
+    const {user}=await auth(req);
+    if(!instrumentCache.length||Date.now()-instrumentCacheUpdatedAt>6*60*60*1000)await refreshInstrumentCache();
+    const instruments=INDEX_TICKER_GROUPS.map(group=>{
+      const wanted=new Set(group.aliases.map(x=>x.replace(/[^A-Z0-9]/g,"")));
+      const match=instrumentCache.find(item=>{
+        if(item.instrument_type!=="INDEX"||item.exchange!==group.exchange||!/^((NSE|BSE)_INDEX)$/.test(String(item.segment||"")))return false;
+        const candidates=[item.trading_symbol,item.name].filter(Boolean).map(x=>String(x).toUpperCase().replace(/[^A-Z0-9]/g,""));
+        return candidates.some(x=>wanted.has(x));
+      });
+      return match?{id:group.id,label:group.label,instrumentKey:match.instrument_key,exchange:group.exchange}:null;
+    }).filter(Boolean);
+    res.set("Cache-Control","private, no-store").json({instruments,source:"official_upstox_instrument_master",updatedAt:instrumentCacheUpdatedAt});
+  }catch(error){sendError(res,error,"Official index instruments could not be loaded.");}
+});
+app.post("/index-ticker/quotes",async(req,res)=>{
+  try{
+    const {user}=await auth(req),keys=req.body?.instrumentKeys;
+    if(!Array.isArray(keys)||keys.length<1||keys.length>5||keys.some(x=>typeof x!=="string")||new Set(keys).size!==keys.length)
+      return res.status(400).json({error:"Provide one to five unique official index instrument keys."});
+    if(!instrumentCache.length||Date.now()-instrumentCacheUpdatedAt>6*60*60*1000)await refreshInstrumentCache();
+    const approved=new Map(INDEX_TICKER_GROUPS.map(group=>[group.id,group]));
+    const instruments=keys.map(key=>{
+      const item=instrumentCache.find(x=>x.instrument_key===key&&x.instrument_type==="INDEX"&&["NSE_INDEX","BSE_INDEX"].includes(x.segment));
+      const group=INDEX_TICKER_GROUPS.find(g=>item&&g.exchange===item.exchange&&g.aliases.some(a=>[item.trading_symbol,item.name].filter(Boolean).some(v=>String(v).toUpperCase().replace(/[^A-Z0-9]/g,"")===a.replace(/[^A-Z0-9]/g,""))));
+      if(!item||!group||!approved.has(group.id))throw Object.assign(new Error("An index instrument is not in the official approved ticker list."),{status:400});
+      return {key,item,group};
+    });
+    const {token}=await getUpstoxAccessToken(user.id);
+    const url="https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")});
+    const response=await fetchProvider(url,{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
+    const payload=await readProviderJson(response);
+    if(!response.ok)throw upstoxHttpError(response,{payload});
+    const now=Date.now();
+    const quotes=instruments.map(({key,item,group})=>{
+      const entry=findMarketQuoteEntry(payload,key);
+      let normalized=null;try{normalized=normalizeProviderQuote(entry,key,{now,maxAgeMs:15000});}catch(_){}
+      const change=Number(entry?.net_change),last=normalized?normalized.pricePaise/100:null;
+      const previous=last!==null&&Number.isFinite(change)?last-change:null;
+      return {id:group.id,label:group.label,instrumentKey:key,lastPrice:last,netChange:normalized&&Number.isFinite(change)?change:null,
+        changePercent:normalized&&previous>0?(change/previous)*100:null,quoteAgeMs:normalized?.quoteAgeMs??null,
+        tradeTimeMs:normalized?.tradeTimeMs??null,status:normalized?"fresh":"stale_or_unavailable"};
+    });
+    res.set("Cache-Control","private, no-store").json({quotes,asOf:now,source:"per_user_upstox_quote",status:quotes.every(x=>x.status==="fresh")?"fresh":"partial_stale"});
+  }catch(error){sendError(res,error,"Live index quotes could not be loaded.");}
+});
+
 app.get("/watchlist/quotes",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req),name=watchlistName(req),watchlists=await readWatchlists(userDb,user.id),keys=watchlists[name];
