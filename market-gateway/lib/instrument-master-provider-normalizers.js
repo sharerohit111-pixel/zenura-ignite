@@ -77,7 +77,7 @@ function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map(),indexB
   if(equityUnderlying&&indexUnderlying&&equityUnderlying!==indexUnderlying) fail(provider,"Upstox derivative underlying key is ambiguous across equity and index masters.");
   underlyingInstrumentId=indexUnderlying||equityUnderlying;
   if(!underlyingInstrumentId) fail(provider,"Derivative underlying has no verified canonical instrument mapping.");
-  if(row.instrumentType==="FUTIDX"&&!underlyingInstrumentId.startsWith("IDX:")) fail(provider,"Upstox index future must resolve to a canonical index identity.");
+  if(row.instrumentType==="FUTIDX"&&!underlyingInstrumentId.startsWith("IDX:")) fail(provider,"Index futures require a separately validated canonical index identity; an equity identity is not accepted.");
   if(row.instrumentType==="FUTSTK"&&!underlyingInstrumentId.startsWith("EQ:")) fail(provider,"Upstox stock future must resolve to a canonical equity identity.");
   expiryDate=isoFromEpoch(row.expiryMs,"milliseconds",provider);
   if(instrumentType==="OPTION") strikePricePaise=paise(row.strikePrice,"Upstox strike_price",provider);
