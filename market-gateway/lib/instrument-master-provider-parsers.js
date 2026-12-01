@@ -40,7 +40,8 @@ function parseUpstoxInstrumentMaster(payload){
   if(record.instrumentType!=="INDEX"&&(lotSize===null||tickSize===null)) fail("upstox","Upstox tradable instrument has invalid lot_size or tick_size.");
   return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.name)||null,
    lotSize,tickSize,expiryMs:nonNegativeNumber(row.expiry),strikePrice:nonNegativeNumber(row.strike_price),
-   underlyingSymbol:text(row.underlying_symbol)||null,underlyingKey:text(row.underlying_key)||null});
+   underlyingSymbol:text(row.underlying_symbol)||null,underlyingKey:text(row.underlying_key)||null,
+   underlyingType:text(row.underlying_type).toUpperCase()||null});
  }));
 }
 
