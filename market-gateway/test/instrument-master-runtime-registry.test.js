@@ -69,3 +69,62 @@ test("runtime registry atomically installs unified resolver only after both load
     providerId: "fyers", instrumentId: "EQ:NSE:INE0ABC01016", exchange: "NSE",
   }).symbol, "fyers-symbol");
 });
+
+
+test("failed provider refresh preserves the last-known-good resolver atomically", async () => {
+  const upstox = snapshot("upstox", "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz");
+  const fyers = snapshot("fyers", "https://public.fyers.in/sym_details/NSE_CM_sym_master.json");
+  let failFyers = false;
+  const registry = createInstrumentMasterRuntimeRegistry({
+    now: () => NOW,
+    attestor: { attest: async () => ({}) },
+    upstoxLoader: async () => upstox,
+    fyersLoader: async () => {
+      if (failFyers) throw Object.assign(new Error("simulated FYERS source outage"), { code: "fyers_source_unavailable" });
+      return fyers;
+    },
+  });
+
+  await registry.refresh();
+  const previousResolver = registry.getResolver();
+  const previousStatus = registry.getStatus();
+  failFyers = true;
+
+  await assert.rejects(registry.refresh(), error => error.code === "fyers_source_unavailable");
+  assert.equal(registry.getResolver(), previousResolver);
+  assert.equal(registry.getStatus().ready, true);
+  assert.equal(registry.getStatus().updatedAtMs, previousStatus.updatedAtMs);
+  assert.equal(registry.getStatus().snapshotCount, previousStatus.snapshotCount);
+  assert.equal(registry.getStatus().lastErrorCode, "fyers_source_unavailable");
+  assert.equal(registry.getResolver().resolve({
+    providerId: "upstox", instrumentId: "EQ:NSE:INE0ABC01016", exchange: "NSE",
+  }).instrumentKey, "upstox-key");
+});
+
+test("concurrent refresh requests share one in-flight provider-master ingestion", async () => {
+  const upstox = snapshot("upstox", "https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz");
+  const fyers = snapshot("fyers", "https://public.fyers.in/sym_details/NSE_CM_sym_master.json");
+  let upstoxCalls = 0;
+  let fyersCalls = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const registry = createInstrumentMasterRuntimeRegistry({
+    now: () => NOW,
+    attestor: { attest: async () => ({}) },
+    upstoxLoader: async () => { upstoxCalls += 1; await gate; return upstox; },
+    fyersLoader: async () => { fyersCalls += 1; await gate; return fyers; },
+  });
+
+  const first = registry.refresh();
+  const second = registry.refresh();
+  await Promise.resolve();
+  assert.equal(upstoxCalls, 1);
+  assert.equal(fyersCalls, 1);
+  release();
+  const [firstStatus, secondStatus] = await Promise.all([first, second]);
+  assert.equal(firstStatus.ready, true);
+  assert.equal(secondStatus.ready, true);
+  assert.equal(registry.getStatus().snapshotCount, 2);
+  assert.equal(upstoxCalls, 1);
+  assert.equal(fyersCalls, 1);
+});
