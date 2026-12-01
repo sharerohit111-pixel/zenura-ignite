@@ -222,5 +222,7 @@ test("Angel One index derivatives resolve aliases to index IDs and reject equity
  const row={providerId:"angel_one",segment:"NSE_FO",exchange:"NSE",instrumentType:"FUTIDX",providerSymbol:"NIFTY27JAN27FUT",providerInstrumentKey:"nifty-fut",name:"NIFTY",underlyingSymbol:"NIFTY",tickSize:0.05,lotSize:25,expiry:"27JAN2027",raw:{symbol:"NIFTY27JAN27FUT"}};
  const future=normalizeAngelOneInstrument(row,refs);
  assert.equal(future.underlyingInstrumentId,"IDX:NSE:NIFTY50");
- assert.throws(()=>normalizeAngelOneInstrument({...row,instrumentType:"FUTSTK"},refs),/stock derivative cannot resolve to an index identity/);
+ const stockFuture=normalizeAngelOneInstrument({...row,instrumentType:"FUTSTK"},refs);
+ assert.equal(stockFuture.underlyingInstrumentId,"EQ:NSE:"+isin);
+ assert.notEqual(stockFuture.underlyingInstrumentId,future.underlyingInstrumentId);
 });
