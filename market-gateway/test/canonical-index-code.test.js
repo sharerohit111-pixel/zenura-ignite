@@ -50,7 +50,7 @@ test("covers official NSE broad-market, sectoral, thematic and strategy index na
   ["NIFTY REITs & InvITs 90:10","NIFTYREITSINVITS9010"],
   ["NIFTY Small Finance Banks & Microfinance Institutions","NIFTYSMALLFINANCEBANKSMICROFINANCEINSTITUTIONS"],
   ["NIFTY AI Catalysts","NIFTYAICATALYSTS"],
-  ["NIFTY100 Enhanced ESG","NIFTY100ENHANCEDEESG"]
+  ["NIFTY100 Enhanced ESG","NIFTY100ENHANCEDESG"]
  ];
  for(const [alias,expected] of cases)assert.equal(canonicalIndexCode("NSE",alias),expected,alias);
 });
