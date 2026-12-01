@@ -49,7 +49,7 @@ function buildCanonicalInput(row,providerId,{instrumentType,tickSizePaise,underl
  };
 }
 
-function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map()}={}){
+function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map(),indexByProviderKey=new Map()}={}){
  const provider="upstox";
  if(!row||row.providerId!==provider) fail(provider,"Parsed Upstox instrument row is required.");
  const equity=["NSE_EQ","BSE_EQ"].includes(row.segment);
