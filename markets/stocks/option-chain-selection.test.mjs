@@ -24,3 +24,22 @@ test("never auto-selects a derivative contract or an unrelated instrument",()=>{
   const unrelated={segment:"NSE_EQ",trading_symbol:"RELIANCE"};
   assert.equal(selection.findBestUnderlying([option,unrelated],"NIFTY"),null);
 });
+
+test("manual option-chain refresh rediscovers contracts and expiries before refreshing quotes",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const source=await readFile(new URL("./option-chain-terminal.js",import.meta.url),"utf8");
+  assert.match(source,/refresh\.addEventListener\("click",\(\)=>\{if\(selectedUnderlying\)loadContracts\(\);\}\)/);
+  assert.match(source,/if\(!data\.expiries\?\.length\)\{\s*\/\/ Keep retry available[\s\S]*?refresh\.disabled=false;/);
+  assert.match(source,/catch\(error\)\{if\(request===contractSeq&&selectedUnderlying\?\.instrument_key===key\)\{refresh\.disabled=false;/);
+  assert.match(source,/expiry\.value=data\.expiries\.includes\(preferredExpiry\)\?preferredExpiry:data\.expiries\[0\];/);
+  assert.match(source,/await loadChain\(\);/);
+});
+
+test("Short Options pending retries are account-scoped and migrate only the matching legacy account key",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const source=await readFile(new URL("./option-chain-terminal.js",import.meta.url),"utf8");
+  assert.match(source,/const shortPendingKey=pendingStorageKey\+":short:"\+uid;/);
+  assert.ok(source.includes('legacyPending?.fingerprint?.startsWith(uid+"|")'));
+  assert.match(source,/sessionStorage\.setItem\(shortPendingKey,JSON\.stringify\(pending\)\)/);
+  assert.match(source,/sessionStorage\.removeItem\(legacyShortPendingKey\)/);
+});

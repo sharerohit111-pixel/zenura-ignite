@@ -67,11 +67,14 @@
 #oc-quick-close{align-self:flex-start;border:1px solid #38556d;border-radius:8px;background:#122b40;color:#eaf3fa;font-size:20px;width:34px;height:34px}
 .oc-quick-stats{display:flex;gap:8px 18px;flex-wrap:wrap;margin:12px 0;color:#91a8bb;font-size:10px}
 .oc-quick-stats b{color:#f2f7fb;margin-left:4px}
-.oc-order-controls{display:grid;grid-template-columns:100px 1fr 1fr;gap:8px;align-items:end}
+.oc-order-controls{display:grid;grid-template-columns:85px 125px repeat(4,minmax(0,1fr));gap:8px;align-items:end}
 .oc-order-controls label{display:grid;gap:5px;color:#91a8bb;font-size:9px;font-weight:900}
 .oc-order-controls input,.oc-order-controls select{width:100%;min-height:42px}
 .oc-order-controls #oc-buy{background:#087a49;border-color:#1ca66a;color:#fff;font-size:12px}
-.oc-order-controls #oc-sell{background:#a72d1d;border-color:#cf523e;color:#fff;font-size:12px}
+.oc-order-controls #oc-sell{background:#a72d1d;border-color:#cf523e;color:#fff;font-size:11px}
+.oc-order-controls #oc-short-sell{background:#793b17;border-color:#bd733b;color:#fff;font-size:11px}
+.oc-order-controls #oc-short-buy{background:#174e67;border-color:#3286a5;color:#fff;font-size:11px}
+.oc-order-controls #oc-buy{font-size:11px}
 #oc-order-status{margin:10px 0 4px;color:#a7bdce;font-size:11px}
 #oc-order-status[data-state="error"]{color:#ffadb2}#oc-order-status[data-state="success"]{color:#78e8c8}
 .oc-quick-actions>small{color:#718ba2;font-size:9px}
@@ -85,7 +88,8 @@
  .oc-toolbar label,.oc-toolbar select{width:100%;box-sizing:border-box;min-width:0}
  .oc-toolbar button{grid-column:1/-1}
  .oc-chain-table{min-width:1120px}
- .oc-order-controls{grid-template-columns:85px 1fr 1fr}
- .oc-order-controls #oc-buy,.oc-order-controls #oc-sell{min-height:44px}
+ .oc-order-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .oc-order-controls label{min-width:0}
+ .oc-order-controls #oc-buy,.oc-order-controls #oc-sell,.oc-order-controls #oc-short-buy,.oc-order-controls #oc-short-sell{min-height:44px}
 }
 .oc-connect-button{margin:0 0 12px;padding:9px 13px;border:1px solid #267d69;border-radius:9px;background:#10372f;color:#74e8c9;font-size:10px;font-weight:900;letter-spacing:.7px;cursor:pointer}.oc-connect-button[hidden]{display:none}

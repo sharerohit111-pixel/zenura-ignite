@@ -62,3 +62,26 @@ test("accepts valid short legacy position without explicit cost basis",()=>{
  assert.equal(r.positions[0].costBasisPaise,125000);
  assert.equal(r.unrealizedPnlPaise,-50000);
 });
+
+test("short option unrealized P&L deducts persisted entry charges",()=>{
+ const p=pos({netQuantity:-25,entryChargesPaise:1250});
+ const r=calculateDerivativePortfolio({positions:[p],quotes:[quote()],marginSnapshots:[margin()],now});
+ assert.equal(r.unrealizedPnlPaise,-51250);
+ assert.equal(r.positions[0].entryChargesPaise,1250);
+});
+
+test("values long and short ledgers for the same option contract independently",()=>{
+ const longPosition=pos({asset:"OPTIONS"});
+ const shortPosition=pos({asset:"SHORT_OPTIONS",netQuantity:-25,entryChargesPaise:1250});
+ const r=calculateDerivativePortfolio({positions:[longPosition,shortPosition],quotes:[quote()],marginSnapshots:[margin()],now});
+ assert.equal(r.positions.length,2);
+ assert.equal(r.positions[0].asset,"OPTIONS");
+ assert.equal(r.positions[1].asset,"SHORT_OPTIONS");
+ assert.equal(r.marketValuePaise,0);
+ assert.equal(r.unrealizedPnlPaise,-1250);
+ assert.equal(r.reservedMarginPaise,150000);
+});
+test("still rejects duplicate rows within the same derivative ledger",()=>{
+ const p=pos({asset:"SHORT_OPTIONS",netQuantity:-25});
+ assert.throws(()=>calculateDerivativePortfolio({positions:[p,p],quotes:[quote()],marginSnapshots:[margin()],now}),/malformed or duplicated/);
+});

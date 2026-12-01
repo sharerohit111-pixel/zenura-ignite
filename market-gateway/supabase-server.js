@@ -8,6 +8,8 @@ const crypto=require("node:crypto");
 const path=require("node:path");
 const {createClient}=require("@supabase/supabase-js");
 const {createSupabaseRuntime,readBearerToken}=require("./lib/supabase-runtime");
+const {isAllowedBrowserOrigin}=require("./lib/netlify-origin-policy");
+const {isMissingShortOptionTable}=require("./lib/missing-short-option-schema");
 const {downloadInstrumentMaster}=require("./lib/instrument-master-download");
 const {validateUpstoxFeedUrl}=require("./lib/upstox-feed-url");
 const {WATCHLIST_NAMES,normalizeWatchlists,mergeWatchlistUpdate}=require("./lib/watchlists");
@@ -28,6 +30,7 @@ const {validateDerivativeContract,normalizeTickSizePaise}=require("./lib/derivat
 const {validateOptionLimitOrder,evaluateOptionLimitQuote}=require("./lib/option-limit-policy");
 const {parseMarginPreviewInput}=require("./lib/margin-preview-input");
 const {normalizeUpstoxMarginResponse}=require("./lib/upstox-margin");
+const {calculateLongOptionTradeCharges}=require("./lib/trading-charges");
 const {availablePaperCash}=require("./lib/available-paper-cash");
 const {formatSseEvent,formatSseComment}=require("./lib/sse");
 const {fetchProviderWithTimeout}=require("./lib/provider-fetch");
@@ -48,6 +51,7 @@ const {getUpstoxUserCooldown,recordUpstoxUserFailure,clearUpstoxUserCooldown}=re
 const {MAX_RECONNECT_ATTEMPTS,reconnectDelayMs}=require("./lib/stream-reconnect-policy");
 const {decryptUpstoxToken,encryptUpstoxToken}=require("./lib/upstox-token-crypto");
 const {isUpstoxAccessTokenUsable}=require("./lib/upstox-token-validity");
+const {normalizeOptionContracts}=require("./lib/upstox-option-contracts");
 const {readUserUpstoxConnection}=require("./lib/upstox-user-connection");
 const {revokeUpstoxAccessToken}=require("./lib/upstox-revocation");
 const {nextUpstoxTokenExpiry}=require("../functions/lib/upstox-token-expiry");
@@ -71,6 +75,8 @@ const {createUpstoxAuthenticatedSocketClient,createUpstoxSocketBridgeAdapter}=re
 const {createFyersAuthenticatedSocketClient,createAngelOneAuthenticatedSocketClient,createUserBrokerSocketBridgeAdapters}=require("./lib/user-broker-authenticated-socket-clients");
 const {createCentralFeedProviderBridge}=require("./lib/central-feed-provider-bridge");
 const {createUserBrokerSessionEntitlementResolver}=require("./lib/central-market-feed");
+const {downloadAndIngestAngelOneInstrumentMaster}=require("./lib/instrument-master-ingestion");
+const {createFyersRestMarketDataClient,createAngelOneRestMarketDataClient}=require("./lib/broker-rest-market-data-clients");
 
 const PORT=Number(process.env.PORT||8080);
 const SUPABASE_URL=process.env.SUPABASE_URL;
@@ -89,13 +95,7 @@ const ALLOWED_ORIGINS=[...new Set([
   ...(process.env.ADDITIONAL_ALLOWED_ORIGINS||"").split(","),
   ...(process.env.S_TRADE_PREVIEW_ORIGINS||"").split(",")
 ].map(x=>x.trim()).filter(Boolean))];
-function isAllowedBrowserOrigin(origin){
-  if(typeof origin!=="string")return false;
-  if(ALLOWED_ORIGINS.includes(origin))return true;
-  // Permit only this app's numbered Netlify Deploy Previews. CORS is not
-  // authentication: every API route still requires the user's Supabase JWT.
-  return /^https:\/\/deploy-preview-\d+--zenura-ignite-s-trade\.netlify\.app$/.test(origin);
-}
+function isBrowserOriginAllowed(origin){return isAllowedBrowserOrigin(origin,ALLOWED_ORIGINS);}
 const INSTRUMENTS_URL="https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz";
 const runtime=createSupabaseRuntime({
   supabaseUrl:SUPABASE_URL,publishableKey:SUPABASE_PUBLISHABLE_KEY,
@@ -105,7 +105,7 @@ const serviceDb=runtime.serviceDb;
 const app=express();
 app.use(express.json({limit:"32kb"}));
 app.use((req,res,next)=>{
-  const origin=req.get("origin"),allowed=isAllowedBrowserOrigin(origin);
+  const origin=req.get("origin"),allowed=isBrowserOriginAllowed(origin);
   if(origin)res.set("Vary","Origin");
   if(allowed){
     res.set("Access-Control-Allow-Origin",origin);
@@ -138,6 +138,29 @@ let marketFeedProviderBridges=null;
 let instrumentMasterRefreshTimer=null;
 let httpServer=null;
 function fetchProvider(url,options={},timeoutMs=15000){return fetchProviderWithTimeout(fetch,url,options,timeoutMs);}
+const brokerRestClients=new Map();
+function requireBrokerRestClient(providerId){
+  if(!["fyers","angelone"].includes(providerId))
+    throw Object.assign(new Error("Choose FYERS or Angel One for broker market data."),{status:400,code:"unsupported_broker_provider"});
+  if(!brokerRestClients.has(providerId)){
+    const encryptionKey=process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY;
+    const client=providerId==="fyers"
+      ?createFyersRestMarketDataClient({serviceDb,encryptionKey,clientId:process.env.FYERS_CLIENT_ID,fetchProvider,readProviderJson})
+      :createAngelOneRestMarketDataClient({serviceDb,encryptionKey,apiKey:process.env.ANGEL_ONE_SMARTAPI_KEY,
+        clientLocalIp:process.env.ANGEL_ONE_CLIENT_LOCAL_IP,clientPublicIp:process.env.ANGEL_ONE_CLIENT_PUBLIC_IP,
+        macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB",fetchProvider,readProviderJson});
+    brokerRestClients.set(providerId,client);
+  }
+  return brokerRestClients.get(providerId);
+}
+function brokerRestArgs(providerId,userId,req,mapping){
+  const q=req.query||{},exchange=mapping.exchange;
+  const common={userId,resolution:String(q.resolution||""),from:String(q.from||""),to:String(q.to||"")};
+  if(providerId==="fyers")return {...common,symbol:mapping.nativeInstrument.symbol};
+  const token=mapping.nativeInstrument.symbolToken,segment=mapping.nativeInstrument.exchangeSegment;
+  const angelExchange=segment==="NSE_FO"?"NFO":segment==="BSE_FO"?"BFO":exchange;
+  return {...common,mode:String(q.mode||"FULL"),exchangeTokens:{[angelExchange]:[token]},exchange:angelExchange,symbolToken:token};
+}
 function canonicalExchange(instrumentId){
   if(typeof instrumentId!=="string")return null;
   const parts=instrumentId.split(":");
@@ -308,6 +331,31 @@ app.use("/angel-one",createAngelOneRouter({
   macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,
   sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB"
 }));
+/* Private user-authorized broker REST market data. Every request resolves
+ * the canonical instrument to the requesting broker's attested native key. */
+for(const capability of ["quote","depth","candles"]){
+  app.get("/broker-market-data/:provider/"+capability,async(req,res)=>{
+    try{
+      const {user}=await auth(req),providerId=String(req.params.provider||"").toLowerCase();
+      const client=requireBrokerRestClient(providerId);
+      const instrumentId=String(req.query.instrument_id||"");
+      const exchange=String(req.query.exchange||canonicalExchange(instrumentId)||"");
+      if(!instrumentId||!["NSE","BSE"].includes(exchange))
+        throw Object.assign(new Error("A canonical instrument_id and NSE/BSE exchange are required."),{status:400,code:"invalid_canonical_instrument"});
+      if(!instrumentMasterRuntimeRegistry)
+        throw Object.assign(new Error("Attested instrument mapping is not ready."),{status:503,code:"instrument_master_registry_unavailable"});
+      const mapping=instrumentMasterRuntimeRegistry.getResolver().resolve({providerId,instrumentId,exchange});
+      const args=brokerRestArgs(providerId,user.id,req,mapping);
+      let payload;
+      if(capability==="quote")payload=await client.getQuote(providerId==="angelone"?{...args,exchangeTokens:args.exchangeTokens}:args);
+      else if(capability==="depth")payload=providerId==="angelone"
+        ?await client.getQuote({...args,mode:"FULL"})
+        :await client.getDepth(args);
+      else payload=await client.getCandles(args);
+      res.set("Cache-Control","private, no-store").json({providerId,capability,receivedAtMs:Date.now(),data:payload});
+    }catch(error){sendError(res,error,"Broker market data request failed.");}
+  });
+}
 app.post("/market-feed/tickets",async(req,res)=>{
   try{
     assertUserBrokerFeedsEnabled(process.env);
@@ -558,14 +606,8 @@ app.get("/option-contracts",async(req,res)=>{
     });
     const payload=await readProviderJson(upstream);
     if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
-    const contracts=(Array.isArray(payload?.data)?payload.data:[])
-      .filter(item=>item?.underlying_key===instrumentKey&&["CE","PE"].includes(item.instrument_type)
-        &&["NSE_FO","BSE_FO"].includes(item.segment)&&["NSE","BSE"].includes(item.exchange)
-        &&typeof item.instrument_key==="string"&&typeof item.trading_symbol==="string"
-        &&Number.isSafeInteger(Number(item.lot_size))&&Number(item.lot_size)>0
-        &&Number.isFinite(Number(item.tick_size))&&Number(item.tick_size)>0
-        &&validDate(item.expiry))
-      .sort((a,b)=>String(a.expiry).localeCompare(String(b.expiry))||Number(a.strike_price)-Number(b.strike_price));
+    const contracts=normalizeOptionContracts(payload,instrumentKey);
+
     // The authenticated option-contract response is an official, user-scoped
     // contract source. Add its complete metadata to the short-lived resolver
     // cache so paper option orders can validate contracts even while the
@@ -610,7 +652,8 @@ app.get("/paper/account",async(req,res)=>{
     if(error||!data)return res.status(409).json({error:"Paper Trading account could not be initialized or read."});
     res.set("Cache-Control","private, no-store").json({
       cashPaise:data.cash_paise,reservedCashPaise:data.reserved_cash_paise||0,
-      reservedMarginPaise:data.reserved_margin_paise||0,realizedPnlPaise:data.realized_pnl_paise||0,
+      reservedMarginPaise:data.reserved_margin_paise||0,availableCashPaise:availablePaperCash(data),
+      realizedPnlPaise:data.realized_pnl_paise||0,
       version:data.version,created:initialized?.created===true,simulationOnly:true
     });
   }catch(error){sendError(res,error,"Paper account could not be loaded.");}
@@ -872,6 +915,111 @@ app.post("/paper/derivative/margin-preview",async(req,res)=>{
     });
   }catch(error){sendError(res,error,"Derivative margin preview could not be completed.");}
 });
+app.post("/paper/derivative/short-market-orders",async(req,res)=>{
+  try{
+    const {user,userDb}=await auth(req);
+    const instrumentKey=typeof req.body?.instrument_key==="string"?req.body.instrument_key.trim():"";
+    const lots=req.body?.lots,side=typeof req.body?.side==="string"?req.body.side.toUpperCase():"";
+    const idempotencyKey=typeof req.body?.idempotency_key==="string"?req.body.idempotency_key:"";
+    const product=req.body?.product===undefined?"D":String(req.body.product).toUpperCase();
+    const fingerprintProduct=product==="I"?"INTRADAY":"DELIVERY";
+    if(!instrumentKey||instrumentKey.length>100||/[\\r\\n]/.test(instrumentKey)
+       ||!Number.isSafeInteger(lots)||lots<1||lots>10000
+       ||!["BUY","SELL"].includes(side)||!isUuid(idempotencyKey)||!["I","D"].includes(product))
+      return res.status(400).json({error:"Valid instrument_key, lots, BUY/SELL side, UUID idempotency_key and I/D product are required."});
+    // Resolve completed retries from the user's own ledger before refreshing
+    // the instrument master or making any exchange/provider request.
+    const orderId=makeOrderId(user.id,idempotencyKey);
+    const {data:prior,error:priorError}=await userDb.from("paper_short_option_orders").select("*")
+      .eq("user_id",user.id).eq("idempotency_key",idempotencyKey).maybeSingle();
+    if(priorError)throw Object.assign(new Error("Short Options idempotency state could not be checked."),{status:503});
+    if(prior){
+      const replayFingerprint=makeOrderFingerprint({instrumentKey,side,quantity:prior.quantity,product:fingerprintProduct});
+      if(prior.order_id!==orderId||prior.request_fingerprint!==replayFingerprint
+         ||prior.instrument_key!==instrumentKey||prior.side!==side||prior.lots!==lots
+         ||!Number.isSafeInteger(prior.quantity)||prior.quantity<1)
+        return res.status(409).json({error:"Short Options idempotency key was reused with different order details."});
+      return res.set("Cache-Control","private, no-store").json({
+        orderId:prior.order_id,tradingSymbol:prior.trading_symbol,instrumentKey:prior.instrument_key,
+        side:prior.side,product:prior.product??"D",quantity:prior.quantity,executionPricePaise:prior.execution_price_paise,
+        grossPaise:prior.gross_paise,chargesPaise:prior.charges_paise,
+        cashDeltaPaise:prior.cash_delta_paise,
+        marginAddedPaise:prior.margin_added_paise??0,marginReleasedPaise:prior.margin_released_paise??0,
+        realizedPnlPaise:prior.realized_pnl_paise,quoteTimestampMs:prior.quote_timestamp_ms,
+        status:prior.status,idempotentReplay:true,simulationOnly:true
+      });
+    }
+    await ensureInstrumentCacheAvailable();
+    const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey
+      &&["CE","PE"].includes(x.instrument_type)&&["NSE_FO","BSE_FO"].includes(x.segment));
+    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE CE/PE contract from the official instrument master."});
+    const metadata=validateDerivativeContract(instrument,{lots,pricePaise:normalizeTickSizePaise(instrument.tick_size),now:Date.now()});
+    const fingerprint=makeOrderFingerprint({instrumentKey,side,quantity:metadata.quantity,product:fingerprintProduct});
+    const session=await loadVerifiedExchangeSession(serviceDb,instrument.exchange,Date.now());
+    if(!isVerifiedSessionOpen(Date.now(),session))
+      return res.status(409).json({error:"A verified open exchange session is required for Short Options MARKET orders."});
+    const rate=await serviceDb.rpc("consume_paper_margin_preview_slot",{
+      p_user_id:user.id,p_now_ms:Date.now(),p_min_interval_ms:5000
+    });
+    if(rate.error||rate.data!==true)
+      return res.status(429).set("Retry-After","5").json({error:"Please wait before submitting another Short Options order."});
+    const {token}=await getUpstoxAccessToken(user.id);
+    const {quote}=await getQuote(token,instrumentKey);
+    const normalized=normalizeProviderQuote(quote,instrumentKey,{maxAgeMs:15000});
+    const contract=validateDerivativeContract(instrument,{lots,pricePaise:normalized.pricePaise,now:Date.now()});
+    let openMarginPaise=0;
+    if(side==="SELL"){
+      const marginResponse=await fetchProvider("https://api.upstox.com/v2/charges/margin",{
+        method:"POST",headers:{Authorization:"Bearer "+token,Accept:"application/json","Content-Type":"application/json"},
+        body:JSON.stringify({instruments:[{instrument_key:instrumentKey,quantity:contract.quantity,
+          product,transaction_type:"SELL",price:normalized.pricePaise/100}]})
+      });
+      const marginPayload=await readProviderJson(marginResponse);
+      if(!marginResponse.ok)throw upstoxHttpError(marginResponse);
+      openMarginPaise=normalizeUpstoxMarginResponse(marginPayload,instrumentKey).requiredMarginPaise;
+      if(!Number.isSafeInteger(openMarginPaise)||openMarginPaise<1)
+        throw Object.assign(new Error("Fresh positive Upstox margin is required to open a short option."),{status:409});
+    }
+    const charges=calculateLongOptionTradeCharges({
+      grossPaise:contract.contractValuePaise,exchange:contract.exchange,side
+    });
+    const nowMs=Date.now();
+    if(nowMs-normalized.tradeTimeMs>15000||normalized.tradeTimeMs>nowMs)
+      return res.status(409).json({error:"Provider quote became stale before settlement; retry with a fresh quote."});
+    const {data:account,error:accountError}=await userDb.from("paper_accounts")
+      .select("cash_paise,reserved_cash_paise,reserved_margin_paise")
+      .eq("user_id",user.id).maybeSingle();
+    if(accountError||!account)return res.status(409).json({error:"Initialize your Paper Trading account before placing a Short Options order."});
+    const result=await serviceDb.rpc("execute_paper_short_option_market_order",{
+      p_user_id:user.id,p_order_id:orderId,p_idempotency_key:idempotencyKey,
+      p_request_fingerprint:fingerprint,p_instrument_key:instrumentKey,
+      p_trading_symbol:instrument.trading_symbol,p_exchange:contract.exchange,
+      p_segment:contract.segment,p_instrument_type:contract.instrumentType,
+      p_expiry:contract.expiry,p_strike_price:instrument.strike_price,
+      p_lot_size:contract.lotSize,p_lots:lots,p_side:side,
+      p_execution_price_paise:normalized.pricePaise,p_open_margin_paise:openMarginPaise,
+      p_charges_paise:charges.totalChargesPaise,p_quote_timestamp_ms:normalized.tradeTimeMs,
+      p_now_ms:nowMs,p_product:product
+    });
+    if(result.error)throw Object.assign(new Error(result.error.message||"Short Options settlement was rejected."),
+      {status:["22023","22003","23514","23505","P0002"].includes(result.error.code)?409:503,code:result.error.code});
+    const settled=result.data||{};
+    const order=settled.order||{};
+    res.set("Cache-Control","private, no-store").status(settled.idempotent_replay?200:201).json({
+      orderId:order.order_id||orderId,tradingSymbol:instrument.trading_symbol,instrumentKey,
+      instrumentType:contract.instrumentType,expiry:contract.expiry,strikePrice:instrument.strike_price,
+      side,product,quantity:contract.quantity,lots,lotSize:contract.lotSize,
+      executionPricePaise:normalized.pricePaise,grossPaise:order.gross_paise??contract.contractValuePaise,
+      chargesPaise:order.charges_paise??charges.totalChargesPaise,
+      cashDeltaPaise:order.cash_delta_paise??null,cashPaise:settled.cash_paise??null,
+      reservedMarginPaise:settled.reserved_margin_paise??null,
+      marginAddedPaise:order.margin_added_paise??0,marginReleasedPaise:order.margin_released_paise??0,
+      realizedPnlPaise:settled.order_realized_pnl_paise??order.realized_pnl_paise??0,
+      quoteTimestampMs:normalized.tradeTimeMs,idempotentReplay:settled.idempotent_replay===true,
+      status:order.status||"FILLED",simulationOnly:true
+    });
+  }catch(error){sendError(res,error,"Short Options MARKET order could not be completed.");}
+});
 app.post("/paper/derivative/limit-orders",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req);
@@ -1082,40 +1230,139 @@ app.get("/paper/derivative/orders",async(req,res)=>{
     res.set("Cache-Control","private, no-store").json({orders,simulationOnly:true,excludesCharges:false});
   }catch(error){sendError(res,error,"Derivative order history could not be loaded.");}
 });
+app.get("/paper/derivative/short-orders",async(req,res)=>{
+  try{
+    const {user,userDb}=await auth(req),raw=String(req.query.limit??"100");
+    if(!/^\d+$/.test(raw)||Number(raw)<1)return res.status(400).json({error:"Short Options history limit must be from 1 to 100."});
+    const {data,error}=await userDb.from("paper_short_option_orders").select("*")
+      .eq("user_id",user.id).order("created_at",{ascending:false}).limit(Math.min(Number(raw),100));
+    if(error){
+      if(isMissingShortOptionTable(error,"paper_short_option_orders")){
+        return res.set("Cache-Control","private, no-store").json({
+          orders:[],simulationOnly:true,includesCharges:true,migrationRequired:true,
+          availability:"short_options_ledger_migration_pending"
+        });
+      }
+      throw Object.assign(new Error("Short Options order history could not be loaded."),{status:503});
+    }
+    const orders=(data||[]).map(o=>({
+      id:o.order_id,tradingSymbol:o.trading_symbol,instrumentKey:o.instrument_key,
+      instrumentType:o.instrument_type,expiry:o.expiry,strikePrice:o.strike_price,
+      side:o.side,product:o.product??"D",quantity:o.quantity,lots:o.lots,lotSize:o.lot_size,
+      executionPricePaise:o.execution_price_paise,grossPaise:o.gross_paise,
+      chargesPaise:o.charges_paise??0,cashDeltaPaise:o.cash_delta_paise??0,
+      marginAddedPaise:o.margin_added_paise??0,marginReleasedPaise:o.margin_released_paise??0,
+      realizedPnlPaise:o.realized_pnl_paise??0,status:o.status,orderType:"MARKET",
+      simulationOnly:true,createdAt:o.created_at?Date.parse(o.created_at):null
+    }));
+    res.set("Cache-Control","private, no-store").json({orders,simulationOnly:true,includesCharges:true});
+  }catch(error){sendError(res,error,"Short Options order history could not be loaded.");}
+});
 app.get("/paper/derivatives/portfolio",async(req,res)=>{
   try{
     const {user,userDb}=await auth(req);
-    const [{data:account,error:accountError},{data:rows,error:positionError}]=await Promise.all([
+    const [{data:account,error:accountError},{data:rows,error:positionError},{data:shortRows,error:shortPositionError}]=await Promise.all([
       userDb.from("paper_accounts").select("cash_paise,realized_pnl_paise").eq("user_id",user.id).maybeSingle(),
-      userDb.from("paper_derivative_positions").select("*").eq("user_id",user.id)
+      userDb.from("paper_derivative_positions").select("*").eq("user_id",user.id),
+      userDb.from("paper_short_option_positions").select("*").eq("user_id",user.id)
     ]);
     if(accountError||!account)return res.status(404).json({error:"Indian paper account has not been initialized."});
-    if(positionError)throw Object.assign(new Error("Derivative positions could not be loaded."),{status:503});
-    const positions=(rows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise}));
-    if(!positions.length)return res.set("Cache-Control","private, no-store").json({positions:[],cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,realizedPnlPaise:account.realized_pnl_paise||0,valuationStatus:"no_open_positions",asOfMs:Date.now(),simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
+    if(positionError)throw Object.assign(new Error("Long Options positions could not be loaded."),{status:503});
+    const shortOptionsAvailable=!shortPositionError;
+    if(shortPositionError&&!isMissingShortOptionTable(shortPositionError,"paper_short_option_positions"))
+      throw Object.assign(new Error("Short Options positions could not be loaded."),{status:503});
+    // Keep Long Options valuation available while the separately reviewed Short Options ledger migration is pending.
+    const regularPositions=(rows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise,asset:"OPTIONS"}));
+    const shortPositions=(shortRows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:-p.short_quantity,averagePricePaise:p.average_entry_price_paise,asset:"SHORT_OPTIONS",product:p.product??"D",reservedMarginPaise:p.reserved_margin_paise,entryChargesPaise:p.entry_charges_paise}));
+    const positions=[...regularPositions,...shortPositions];
+    if(!positions.length)return res.set("Cache-Control","private, no-store").json({positions:[],cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,realizedPnlPaise:account.realized_pnl_paise||0,valuationStatus:"no_open_positions",asOfMs:Date.now(),simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true,shortOptionsAvailable,migrationRequired:!shortOptionsAvailable});
+    if(positions.length>50)throw Object.assign(new Error("Derivative portfolio contains more than 50 open positions; valuation stopped."),{status:409});
     await ensureInstrumentCacheAvailable();
     const instrumentByKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
-    const {token}=await getUpstoxAccessToken(user.id),keys=positions.map(p=>p.instrumentKey);
+    const {token}=await getUpstoxAccessToken(user.id),keys=[...new Set(positions.map(p=>p.instrumentKey))];
     const upstream=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
     const payload=await readProviderJson(upstream);
     if(!upstream.ok)throw upstoxHttpError(upstream);
     const quotes=[];
-    for(const p of positions){
-      const entry=findMarketQuoteEntry(payload,p.instrumentKey);
-      const q=normalizeProviderQuote(entry,p.instrumentKey,{maxAgeMs:15000});
-      quotes.push({instrumentKey:p.instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
+    for(const instrumentKey of keys){
+      const entry=findMarketQuoteEntry(payload,instrumentKey);
+      const q=normalizeProviderQuote(entry,instrumentKey,{maxAgeMs:15000});
+      quotes.push({instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
     }
-    const valuation=calculateDerivativePortfolio({positions,quotes,now:Date.now()});
-    const enrichedPositions=valuation.positions.map(position=>{
+    const now=Date.now();
+    const marginSnapshots=shortPositions.map(position=>({
+      instrumentKey:position.instrumentKey,requiredMarginPaise:position.reservedMarginPaise,
+      observedAtMs:now,source:"paper_short_option_ledger_reserved_margin"
+    }));
+    const valuation=calculateDerivativePortfolio({positions,quotes,marginSnapshots,now});
+    const enrichedPositions=valuation.positions.map((position,index)=>{
       const instrument=instrumentByKey.get(position.instrumentKey);
-      return {...position,
+      const source=positions[index];
+      return {...position,asset:source?.asset||"OPTIONS",product:source?.product??null,
         tradingSymbol:instrument?.trading_symbol||instrument?.name||position.instrumentKey,
         exchange:instrument?.exchange||null,expiry:instrument?.expiry??null,
-        strikePrice:instrument?.strike_price??null,lotSize:instrument?.lot_size??null
+        strikePrice:instrument?.strike_price??null,lotSize:instrument?.lot_size??null,
+        reservedMarginPaise:source?.reservedMarginPaise??position.requiredMarginPaise??0
       };
     });
-    res.set("Cache-Control","private, no-store").json({...valuation,positions:enrichedPositions,asOfMs:Date.now(),cashPaise:account.cash_paise,realizedPnlPaise:account.realized_pnl_paise||0,simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
+    res.set("Cache-Control","private, no-store").json({...valuation,positions:enrichedPositions,asOfMs:Date.now(),cashPaise:account.cash_paise,realizedPnlPaise:account.realized_pnl_paise||0,simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true,shortOptionsAvailable,migrationRequired:!shortOptionsAvailable});
   }catch(error){sendError(res,error,"Derivative portfolio valuation could not be loaded.");}
+});
+
+// Official Indian index instruments and private per-user live quote snapshots.
+const INDEX_TICKER_GROUPS=[
+  {id:"NIFTY",label:"NIFTY 50",exchange:"NSE",aliases:["NIFTY","NIFTY 50"]},
+  {id:"BANKNIFTY",label:"BANK NIFTY",exchange:"NSE",aliases:["BANKNIFTY","NIFTY BANK"]},
+  {id:"SENSEX",label:"SENSEX",exchange:"BSE",aliases:["SENSEX","BSE SENSEX"]},
+  {id:"BANKEX",label:"BANKEX",exchange:"BSE",aliases:["BANKEX","BSE BANKEX"]},
+  {id:"MIDCAP",label:"NIFTY MIDCAP",exchange:"NSE",aliases:["MIDCPNIFTY","NIFTY MID SELECT","NIFTY MIDCAP SELECT","NIFTY MIDCAP 50"]}
+];
+app.get("/index-ticker/instruments",async(req,res)=>{
+  try{
+    const {user}=await auth(req);
+    if(!instrumentCache.length||Date.now()-instrumentCacheUpdatedAt>6*60*60*1000)await refreshInstrumentCache();
+    const instruments=INDEX_TICKER_GROUPS.map(group=>{
+      const wanted=new Set(group.aliases.map(x=>x.replace(/[^A-Z0-9]/g,"")));
+      const match=instrumentCache.find(item=>{
+        if(item.instrument_type!=="INDEX"||item.exchange!==group.exchange||!/^((NSE|BSE)_INDEX)$/.test(String(item.segment||"")))return false;
+        const candidates=[item.trading_symbol,item.name].filter(Boolean).map(x=>String(x).toUpperCase().replace(/[^A-Z0-9]/g,""));
+        return candidates.some(x=>wanted.has(x));
+      });
+      return match?{id:group.id,label:group.label,instrumentKey:match.instrument_key,exchange:group.exchange}:null;
+    }).filter(Boolean);
+    res.set("Cache-Control","private, no-store").json({instruments,source:"official_upstox_instrument_master",updatedAt:instrumentCacheUpdatedAt});
+  }catch(error){sendError(res,error,"Official index instruments could not be loaded.");}
+});
+app.post("/index-ticker/quotes",async(req,res)=>{
+  try{
+    const {user}=await auth(req),keys=req.body?.instrumentKeys;
+    if(!Array.isArray(keys)||keys.length<1||keys.length>5||keys.some(x=>typeof x!=="string")||new Set(keys).size!==keys.length)
+      return res.status(400).json({error:"Provide one to five unique official index instrument keys."});
+    if(!instrumentCache.length||Date.now()-instrumentCacheUpdatedAt>6*60*60*1000)await refreshInstrumentCache();
+    const approved=new Map(INDEX_TICKER_GROUPS.map(group=>[group.id,group]));
+    const instruments=keys.map(key=>{
+      const item=instrumentCache.find(x=>x.instrument_key===key&&x.instrument_type==="INDEX"&&["NSE_INDEX","BSE_INDEX"].includes(x.segment));
+      const group=INDEX_TICKER_GROUPS.find(g=>item&&g.exchange===item.exchange&&g.aliases.some(a=>[item.trading_symbol,item.name].filter(Boolean).some(v=>String(v).toUpperCase().replace(/[^A-Z0-9]/g,"")===a.replace(/[^A-Z0-9]/g,""))));
+      if(!item||!group||!approved.has(group.id))throw Object.assign(new Error("An index instrument is not in the official approved ticker list."),{status:400});
+      return {key,item,group};
+    });
+    const {token}=await getUpstoxAccessToken(user.id);
+    const url="https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")});
+    const response=await fetchProvider(url,{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
+    const payload=await readProviderJson(response);
+    if(!response.ok)throw upstoxHttpError(response,{payload});
+    const now=Date.now();
+    const quotes=instruments.map(({key,item,group})=>{
+      const entry=findMarketQuoteEntry(payload,key);
+      let normalized=null;try{normalized=normalizeProviderQuote(entry,key,{now,maxAgeMs:15000});}catch(_){}
+      const change=Number(entry?.net_change),last=normalized?normalized.pricePaise/100:null;
+      const previous=last!==null&&Number.isFinite(change)?last-change:null;
+      return {id:group.id,label:group.label,instrumentKey:key,lastPrice:last,netChange:normalized&&Number.isFinite(change)?change:null,
+        changePercent:normalized&&previous>0?(change/previous)*100:null,quoteAgeMs:normalized?.quoteAgeMs??null,
+        tradeTimeMs:normalized?.tradeTimeMs??null,status:normalized?"fresh":"stale_or_unavailable"};
+    });
+    res.set("Cache-Control","private, no-store").json({quotes,asOf:now,source:"per_user_upstox_quote",status:quotes.every(x=>x.status==="fresh")?"fresh":"partial_stale"});
+  }catch(error){sendError(res,error,"Live index quotes could not be loaded.");}
 });
 
 app.get("/watchlist/quotes",async(req,res)=>{
@@ -1669,6 +1916,7 @@ async function start(){
     attestor:createInstrumentMasterArtifactAttestor({
       verifySourceArtifact:createOfficialOriginAndPayloadVerifier(),
     }),
+    angelOneLoader:downloadAndIngestAngelOneInstrumentMaster,
   });
   resolveUserBrokerSessionEntitlement=createUserBrokerSessionEntitlementResolver({serviceDb,env:process.env});
   marketFeedFanout=createAuthenticatedMarketFeedFanout({

@@ -40,7 +40,8 @@ function parseUpstoxInstrumentMaster(payload){
   if(record.instrumentType!=="INDEX"&&(lotSize===null||tickSize===null)) fail("upstox","Upstox tradable instrument has invalid lot_size or tick_size.");
   return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.name)||null,
    lotSize,tickSize,expiryMs:nonNegativeNumber(row.expiry),strikePrice:nonNegativeNumber(row.strike_price),
-   underlyingSymbol:text(row.underlying_symbol)||null,underlyingKey:text(row.underlying_key)||null});
+   underlyingSymbol:text(row.underlying_symbol)||null,underlyingKey:text(row.underlying_key)||null,
+   underlyingType:text(row.underlying_type).toUpperCase()||null});
  }));
 }
 
@@ -56,18 +57,21 @@ function parseAngelOneInstrumentMaster(payload){
   const segment=text(row.exch_seg).toUpperCase();
   const exchange=segment.startsWith("NSE")||segment.startsWith("NCD")||["NFO","CDS"].includes(segment)?"NSE":segment.startsWith("BSE")||["BFO","BCD"].includes(segment)?"BSE":segment.startsWith("MCX")?"MCX":null;
   const canonicalSegments={
-   NSE_CM:"NSE_EQ",NFO:"NSE_FO",CDS:"NCD_FO",NCD_FO:"NCD_FO",
-   BSE_CM:"BSE_EQ",BFO:"BSE_FO",BCD:"BCD_FO",MCX_FO:"MCX_COM"
+   NSE_CM:"NSE_EQ",NSE:"NSE_EQ",NFO:"NSE_FO",CDS:"NCD_FO",NCD_FO:"NCD_FO",
+   BSE_CM:"BSE_EQ",BSE:"BSE_EQ",BFO:"BSE_FO",BCD:"BCD_FO",MCX_FO:"MCX_COM"
   };
-  const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,canonicalSegments[segment]||"",segment,text(row.instrumenttype)||"UNKNOWN",row);
+  const providerType=text(row.instrumenttype).toUpperCase();
+  const indexRow=providerType==="AMXIDX"||segment==="NSE_INDEX"||segment==="BSE_INDEX";
+  const canonicalSegment=indexRow?(exchange==="NSE"?"NSE_INDEX":exchange==="BSE"?"BSE_INDEX":""):canonicalSegments[segment]||"";
+  const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,canonicalSegment,segment,providerType||"UNKNOWN",row);
   const lotSize=positiveNumber(row.lotsize);
   const rawTick=positiveNumber(row.tick_size);
   const rawStrike=text(row.strike);
   const noStrike=row.strike===-1||rawStrike==="-1.000000"||rawStrike==="-1";
   const strike=noStrike?null:nonNegativeNumber(row.strike);
-  if(lotSize===null||rawTick===null||(!noStrike&&strike===null)) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
+  if((!indexRow&&lotSize===null)||(!indexRow&&rawTick===null)||(!indexRow&&!noStrike&&strike===null)) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
   return Object.freeze({...record,name:text(row.name)||null,underlyingSymbol:text(row.name)||null,expiry:text(row.expiry)||null,
-   lotSize,tickSize:rawTick/100,strikePrice:strike===null?null:strike/100,
+   lotSize:indexRow?null:lotSize,tickSize:indexRow?(rawTick===null?null:rawTick/100):rawTick/100,strikePrice:strike===null?null:strike/100,
    optionType:/((?:CE|PE))$/.exec(text(row.symbol))?.[1]||null});
  }));
 }
@@ -93,13 +97,15 @@ function parseFyersInstrumentMaster(payload){
    BSE:{"10":"BSE_EQ","11":"BSE_FO"},
    MCX:{"20":"MCX_COM"}
   };
-  const segment=segmentMaps[exchange]?.[providerSegment]||"";
+  const baseSegment=segmentMaps[exchange]?.[providerSegment]||"";
+  const typeCode=String(row.exInstType??"");
+  const segment=baseSegment.endsWith("_EQ")&&typeCode==="10"?(exchange==="NSE"?"NSE_INDEX":"BSE_INDEX"):baseSegment;
   const instrumentType=String(row.exInstType??"UNKNOWN");
   const record=commonRecord("fyers",text(row.fyToken),ticker,exchange,segment,providerSegment,instrumentType,row);
   const lotSize=positiveNumber(row.minLotSize);
   const tickSize=positiveNumber(row.tickSize);
   const tradeStatus=row.tradeStatus===undefined||row.tradeStatus===""?null:Number(row.tradeStatus);
-  if(row.exInstType!==0&&(lotSize===null||tickSize===null)) fail("fyers","FYERS tradable instrument has invalid minLotSize or tickSize.");
+  if(typeCode!=="10"&&(lotSize===null||tickSize===null)) fail("fyers","FYERS tradable instrument has invalid minLotSize or tickSize.");
   if(tradeStatus!==null&&![0,1].includes(tradeStatus)) fail("fyers","FYERS tradeStatus must be 0, 1 or absent.");
   return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.symDetails)||text(row.exSymName)||null,
    lotSize,tickSize,expiryTimestamp:nonNegativeNumber(row.expiryDate),strikePrice:nonNegativeNumber(row.strikePrice),
