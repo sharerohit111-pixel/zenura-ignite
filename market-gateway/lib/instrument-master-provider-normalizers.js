@@ -56,7 +56,8 @@ function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map()}={}){
  let instrumentType;
  if(equity&&row.instrumentType!=="INDEX") instrumentType="EQUITY";
  else if(derivative&&["CE","PE"].includes(row.instrumentType)) instrumentType="OPTION";
- else if(derivative&&["FUT","FUTIDX","FUTSTK","FUTCOM"].includes(row.instrumentType)) instrumentType="FUTURE";
+ else if(derivative&&["FUT","FUTSTK"].includes(row.instrumentType)) instrumentType="FUTURE";
+ else if(derivative&&row.instrumentType==="FUTIDX") fail(provider,"Index futures require a separately validated canonical index identity and are not admitted by the equity-underlying model.");
  else fail(provider,"Upstox instrument type or segment is outside the supported NSE/BSE equity and F&O identity model.");
  const tickSizePaise=paise(row.tickSize,"Upstox tick_size",provider,{alreadyPaise:true});
  let underlyingInstrumentId,expiryDate,strikePricePaise;
@@ -78,6 +79,7 @@ function normalizeFyersInstrument(row,{underlyingByProviderKey=new Map()}={}){
  const equity=["NSE_EQ","BSE_EQ"].includes(row.segment);
  const derivative=["NSE_FO","BSE_FO"].includes(row.segment);
  let instrumentType;
+ if(derivative&&/^(?:OPTIDX|FUTIDX)$/.test(row.instrumentType||"")) fail(provider,"Index derivatives require a separately validated canonical index identity and are not admitted by the equity-underlying model.");
  if(equity) instrumentType="EQUITY";
  else if(derivative&&["CE","PE"].includes(row.optionType)) instrumentType="OPTION";
  else if(derivative&&row.optionType==="XX") instrumentType="FUTURE";
