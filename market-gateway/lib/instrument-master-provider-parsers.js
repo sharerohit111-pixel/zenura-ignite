@@ -59,15 +59,18 @@ function parseAngelOneInstrumentMaster(payload){
    NSE_CM:"NSE_EQ",NSE:"NSE_EQ",NFO:"NSE_FO",CDS:"NCD_FO",NCD_FO:"NCD_FO",
    BSE_CM:"BSE_EQ",BSE:"BSE_EQ",BFO:"BSE_FO",BCD:"BCD_FO",MCX_FO:"MCX_COM"
   };
-  const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,canonicalSegments[segment]||"",segment,text(row.instrumenttype)||"UNKNOWN",row);
+  const providerType=text(row.instrumenttype).toUpperCase();
+  const indexRow=providerType==="AMXIDX"||segment==="NSE_INDEX"||segment==="BSE_INDEX";
+  const canonicalSegment=indexRow?(exchange==="NSE"?"NSE_INDEX":exchange==="BSE"?"BSE_INDEX":""):canonicalSegments[segment]||"";
+  const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,canonicalSegment,segment,providerType||"UNKNOWN",row);
   const lotSize=positiveNumber(row.lotsize);
   const rawTick=positiveNumber(row.tick_size);
   const rawStrike=text(row.strike);
   const noStrike=row.strike===-1||rawStrike==="-1.000000"||rawStrike==="-1";
   const strike=noStrike?null:nonNegativeNumber(row.strike);
-  if(lotSize===null||rawTick===null||(!noStrike&&strike===null)) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
+  if((!indexRow&&lotSize===null)||(!indexRow&&rawTick===null)||(!indexRow&&!noStrike&&strike===null)) fail("angel_one","Angel One instrument has invalid lotsize, tick_size or strike.");
   return Object.freeze({...record,name:text(row.name)||null,underlyingSymbol:text(row.name)||null,expiry:text(row.expiry)||null,
-   lotSize,tickSize:rawTick/100,strikePrice:strike===null?null:strike/100,
+   lotSize:indexRow?null:lotSize,tickSize:indexRow?(rawTick===null?null:rawTick/100):rawTick/100,strikePrice:strike===null?null:strike/100,
    optionType:/((?:CE|PE))$/.exec(text(row.symbol))?.[1]||null});
  }));
 }
