@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 const {parseUpstoxInstrumentMaster,parseAngelOneInstrumentMaster,parseFyersInstrumentMaster}=require("../lib/instrument-master-provider-parsers");
 const {
  normalizeUpstoxInstrument,normalizeUpstoxInstrumentMaster,normalizeAngelOneInstrument,normalizeFyersInstrument,
- buildProviderUnderlyingIndex
+ buildProviderUnderlyingIndex,buildAngelOneReferenceIndexes
 }=require("../lib/instrument-master-provider-normalizers");
 
 const expiryMs=Date.parse("2026-12-31T23:59:59Z");
@@ -100,4 +100,27 @@ test("Upstox complete-master normalizer fails closed when a derivative underlyin
   {segment:"NSE_FO",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|10002",lot_size:250,tick_size:5,trading_symbol:"RELIANCE 1500 CE 31 DEC 26",expiry:expiryMs,strike_price:1500,underlying_key:"missing"}
  ]);
  assert.throws(()=>normalizeUpstoxInstrumentMaster([equity,option]),/no verified canonical instrument mapping/);
+});
+
+
+test("Angel One crosswalk resolves exact aliases and excludes ambiguous canonical symbols",()=>{
+ const references=buildAngelOneReferenceIndexes([
+  {instrumentType:"EQUITY",exchange:"NSE",isin, instrumentId:"EQ:NSE:"+isin,symbol:"RELIANCE",providerSymbol:"NSE:RELIANCE-EQ"},
+  {instrumentType:"EQUITY",exchange:"BSE",isin, instrumentId:"EQ:BSE:"+isin,symbol:"RELIANCE",providerSymbol:"BSE:RELIANCE-EQ"},
+  {instrumentType:"EQUITY",exchange:"NSE",isin:"INE111A01017",instrumentId:"EQ:NSE:INE111A01017",symbol:"DUPLICATE",providerSymbol:"NSE:DUPLICATE-EQ"},
+  {instrumentType:"EQUITY",exchange:"NSE",isin:"INE222A01018",instrumentId:"EQ:NSE:INE222A01018",symbol:"DUPLICATE",providerSymbol:"NSE:DUPLICATE-EQ"}
+ ]);
+ assert.equal(references.isinBySymbol.get("NSE:RELIANCE"),isin);
+ assert.equal(references.isinBySymbol.get("BSE:RELIANCE"),isin);
+ assert.equal(references.isinBySymbol.has("NSE:DUPLICATE"),false);
+ assert.equal(references.underlyingBySymbol.get("NSE:RELIANCE"),"EQ:NSE:"+isin);
+ assert.deepEqual(references.ambiguousAliases,["NSE:DUPLICATE"]);
+ const [angelEquity]=parseAngelOneInstrumentMaster([
+  {token:"2885",symbol:"RELIANCE-EQ",name:"RELIANCE",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"",exch_seg:"nse_cm",tick_size:"5.000000"}
+ ]);
+ const normalized=normalizeAngelOneInstrument(angelEquity,references);
+ assert.equal(normalized.instrumentId,"EQ:NSE:"+isin);
+ assert.throws(()=>normalizeAngelOneInstrument(angelEquity,{
+  isinBySymbol:new Map(),underlyingBySymbol:new Map()
+ }),/separately verified exchange ISIN mapping/);
 });
