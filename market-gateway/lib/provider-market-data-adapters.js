@@ -242,7 +242,7 @@ function createAngelOneMarketDataAdapter({ client, resolveInstrument, attestor, 
         timestampMs, sourceSequence:"angelone:"+entry.symbolToken+":"+timestampMs, bids, asks };
     },
     async getCandles(args) {
-      const native=requireNativeInstrument(await resolveInstrument(args), "angelone", args);
+      const native=requireNativeInstrument(await resolveInstrument(args), "angelone", args, now());
       const payload=await client.getCandles({ ...args, exchange:native.exchange, symbolToken:native.symbolToken });
       if (!payload || payload.status!==true || !Array.isArray(payload.data)) fail("Angel One historical candle response is unsuccessful.");
       return { providerId:"angelone", instrumentId:args.instrumentId, exchange:args.exchange,
