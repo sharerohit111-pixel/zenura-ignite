@@ -225,12 +225,14 @@
     const dialog=ensureDerivativeExitDialog(),p={...position};
     if(!Number.isSafeInteger(p.lotSize)||p.lotSize<1||!Number.isSafeInteger(p.availableExitQuantity)||p.availableExitQuantity<p.lotSize){return;}
     derivativeExitPosition=p;
+    const limitRadio=dialog.querySelector('[value="LIMIT"]'),limitLabel=limitRadio.closest('label');
+    limitRadio.disabled=p.exchange!=='NSE';limitLabel.title=p.exchange==='NSE'?'NSE Options LIMIT':'Options LIMIT is currently supported only for NSE contracts';
     dialog.querySelector('.derivative-exit-contract').textContent=p.tradingSymbol||p.instrumentKey;
     dialog.querySelector('.derivative-exit-summary').textContent='Open: '+p.netQuantity+' units · Reserved: '+(p.reservedQuantity||0)+' · Available to exit: '+p.availableExitQuantity;
     const qty=dialog.querySelector('.derivative-exit-quantity');qty.min=String(p.lotSize);qty.max=String(p.availableExitQuantity);qty.step=String(p.lotSize);qty.value=String(Math.min(Math.abs(p.netQuantity),p.availableExitQuantity)-(Math.min(Math.abs(p.netQuantity),p.availableExitQuantity)%p.lotSize));
     dialog.querySelector('.derivative-exit-limit-price').value='';
     dialog.querySelector('.derivative-exit-status').textContent='';
-    dialog.querySelector('.derivative-exit-hint').textContent='Available: '+p.availableExitQuantity+' units · Lot size: '+p.lotSize+' · Quantity must be a multiple of '+p.lotSize+'.';
+    dialog.querySelector('.derivative-exit-hint').textContent='Available: '+p.availableExitQuantity+' units · Lot size: '+p.lotSize+' · Quantity must be a multiple of '+p.lotSize+'.'+(p.exchange==='NSE'?'':' LIMIT Exit is currently available for NSE Options only.');
     dialog.querySelector('[value="MARKET"]').checked=true;dialog.querySelector('.derivative-exit-limit-field').hidden=true;
     dialog.querySelector('.derivative-exit-limit-price').required=false;
     dialog.showModal();
