@@ -3,16 +3,19 @@
 const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster } = require("./instrument-master-download");
 const {
   downloadApprovedUpstoxInstrumentMasterArtifact,
+  downloadApprovedAngelOneInstrumentMasterArtifact,
   downloadApprovedFyersInstrumentMasterArtifact,
 } = require("./instrument-master-download");
-const { parseUpstoxInstrumentMaster } = require("./instrument-master-provider-parsers");
+const { parseUpstoxInstrumentMaster, parseAngelOneInstrumentMaster } = require("./instrument-master-provider-parsers");
 const {
   normalizeUpstoxInstrumentMaster,
   normalizeFyersInstrument,
   buildProviderUnderlyingIndex,
+  buildAngelOneReferenceIndexes,
+  normalizeAngelOneInstrument,
 } = require("./instrument-master-provider-normalizers");
 const { parseFyersInstrumentMaster } = require("./instrument-master-provider-parsers");
-const { FYERS_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
+const { FYERS_INSTRUMENT_MASTER_URLS, ANGEL_ONE_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
 
 const FYERS_SUPPORTED_MASTER_SOURCES = Object.freeze({
   nseEquity: "https://public.fyers.in/sym_details/NSE_CM_sym_master.json",
@@ -241,8 +244,61 @@ async function downloadAndIngestFyersInstrumentMasters({
   });
 }
 
+
+/**
+ * Angel One has no ISIN in its scrip master. Its rows are therefore joined
+ * only against separately attested Upstox/FYERS cash equities. Ambiguous
+ * aliases and derivatives without a unique equity underlying are excluded.
+ */
+async function ingestCapturedAngelOneInstrumentMasterArtifact({
+ artifact,attestor,sourceVersion,sourceDate,ingestionId,referenceSnapshots,now=()=>Date.now(),
+}={}){
+ if(!Array.isArray(referenceSnapshots)||referenceSnapshots.length===0)
+  fail("Angel One ingestion requires separately attested canonical reference snapshots.");
+ const references=referenceSnapshots.flatMap(snapshot=>
+  snapshot?.instruments?.filter(item=>item?.instrumentType==="EQUITY")||[]);
+ if(references.length===0)fail("Angel One ingestion has no attested canonical cash-equity references.");
+ const indexes=buildAngelOneReferenceIndexes(references);
+ return ingestCapturedInstrumentMasterArtifact({
+  artifact,attestor,providerId:"angel_one",sourceVersion,sourceDate,ingestionId,now,
+  normalizeInstruments:payload=>{
+   const parsed=parseAngelOneInstrumentMaster(payload);
+   const supported=parsed.filter(row=>["NSE_EQ","BSE_EQ","NSE_FO","BSE_FO"].includes(row.segment));
+   const normalized=[];
+   for(const row of supported){
+    try{
+     if(row.segment.endsWith("_EQ"))normalized.push(normalizeAngelOneInstrument(row,indexes));
+     else{
+      const alias=row.exchange+":"+String(row.underlyingSymbol||row.name||"").trim().toUpperCase().replace(/^(?:NSE|BSE):/,"").replace(/-EQ$/,"").replace(/[^A-Z0-9]/g,"");
+      if(indexes.underlyingBySymbol.has(alias))normalized.push(normalizeAngelOneInstrument(row,indexes));
+     }
+    }catch(error){
+     if(error?.code==="instrument_master_provider_normalization_rejected")continue;
+     throw error;
+    }
+   }
+   return normalized;
+  },
+ });
+}
+
+async function downloadAndIngestAngelOneInstrumentMaster({
+ attestor,sourceVersion,sourceDate,ingestionId,referenceSnapshots,lookupAll,now=()=>Date.now(),
+ maxCompressedBytes,maxDecompressedBytes,timeoutMs,dnsTimeoutMs,
+}={}){
+ const sourceUrl=ANGEL_ONE_INSTRUMENT_MASTER_URLS[0];
+ const artifact=await downloadApprovedAngelOneInstrumentMasterArtifact(sourceUrl,{
+  lookupAll,now,maxCompressedBytes,maxDecompressedBytes,timeoutMs,dnsTimeoutMs
+ });
+ return ingestCapturedAngelOneInstrumentMasterArtifact({
+  artifact,attestor,sourceVersion,sourceDate,ingestionId,referenceSnapshots,now
+ });
+}
+
 module.exports = {
   ingestCapturedInstrumentMasterArtifact,
+  ingestCapturedAngelOneInstrumentMasterArtifact,
+  downloadAndIngestAngelOneInstrumentMaster,
   downloadAndIngestUpstoxInstrumentMaster,
   ingestCapturedFyersInstrumentMasterArtifacts,
   downloadAndIngestFyersInstrumentMasters,
