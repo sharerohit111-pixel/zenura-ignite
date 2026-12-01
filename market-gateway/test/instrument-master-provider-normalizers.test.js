@@ -191,7 +191,7 @@ test("Upstox complete master resolves index futures and options only through exc
   {segment:"BSE_FO",name:"SENSEX",exchange:"BSE",instrument_type:"FUTIDX",instrument_key:"BSE_FO|SENSEX-FUT",lot_size:10,tick_size:5,trading_symbol:"SENSEX FUT",expiry:expiryMs,underlying_key:"BSE_INDEX|SENSEX"}
  ]);
  const normalized=normalizeUpstoxInstrumentMaster(rows);
- assert.deepEqual(normalized.filter(x=>x.instrumentType==="INDEX").map(x=>x.instrumentId),["IDX:BSE:SENSEX","IDX:NSE:NIFTY50","IDX:NSE:NIFTYBANK"]);
+ assert.deepEqual(normalized.filter(x=>x.instrumentType==="INDEX").map(x=>x.instrumentId).sort(),["IDX:BSE:SENSEX","IDX:NSE:NIFTY50","IDX:NSE:NIFTYBANK"]);
  const derivatives=normalized.filter(x=>x.instrumentType==="FUTURE"||x.instrumentType==="OPTION");
  assert.ok(derivatives.every(x=>x.underlyingInstrumentId.startsWith("IDX:")));
  assert.ok(derivatives.some(x=>x.instrumentId.startsWith("OPT:NSE:NSE_FO:IDX:NSE:NIFTYBANK:")));
