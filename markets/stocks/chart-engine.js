@@ -234,7 +234,8 @@
     const days=period.days;
     const to=type==="forward"&&timestamp?dateFromTimestamp(timestamp,-1):localDate();
     const from=type==="forward"&&timestamp?dateFromTimestamp(timestamp,-days):type==="backward"&&timestamp?dateFromTimestamp(timestamp,0):localDate(-days);
-    const cacheKey=[current.instrument.instrument_key,current.timeframe,type,timestamp||"latest",from,to].join("|");
+    const broker=typeof current.getBrokerProvider==="function"?current.getBrokerProvider():"upstox";
+    const cacheKey=[broker,current.instrument.instrument_key,current.timeframe,type,timestamp||"latest",from,to].join("|");
     const cached=candleCache.get(cacheKey);
     if(cached&&cached.expiresAt>Date.now()){
       candleCache.delete(cacheKey);candleCache.set(cacheKey,cached);
@@ -247,7 +248,6 @@
     if(cached)candleCache.delete(cacheKey);
     const token=await current.getAccessToken();
     if(context!==current)return callback([],{forward:false,backward:false});
-    const broker=typeof current.getBrokerProvider==="function"?current.getBrokerProvider():"upstox";
     let url,rows;
     if(broker==="fyers"||broker==="angelone"){
       const canonical=current.instrument.canonicalInstrumentId;
