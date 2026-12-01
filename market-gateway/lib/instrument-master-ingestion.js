@@ -172,10 +172,10 @@ async function ingestCapturedFyersInstrumentMasterArtifacts({
 
   const cashResults = await Promise.all([
     ingestOne("nseEquity", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => row.segment === "NSE_EQ" && row.isin && row.instrumentType === "0")
+      .filter(row => (row.segment === "NSE_EQ" && row.isin && row.instrumentType === "0") || (row.segment === "NSE_INDEX" && row.instrumentType === "10"))
       .map(row => normalizeFyersInstrument(row))),
     ingestOne("bseEquity", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => row.segment === "BSE_EQ" && row.isin && row.instrumentType === "0")
+      .filter(row => (row.segment === "BSE_EQ" && row.isin && row.instrumentType === "0") || (row.segment === "BSE_INDEX" && row.instrumentType === "10"))
       .map(row => normalizeFyersInstrument(row))),
   ]);
   const cashInstruments = cashResults.flatMap(result => result.instruments);
