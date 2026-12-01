@@ -140,7 +140,23 @@
   });
   const watchRefresh=document.getElementById('watchlist-refresh');
   watchRefresh.addEventListener('click',loadWatchlistQuotes);
-  const paperProductMode=document.getElementById('paper-product-mode'),paperCash=document.getElementById('paper-cash'),paperRealized=document.getElementById('paper-realized'),paperAccountStatus=document.getElementById('paper-account-status'),paperOrderStatus=document.getElementById('paper-order-status'),paperQuantity=document.getElementById('paper-quantity'),paperBuy=document.getElementById('paper-buy'),paperSell=document.getElementById('paper-sell');
+  const paperProductMode=document.getElementById('paper-product-mode'),paperOrderTypeButtons=[...document.querySelectorAll('[data-order-type]')],paperLimitPrice=document.getElementById('paper-limit-price'),paperLimitNotice=document.getElementById('limit-api-notice'),paperCash=document.getElementById('paper-cash'),paperRealized=document.getElementById('paper-realized'),paperAccountStatus=document.getElementById('paper-account-status'),paperOrderStatus=document.getElementById('paper-order-status'),paperQuantity=document.getElementById('paper-quantity'),paperBuy=document.getElementById('paper-buy'),paperSell=document.getElementById('paper-sell');
+  let activePaperOrderType='MARKET';
+  function setPaperOrderType(type){
+    activePaperOrderType=type==='LIMIT'?'LIMIT':'MARKET';
+    paperOrderTypeButtons.forEach(button=>{const active=button.dataset.orderType===activePaperOrderType;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
+    if(paperLimitPrice){paperLimitPrice.disabled=activePaperOrderType!=='LIMIT';paperLimitPrice.closest('label')?.toggleAttribute('hidden',activePaperOrderType!=='LIMIT');}
+    if(paperLimitNotice){const intraday=paperProductMode?.value==='INTRADAY';const intradayLimit=activePaperOrderType==='LIMIT'&&intraday;paperLimitNotice.hidden=activePaperOrderType!=='LIMIT';paperLimitNotice.textContent=intradayLimit?'Intraday LIMIT orders are not enabled yet. Choose Delivery LIMIT or Intraday MARKET.':'LIMIT orders are accepted as pending DELIVERY paper orders. Automatic execution is currently disabled; they will not fill until a separately approved worker is enabled.';}
+  }
+  paperOrderTypeButtons.forEach(button=>button.addEventListener('click',()=>setPaperOrderType(button.dataset.orderType)));
+  paperProductMode?.addEventListener('change',()=>setPaperOrderType(activePaperOrderType));
+  function isIndianMarketSessionOpen(){
+    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+    const value=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+    const day=value.weekday,minutes=Number(value.hour)*60+Number(value.minute);
+    return !['Sat','Sun'].includes(day)&&minutes>=555&&minutes<930;
+  }
+
   function inrPaise(value){const amount=Number(value||0)/100,formatted=Math.abs(amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});return amount<0?'-₹'+formatted:'₹'+formatted;}
   let paperAccountRequest=0;
   async function loadPaperAccount(){
@@ -385,13 +401,20 @@
   paperRefresh.addEventListener('click',refreshPaperViews);
 
   let paperOrderSubmitting=false,paperOrderSubmitSeq=0;
+  function isCashEquityInstrument(item){
+    if(!item)return false;
+    const segment=String(item.segment||item.instrument_key||'').split('|')[0].toUpperCase();
+    const type=String(item.instrument_type||'').toUpperCase();
+    return ['NSE_EQ','BSE_EQ'].includes(segment)&&(!type||type==='EQ'||type==='EQUITY');
+  }
   function updatePaperButtons(){
     const connector=window.ZENURA_MARKET_CONNECTOR;
-    const cashEquity=!!selected&&['NSE_EQ','BSE_EQ'].includes(selected.segment)&&selected.instrument_type==='EQ';
+    const cashEquity=isCashEquityInstrument(selected);
     const authenticated=!!connector?.getIdToken&&!!connector?.getUserId?.();
     const allowed=!paperOrderSubmitting&&cashEquity&&authenticated&&!!gateway;
     paperBuy.disabled=!allowed;paperSell.disabled=!allowed;
-    if(allowed&&/^Sign in to place a private paper order\.?$/.test(paperOrderStatus.textContent.trim())){
+    if(allowed&&(/^(?:Sign in to place a private paper order\.?|Select an NSE\/BSE cash-equity instrument to use this BUY\/SELL ticket\.)$/.test(paperOrderStatus.textContent.trim())
+      ||paperOrderStatus.textContent.trim()==='Your market session is not ready. Sign in again to place a private paper order.')){
       paperOrderStatus.textContent='Ready · '+(selected.trading_symbol||selected.name||selected.instrument_key)+' · Paper order only. Verify the live quote before buying or selling.';
     }else if(!paperOrderSubmitting&&!allowed&&selected&&cashEquity&&!authenticated){
       paperOrderStatus.textContent='Your market session is not ready. Sign in again to place a private paper order.';
@@ -400,7 +423,44 @@
     }
     updateProtectiveButton?.();
   }
-  const pendingOrderStorage=(()=>{try{return window.localStorage;}catch(_){return null;}})();
+  const pendingOrderStorage=(()=>{
+    // Android WebView/PWA may expose localStorage but reject writes (privacy
+    // mode, quota, or storage policy). Keep a session fallback for safe retries.
+    const candidates=[];
+    try{if(window.localStorage)candidates.push(window.localStorage);}catch(_){}
+    try{if(window.sessionStorage)candidates.push(window.sessionStorage);}catch(_){}
+    if(!candidates.length)return null;
+    return {
+      getItem(key){
+        let failure=null,accessible=false;
+        for(const storage of candidates){
+          try{
+            const value=storage.getItem(key);accessible=true;
+            if(value!==null&&value!==undefined)return value;
+          }catch(error){failure=error;}
+        }
+        if(accessible)return null;
+        if(failure)throw failure;
+        return null;
+      },
+      setItem(key,value){
+        let failure=null;
+        for(const storage of candidates){
+          try{storage.setItem(key,value);return;}
+          catch(error){failure=error;}
+        }
+        throw failure||new Error('Browser storage is unavailable.');
+      },
+      removeItem(key){
+        let failure=null,removed=false;
+        for(const storage of candidates){
+          try{storage.removeItem(key);removed=true;}
+          catch(error){failure=error;}
+        }
+        if(failure&&!removed)throw failure;
+      }
+    };
+  })();
   const paperPendingStorageKey='zenura-indian-paper-order-pending-v1';
   const derivativePendingStorageKey='zenura-indian-derivative-order-pending-v1';
   const retryPolicy=window.ZenuraPaperOrderRetryPolicy;
@@ -408,9 +468,10 @@
     if(paperOrderSubmitting)return;
     const qty=Number(paperQuantity.value);
     if(!Number.isSafeInteger(qty)||qty<1||qty>1000000){paperOrderStatus.textContent='Enter a whole-number quantity between 1 and 1,000,000.';return;}
-    if(!selected||!['NSE_EQ','BSE_EQ'].includes(selected.segment)||selected.instrument_type!=='EQ'){paperOrderStatus.textContent='Select an NSE/BSE cash equity first.';return;}
+    if(!isCashEquityInstrument(selected)){paperOrderStatus.textContent='Select an NSE/BSE cash equity first.';return;}
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     if(!uid||!connector?.getIdToken){paperOrderStatus.textContent='Sign in before placing a paper order.';return;}
+    if(!retryPolicy){paperOrderStatus.textContent='Secure order retry protection is unavailable. Reload the page before placing an order.';return;}
     const storageKey=retryPolicy.userScopedStorageKey(paperPendingStorageKey,uid);
     if(!storageKey){paperOrderStatus.textContent='Could not identify the signed-in account. Please sign in again.';return;}
     const legacy=retryPolicy.inspectLegacyPendingPaperOrder(pendingOrderStorage,paperPendingStorageKey,uid,storageKey);
@@ -420,7 +481,12 @@
     let pendingKey=pending?.key||null;
     const instrumentKey=selected.instrument_key,tradingSymbol=selected.trading_symbol||selected.name||selected.instrument_key;
     const product=paperProductMode?.value==='INTRADAY'?'INTRADAY':'DELIVERY';
-    const fingerprintPayload={instrument_key:instrumentKey,side,quantity:qty};if(product==='INTRADAY')fingerprintPayload.product=product;
+    const orderType=activePaperOrderType;
+    if(orderType==='LIMIT'&&product==='INTRADAY'){paperOrderStatus.textContent='Intraday LIMIT orders are not enabled yet. Choose Delivery LIMIT or Intraday MARKET.';return;}
+    const limitPricePaise=orderType==='LIMIT'?Math.round(Number(paperLimitPrice?.value)*100):null;
+    if(orderType==='LIMIT'&&(!Number.isSafeInteger(limitPricePaise)||limitPricePaise<1)){paperOrderStatus.textContent='Enter a valid LIMIT price greater than zero.';return;}
+    if(orderType==='MARKET'&&!isIndianMarketSessionOpen()){window.alert('Indian stock market is currently closed. MARKET orders cannot be placed now. Select LIMIT to place a pending paper order.');paperOrderStatus.textContent='Market closed · Choose LIMIT for a pending paper order.';return;}
+    const fingerprintPayload={instrument_key:instrumentKey,side,quantity:qty,order_type:orderType,product,...(orderType==='LIMIT'?{limit_price_paise:limitPricePaise}:{})};
     const fingerprint=JSON.stringify(fingerprintPayload);
     if(pendingKey&&!retryPolicy.canRetryPendingPaperOrder(pending.fingerprint,fingerprint)){
       paperOrderStatus.textContent='A previous order response is uncertain for this account. Retry the same stock, side and quantity first.';return;
@@ -437,17 +503,26 @@
     try{
       const token=await connector.getIdToken();
       if(connector.getUserId()!==uid)throw new Error('Account changed. Sign back into the original account to safely verify this pending order.');
-      const response=await fetch(gateway+'/paper/orders',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({instrument_key:instrumentKey,side,quantity:qty,product,idempotency_key:pendingKey})});
+      const response=await fetch(gateway+'/paper/orders',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({instrument_key:instrumentKey,side,quantity:qty,product,order_type:orderType,...(orderType==='LIMIT'?{limit_price_paise:limitPricePaise}:{}),idempotency_key:pendingKey})});
       const data=await response.json().catch(()=>({}));
       if(connector.getUserId()!==uid)throw new Error('Account changed while the order was processing. Sign back into the original account to verify its result.');
       if(!response.ok){if(response.status>=400&&response.status<500)retryPolicy.clearPendingPaperOrder(pendingOrderStorage,storageKey);throw new Error(data.error||'Paper order rejected');}
-      if(typeof data.orderId!=='string'||!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1)
-        throw new Error('Order response could not be verified. Retry the same order to safely check its result.');
-      retryPolicy.clearPendingPaperOrder(pendingOrderStorage,storageKey);
-      const fillMessage=side+' '+qty+' '+(data.tradingSymbol||tradingSymbol)+' filled at '+inrPaise(data.executionPricePaise)+' · Simulated only';
-      paperOrderStatus.textContent=fillMessage;
-      try{await loadPaperAccount();await refreshPaperViews();}
-      catch(refreshError){if(connector.getUserId()===uid)paperOrderStatus.textContent=fillMessage+' Portfolio refresh failed; use Refresh to reload balances.';}
+      if(typeof data.orderId!=='string')throw new Error('Order response could not be verified. Retry the same order to safely check its result.');
+      if(orderType==='LIMIT'){
+        if(data.status!=='PENDING')throw new Error('LIMIT order response did not confirm PENDING status. Retry the same request to verify.');
+        retryPolicy.clearPendingPaperOrder(pendingOrderStorage,storageKey);
+        const pendingMessage=side+' LIMIT '+qty+' '+(data.tradingSymbol||tradingSymbol)+' · '+inrPaise(data.limitPricePaise??limitPricePaise)+' · PENDING · Paper only';
+        paperOrderStatus.textContent=pendingMessage;
+        try{await loadPaperAccount();await refreshPaperViews();}
+        catch(refreshError){if(connector.getUserId()===uid)paperOrderStatus.textContent=pendingMessage+' Account refresh failed; use Refresh.';}
+      }else{
+        if(!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1)throw new Error('Order response could not be verified. Retry the same order to safely check its result.');
+        retryPolicy.clearPendingPaperOrder(pendingOrderStorage,storageKey);
+        const fillMessage=side+' '+qty+' '+(data.tradingSymbol||tradingSymbol)+' filled at '+inrPaise(data.executionPricePaise)+' · Simulated only';
+        paperOrderStatus.textContent=fillMessage;
+        try{await loadPaperAccount();await refreshPaperViews();}
+        catch(refreshError){if(connector.getUserId()===uid)paperOrderStatus.textContent=fillMessage+' Portfolio refresh failed; use Refresh to reload balances.';}
+      }
     }catch(error){if(connector.getUserId()===uid)paperOrderStatus.textContent=error.message||'Paper order failed.';}
     finally{if(submitSeq===paperOrderSubmitSeq){paperOrderSubmitting=false;updatePaperButtons();}}
   }
@@ -782,7 +857,7 @@
   const chart=document.getElementById('market-chart');
   const chartStatus=document.getElementById('chart-status');
   const timeframeButtons=[...document.querySelectorAll('[data-timeframe]')];
-  let activeTimeframe='1m',chartRequest=0;
+  let activeTimeframe='1m',chartRequest=0,chartDataState='idle';
   const frames={'1m':['minutes',1,7],'5m':['minutes',5,14],'15m':['minutes',15,30],'1h':['hours',1,90],'1D':['days',1,365]};
   function localDate(offset=0){
     const d=new Date();d.setDate(d.getDate()+offset);
@@ -793,9 +868,11 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     if(!connector?.getIdToken||!uid){chartStatus.textContent='Sign in to load historical candles';return;}
     const request=++chartRequest,instrument={...selected},timeframe=activeTimeframe;
+    chartDataState='pending';
     // Never clear the chart container here: KLineChart owns its canvas/DOM.
     // Clearing textContent on a subsequent symbol/auth refresh detaches that canvas
     // while the existing chart instance is reused, leaving a permanently blank plot.
+    delete chart.dataset.dataError;
     chartStatus.textContent='Loading historical candles · KLineChart 10.1.1';
     try{
       const engine=window.ZenuraProfessionalChart;
@@ -804,19 +881,29 @@
         container:chart,instrument,timeframe,gateway,
         getAccessToken:()=>connector.getIdToken(),
         supabase:window.ZENURA_SUPABASE,
+        onDataStatus:status=>{
+          if(request!==chartRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrument.instrument_key)return;
+          chartDataState=status.phase;
+          const label=timeframe;
+          if(status.phase==='loading')chartStatus.textContent='Requesting '+label+' candles from Upstox…';
+          else if(status.phase==='loaded')chartStatus.textContent='Loaded '+status.count+' candles · '+label+(status.source==='cache'?' · cache':' · Upstox');
+          else if(status.phase==='empty')chartStatus.textContent='Upstox returned 0 candles · '+label;
+          else if(status.phase==='error')chartStatus.textContent='Candle request failed · '+(status.message||'Unknown error');
+        },
         onTimeframeChange:next=>{
           activeTimeframe=next;
           timeframeButtons.forEach(button=>button.classList.toggle('active',button.dataset.timeframe===next));
         },
         onError:error=>{
           if(request===chartRequest&&connector.getUserId()===uid&&selected?.instrument_key===instrument.instrument_key){
-            chartStatus.textContent='Historical data unavailable';
-            chartStatus.textContent='Historical data unavailable · '+(error?.message||'Could not load historical candles.');
+            chart.dataset.dataError=error?.message||'Could not load historical candles.';
+            chartStatus.textContent='Historical data unavailable · '+chart.dataset.dataError;
           }
         }
       });
       if(request!==chartRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrument.instrument_key)return;
-      chartStatus.textContent='Professional chart · Upstox V3 · '+timeframe;
+      if(chart.dataset.dataError)chartStatus.textContent='Historical data unavailable · '+chart.dataset.dataError;
+      else if(chartDataState==='pending')chartStatus.textContent='Chart ready · waiting for '+timeframe+' candles…';
     }catch(error){
       if(request!==chartRequest||connector.getUserId()!==uid)return;
       chartStatus.textContent='Chart data unavailable · '+(error.message||'Could not load historical candles.');

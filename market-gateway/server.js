@@ -181,14 +181,46 @@ app.get("/candles",async(req,res)=>{
       return res.status(403).json({error:"Upstox token expired. Reconnect your account."});
     const accessToken=decryptToken(data.tokenCiphertext);
     const encodedKey=encodeURIComponent(instrumentKey);
-    const pathParts=[encodedKey,unit,String(interval),encodeURIComponent(toDate)];
-    if(fromDate)pathParts.push(encodeURIComponent(fromDate));
-    const providerUrl="https://api.upstox.com/v3/historical-candle/"+pathParts.join("/");
-    const upstream=await fetchProvider(providerUrl,{headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"}});
-    const payload=await readProviderJson(upstream);
-    if(!upstream.ok){
-      console.warn("Historical candle provider returned",upstream.status);
-      return res.status(upstream.status===401?403:502).json({error:"Upstox historical candle request failed.",providerStatus:upstream.status});
+    const headers={Authorization:"Bearer "+accessToken,Accept:"application/json"};
+    const todayIst=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const canUseIntraday=["minutes","hours","days"].includes(unit);
+    let payload;
+    if(canUseIntraday&&toDate===todayIst){
+      // Upstox V3 exposes the current trading day's candles through its
+      // dedicated intraday route. Historical-candle is for completed dates.
+      const intradayUrl="https://api.upstox.com/v3/historical-candle/intraday/"+encodedKey+"/"+unit+"/"+interval;
+      const intradayResponse=await fetchProvider(intradayUrl,{headers});
+      const intradayPayload=await readProviderJson(intradayResponse);
+      if(!intradayResponse.ok){
+        console.warn("Intraday candle provider returned",intradayResponse.status);
+        return res.status(intradayResponse.status===401?403:502).json({error:"Upstox intraday candle request failed.",providerStatus:intradayResponse.status});
+      }
+      let historicalCandles=[];
+      if(fromDate&&fromDate<todayIst){
+        const yesterday=new Date(todayIst+"T00:00:00Z");
+        yesterday.setUTCDate(yesterday.getUTCDate()-1);
+        const historicalTo=yesterday.toISOString().slice(0,10);
+        const historicalUrl="https://api.upstox.com/v3/historical-candle/"+encodedKey+"/"+unit+"/"+interval+"/"+historicalTo+"/"+encodeURIComponent(fromDate);
+        const historicalResponse=await fetchProvider(historicalUrl,{headers});
+        const historicalPayload=await readProviderJson(historicalResponse);
+        if(!historicalResponse.ok){
+          console.warn("Historical candle provider returned",historicalResponse.status);
+          return res.status(historicalResponse.status===401?403:502).json({error:"Upstox historical candle request failed.",providerStatus:historicalResponse.status});
+        }
+        historicalCandles=historicalPayload?.data?.candles||[];
+      }
+      const intradayCandles=intradayPayload?.data?.candles||[];
+      payload={...intradayPayload,data:{...(intradayPayload?.data||{}),candles:[...historicalCandles,...intradayCandles]}};
+    }else{
+      const pathParts=[encodedKey,unit,String(interval),encodeURIComponent(toDate)];
+      if(fromDate)pathParts.push(encodeURIComponent(fromDate));
+      const providerUrl="https://api.upstox.com/v3/historical-candle/"+pathParts.join("/");
+      const upstream=await fetchProvider(providerUrl,{headers});
+      payload=await readProviderJson(upstream);
+      if(!upstream.ok){
+        console.warn("Historical candle provider returned",upstream.status);
+        return res.status(upstream.status===401?403:502).json({error:"Upstox historical candle request failed.",providerStatus:upstream.status});
+      }
     }
     res.set("Cache-Control","private, no-store");
     res.json(payload);

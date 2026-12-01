@@ -27,6 +27,20 @@
   let libraryPromise=null,chart=null,container=null,context=null,barCallback=null,lastBar=null;
   let pendingQuote=null,framePending=false,activeTheme=(document.body?.dataset?.chartTheme||"dark"),activeChartType="CANDLE",suppressRemove=false;
   const overlayRows=new Map(),undoStack=[],redoStack=[],activeIndicators=new Set(),candleCache=new Map();
+  let resizeFrameOne=0,resizeFrameTwo=0;
+  function scheduleChartResize(){
+    if(resizeFrameOne)cancelAnimationFrame(resizeFrameOne);
+    if(resizeFrameTwo)cancelAnimationFrame(resizeFrameTwo);
+    resizeFrameOne=requestAnimationFrame(()=>{
+      resizeFrameTwo=requestAnimationFrame(()=>{
+        resizeFrameOne=0;resizeFrameTwo=0;
+        if(!chart||!container||!container.isConnected)return;
+        const rect=container.getBoundingClientRect();
+        if(rect.width<=0||rect.height<=0)return;
+        try{chart.resize();}catch(error){console.warn("Chart resize failed:",error);}
+      });
+    });
+  }
 
   function loadLibrary(){
     if(root.klinecharts)return Promise.resolve(root.klinecharts);
@@ -71,10 +85,15 @@
     if(!Array.isArray(candles))return [];
     const byTime=new Map();
     for(const row of candles){
-      if(!Array.isArray(row)||row.length<5)continue;
-      const timestamp=typeof row[0]==="number"?row[0]:Date.parse(row[0]);
-      const open=Number(row[1]),high=Number(row[2]),low=Number(row[3]),close=Number(row[4]);
-      const volume=Number(row[5]??0),turnover=Number(row[7]??0);
+      const values=Array.isArray(row)?row:null;
+      if(!values&&(!row||typeof row!=="object"))continue;
+      const rawTime=values?values[0]:(row.timestamp??row.time);
+      let timestamp=typeof rawTime==="number"?rawTime:Date.parse(rawTime);
+      if(Number.isFinite(timestamp)&&timestamp>0&&timestamp<1000000000000)timestamp*=1000;
+      const open=Number(values?values[1]:row.open),high=Number(values?values[2]:row.high);
+      const low=Number(values?values[3]:row.low),close=Number(values?values[4]:row.close);
+      const volume=Number((values?values[5]:row.volume)??0);
+      const turnover=Number((values?values[7]:row.turnover)??0);
       if(!Number.isFinite(timestamp)||timestamp<=0||![open,high,low,close].every(Number.isFinite))continue;
       if(open<=0||high<=0||low<=0||close<=0||high<low||high<Math.max(open,close)||low>Math.min(open,close))continue;
       const bar={timestamp,open,high,low,close,volume:Number.isFinite(volume)&&volume>=0?volume:0};
@@ -84,11 +103,23 @@
     return [...byTime.values()].sort((a,b)=>a.timestamp-b.timestamp);
   }
   function periodBucket(timestamp,period){
-    if(period.type==="day"){
-      const date=dateFromTimestamp(timestamp,0);
-      return Date.parse(date+"T00:00:00+05:30");
+    const date=dateFromTimestamp(timestamp,0);
+    if(period.type==="day")return Date.parse(date+"T00:00:00+05:30");
+    if(period.type==="week"){
+      const localUtc=Date.parse(date+"T00:00:00Z");
+      const weekday=new Date(localUtc).getUTCDay();
+      const monday=new Date(localUtc-((weekday+6)%7)*86400000);
+      const key=[monday.getUTCFullYear(),String(monday.getUTCMonth()+1).padStart(2,"0"),String(monday.getUTCDate()).padStart(2,"0")].join("-");
+      return Date.parse(key+"T00:00:00+05:30");
     }
-    const size=period.span*(period.type==="hour"?3600000:60000);
+    if(period.type==="month")return Date.parse(date.slice(0,7)+"-01T00:00:00+05:30");
+    if(period.type==="hour"){
+      // Align hourly bars to the Indian cash-market session open (09:15 IST),
+      // not UTC hour boundaries (:30 IST).
+      const sessionOpen=Date.parse(date+"T09:15:00+05:30");
+      return sessionOpen+Math.floor((timestamp-sessionOpen)/(period.span*3600000))*period.span*3600000;
+    }
+    const size=period.span*60000;
     return Math.floor(timestamp/size)*size;
   }
   function chartStyles(theme,chartType=activeChartType){
@@ -241,10 +272,12 @@
       const bars=cached.bars.map(bar=>({...bar}));
       if(type==="init"||!timestamp)lastBar=bars.at(-1)||null;
       else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
+      current.onDataStatus?.({phase:bars.length?"loaded":"empty",source:"cache",count:bars.length,timeframe:current.timeframe,instrument:current.instrument.instrument_key});
       callback(bars,{forward:type==="forward"&&bars.length>=500,backward:type==="backward"&&bars.length>=500});
       return;
     }
     if(cached)candleCache.delete(cacheKey);
+    current.onDataStatus?.({phase:"loading",source:"network",timeframe:current.timeframe,instrument:current.instrument.instrument_key});
     const token=await current.getAccessToken();
     if(context!==current)return callback([],{forward:false,backward:false});
     const params=new URLSearchParams({
@@ -258,7 +291,9 @@
     if(!response.ok){const failure=await response.json().catch(()=>({}));throw new Error(failure.error||"Historical candles unavailable ("+response.status+").");}
     const payload=await response.json();
     if(context!==current)return callback([],{forward:false,backward:false});
-    let bars=normalizeBars(payload.data?.candles||[]);
+    const candleRows=payload?.data?.candles??payload?.candles??payload?.data?.data?.candles??[];
+    let bars=normalizeBars(candleRows);
+    if(type==="init"&&!bars.length)context?.onError?.(new Error("Upstox returned an empty or unsupported OHLC candle payload for this instrument/timeframe."));
     if(type==="forward"&&timestamp)bars=bars.filter(bar=>bar.timestamp<timestamp);
     if(type==="backward"&&timestamp)bars=bars.filter(bar=>bar.timestamp>timestamp);
     const ttl=type==="backward"?300000:15000;
@@ -266,6 +301,7 @@
     while(candleCache.size>100)candleCache.delete(candleCache.keys().next().value);
     if(type==="init"||!timestamp)lastBar=bars.at(-1)||null;
     else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
+    current.onDataStatus?.({phase:bars.length?"loaded":"empty",source:"network",count:bars.length,timeframe:current.timeframe,instrument:current.instrument.instrument_key});
     callback(bars,{forward:type==="forward"&&bars.length>=500,backward:type==="backward"&&bars.length>=500});
   }
   function setTheme(theme){
@@ -287,7 +323,7 @@
       registerCustomOverlays(lib);
       chart.setStyles(chartStyles(activeTheme,activeChartType));
       chart.createIndicator("VOL");activeIndicators.add("VOL");
-      const observer=new ResizeObserver(()=>{try{chart?.resize();}catch(_){}});
+      const observer=new ResizeObserver(scheduleChartResize);
       observer.observe(container);
       container.__zenuraResizeObserver=observer;
     }
@@ -297,6 +333,8 @@
     for(const old of oldOverlays){try{chart.removeOverlay({id:old.id});}catch(_){}}
     suppressRemove=false;
     overlayRows.clear();undoStack.length=0;redoStack.length=0;
+    // KLineChart v10 requires symbol and period before registering its data loader.
+    // The first historical request starts only after all three are ready.
     chart.setSymbol({ticker:options.instrument.trading_symbol||options.instrument.instrument_key,pricePrecision:2,volumePrecision:0});
     const period=PERIODS[options.timeframe]||PERIODS["1m"];
     chart.setPeriod({type:period.type,span:period.span});
@@ -305,6 +343,7 @@
         getBars:async params=>{
           try{await loadBars(params);}
           catch(error){
+            context?.onDataStatus?.({phase:"error",message:error?.message||"Candle request failed.",timeframe:context?.timeframe,instrument:context?.instrument?.instrument_key});
             params.callback([],false);
             context?.onError?.(error);
           }
@@ -314,9 +353,14 @@
       });
       container.__zenuraDataLoaderReady=true;
     }
+    // Force one initialization pass after symbol, period and loader are all
+    // registered. This also recovers charts that mounted while their container
+    // was being restored by the mobile PWA/webview.
+    if(typeof chart.resetData==="function")chart.resetData();
     await loadPreferences();
     await loadSavedDrawings();
     await loadTemplates();
+    scheduleChartResize();
     return chart;
   }
   function updateQuote(quote){
@@ -446,9 +490,13 @@
     if(chart&&root.klinecharts){try{root.klinecharts.dispose(container);}catch(_){}}
     chart=null;container=null;context=null;barCallback=null;lastBar=null;
   }
-  document.addEventListener("zenura-chart-theme-change",event=>setTheme(event.detail?.theme));
+  document.addEventListener("zenura-chart-theme-change",event=>{setTheme(event.detail?.theme);scheduleChartResize();});
+  window.addEventListener("resize",scheduleChartResize,{passive:true});
+  window.addEventListener("orientationchange",scheduleChartResize,{passive:true});
+  window.addEventListener("pageshow",scheduleChartResize);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)scheduleChartResize();});
   window.addEventListener("zenura-market-auth-ready",event=>{if(!event.detail?.signedIn)destroy();});
-  window.addEventListener("pagehide",destroy,{once:true});
+  window.addEventListener("pagehide",event=>{if(!event.persisted)destroy();});
   document.getElementById("chart-type-select")?.addEventListener("change",event=>setChartType(event.target.value));
   document.getElementById("chart-save-template")?.addEventListener("click",()=>{
     const input=document.getElementById("chart-template-name");

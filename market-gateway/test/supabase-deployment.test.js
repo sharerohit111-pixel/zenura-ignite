@@ -56,13 +56,14 @@ test("Production gateway deployment is manual, main-only and uses WIF plus Secre
  assert.doesNotMatch(workflow,/firebase deploy|firebase functions:deploy/i);
 });
 
-test("Manual production deployment keeps the leased LIMIT worker active in the gateway",()=>{
+test("Manual production deployment keeps the scheduled LIMIT worker disabled",()=>{
  assert.match(deployWorkflow,/workflow_dispatch/);
  assert.match(deployWorkflow,/id-token:\s*write/);
  assert.match(deployWorkflow,/workload_identity_provider/);
  assert.match(deployWorkflow,/gcloud run deploy/);
  assert.match(deployWorkflow,/SERVICE:\s*zenura-market-gateway/);
- assert.match(deployWorkflow,/PAPER_LIMIT_WORKER_ENABLED=true/);
+ assert.match(deployWorkflow,/PAPER_LIMIT_WORKER_ENABLED=false/);
+ assert.match(deployWorkflow,/PAPER_INTRADAY_LIMIT_WORKER_ENABLED=false/);
  assert.match(deployWorkflow,/--no-cpu-throttling/);
  assert.match(server,/PAPER_LIMIT_WORKER_ENABLED==="true"/);
  assert.match(server,/setInterval\(runWorker,intervalMs\)/);
@@ -71,6 +72,15 @@ test("Manual production deployment keeps the leased LIMIT worker active in the g
  assert.doesNotMatch(deployWorkflow,/gcloud run jobs deploy|gcloud scheduler jobs create|firebase deploy|firebase functions:deploy|service_account_key:/i);
 });
 
+test("Paper Intraday LIMIT worker remains opt-in and order creation fails closed by default",()=>{
+ assert.match(server,/orderType==="LIMIT"&&product==="INTRADAY"&&!paperIntradayLimitWorkerStatus\.enabled/);
+ assert.match(server,/PAPER_INTRADAY_LIMIT_WORKER_ENABLED==="true"/);
+ assert.doesNotMatch(server,/PAPER_INTRADAY_LIMIT_WORKER_ENABLED!==/);
+ assert.match(server,/createPaperIntradayLimitWorker/);
+ assert.match(server,/runPaperIntradayLimitWorker\(\{maxOrders:10\}\)/);
+ assert.match(server,/const paperIntradayLimitWorkerStatus=\{enabled:false,intervalMs:null,lastRunAt:null,lastCycle:null\}/);
+ assert.match(server,/paperIntradayLimitWorkerStatus\.enabled=true/);
+});
 test("Paper Trading frontend gates protective exits on server worker readiness",()=>{
  const html=fs.readFileSync(path.join(root,"../markets/stocks/index.html"),"utf8");
  const js=fs.readFileSync(path.join(root,"../markets/stocks/stocks.js"),"utf8");
@@ -120,10 +130,11 @@ test("Protective scan index only covers active, supported equity SELL exits",()=
  assert.match(migration,/where status='ACTIVE' and asset_class='EQUITY' and side='SELL'/);
  assert.match(migration,/product in \('DELIVERY','INTRADAY'\)/);
 });
-test("Public health response confirms the leased LIMIT worker without exposing secrets",()=>{
+test("Public health response confirms the LIMIT worker remains disabled without exposing secrets",()=>{
  assert.match(server,/limitWorker:\{\.\.\.paperLimitWorkerStatus\}/);
- assert.match(server,/lastCycle=\{scanned:result\.scanned,filled:result\.filled,failed:result\.failed,locked:result\.locked,cycleError:false\}/);
- assert.match(deployWorkflow,/jq -e '\.ok and \.instrumentMasterLoaded and \.limitWorker\.enabled and \.limitWorker\.lastRunAt != null and \.limitWorker\.lastCycle\.cycleError == false'/);
+ assert.match(deployWorkflow,/PAPER_LIMIT_WORKER_ENABLED=false/);
+ assert.match(deployWorkflow,/jq -e '\.ok and \(\.limitWorker\.enabled == false\)'/);
+ assert.match(deployWorkflow,/Paper LIMIT worker remains disabled/);
  assert.doesNotMatch(server,/health[^\n]*SERVICE_ROLE_KEY|health[^\n]*UPSTOX_CLIENT_SECRET/i);
 });
 
