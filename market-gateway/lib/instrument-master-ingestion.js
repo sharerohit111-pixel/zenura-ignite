@@ -257,8 +257,10 @@ async function ingestCapturedAngelOneInstrumentMasterArtifact({
   fail("Angel One ingestion requires separately attested canonical reference snapshots.");
  const references=referenceSnapshots.flatMap(snapshot=>
   snapshot?.instruments?.filter(item=>item?.instrumentType==="EQUITY")||[]);
- if(references.length===0)fail("Angel One ingestion has no attested canonical cash-equity references.");
- const indexes=buildAngelOneReferenceIndexes(references);
+ const indexReferences=referenceSnapshots.flatMap(snapshot=>
+  snapshot?.instruments?.filter(item=>item?.instrumentType==="INDEX")||[]);
+ if(references.length===0&&indexReferences.length===0)fail("Angel One ingestion has no attested canonical equity or index references.");
+ const indexes=buildAngelOneReferenceIndexes(references,indexReferences);
  return ingestCapturedInstrumentMasterArtifact({
   artifact,attestor,providerId:"angel_one",sourceVersion,sourceDate,ingestionId,now,
   normalizeInstruments:payload=>{
@@ -270,7 +272,8 @@ async function ingestCapturedAngelOneInstrumentMasterArtifact({
      if(row.segment.endsWith("_EQ"))normalized.push(normalizeAngelOneInstrument(row,indexes));
      else{
       const alias=row.exchange+":"+String(row.underlyingSymbol||row.name||"").trim().toUpperCase().replace(/^(?:NSE|BSE):/,"").replace(/-EQ$/,"").replace(/[^A-Z0-9]/g,"");
-      if(indexes.underlyingBySymbol.has(alias))normalized.push(normalizeAngelOneInstrument(row,indexes));
+      const indexDerivative=/^(?:OPTIDX|FUTIDX)$/.test(row.instrumentType||"");
+      if(indexDerivative?indexes.indexBySymbol.has(alias):indexes.underlyingBySymbol.has(alias))normalized.push(normalizeAngelOneInstrument(row,indexes));
      }
     }catch(error){
      if(error?.code==="instrument_master_provider_normalization_rejected")continue;
