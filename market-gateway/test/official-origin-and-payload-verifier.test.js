@@ -52,7 +52,31 @@ test("official-origin-and-payload verifier accepts valid FYERS keyed JSON", asyn
   assert.equal(result.recordCount, 100);
 });
 
-test("rejects non-200, empty, digest mismatch, wrong host, redirect target and undersized payload", async () => {
+
+function angelOneRows(count = 100) {
+  return Array.from({ length: count }, (_, i) => ({
+    token: String(50000 + i), symbol: "TEST" + i + "-EQ",
+    name: "TEST" + i, exch_seg: "NSE", instrumenttype: "EQ",
+    lotsize: "1", tick_size: "5", strike: "-1.000000", expiry: "",
+  }));
+}
+
+test("official-origin-and-payload verifier accepts Angel One JSON only at its exact approved source", async () => {
+  const { bytes, sha256 } = artifact(angelOneRows());
+  const result = await createOfficialOriginAndPayloadVerifier()({
+    providerId: "angel_one", artifactBytes: bytes,
+    sourceUrl: "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json",
+    sha256, httpStatus: 200,
+  });
+  assert.equal(result.verified, true);
+  assert.equal(result.recordCount, 100);
+  await assert.rejects(() => createOfficialOriginAndPayloadVerifier()({
+    providerId: "angel_one", artifactBytes: bytes,
+    sourceUrl: "https://evil.example/OpenAPI_File/files/OpenAPIScripMaster.json",
+    sha256, httpStatus: 200,
+  }));
+});
+\ntest("rejects non-200, empty, digest mismatch, wrong host, redirect target and undersized payload", async () => {
   const verify = createOfficialOriginAndPayloadVerifier();
   const { bytes, sha256 } = artifact(upstoxRows(99));
   const base = {
