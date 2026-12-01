@@ -23,7 +23,10 @@ test("canonicalizes major BSE index aliases within BSE only",()=>{
  for(const [alias,expected] of [
   ["SENSEX","SENSEX"],["BSE:SENSEX-INDEX","SENSEX"],
   ["BANKEX","BANKEX"],["BSE:BANKEX-INDEX","BANKEX"],
-  ["BSE MIDCAP","BSEMIDCAP"],["BSE SMALLCAP","BSESMALLCAP"]
+  ["BSE MIDCAP","BSEMIDCAP"],["BSE SMALLCAP","BSESMALLCAP"],
+  ["AUTO","BSEAUTO"],["CAPITAL GOODS","BSECAPITALGOODS"],
+  ["CONSUMER DURABLES","BSECONSUMERDURABLES"],["OIL & GAS","BSEOILGAS"],
+  ["TECK","BSETECK"],["150 MIDCAP","BSE150MIDCAP"],["250 SMALLCAP","BSE250SMALLCAP"]
  ])assert.equal(canonicalIndexCode("BSE",alias),expected,alias);
 });
 
