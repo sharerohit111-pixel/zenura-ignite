@@ -12,7 +12,8 @@ RUN node --check supabase-server.js \
  && node --check lib/instrument-master-provider-normalizers.js \
  && node --check lib/unified-instrument-runtime-resolver.js \
  && node --check lib/user-broker-authenticated-socket-clients.js \
- && node --check lib/broker-rest-market-data-clients.js
+ && node --check lib/broker-rest-market-data-clients.js \
+ && node --check lib/upstox-option-contracts.js
 ENV NODE_ENV=production
 EXPOSE 8080
 USER node
