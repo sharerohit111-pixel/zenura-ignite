@@ -4,8 +4,8 @@ const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{10}$/;
 const PROVIDER_RE = /^[a-z][a-z0-9_-]{1,39}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SEGMENTS = Object.freeze({
-  NSE: new Set(["NSE_EQ", "NSE_FO"]),
-  BSE: new Set(["BSE_EQ", "BSE_FO"]),
+  NSE: new Set(["NSE_EQ", "NSE_FO", "NSE_INDEX"]),
+  BSE: new Set(["BSE_EQ", "BSE_FO", "BSE_INDEX"]),
 });
 
 function fail(message, code = "invalid_instrument_master") {
@@ -33,6 +33,7 @@ function canonicalInstrumentId(record) {
     if (!ISIN_RE.test(record.isin || "")) fail("Equity instrument requires a valid ISIN.");
     return "EQ:" + exchange + ":" + record.isin;
   }
+  if (record.instrumentType === "INDEX") return canonicalIndexInstrumentId({ exchange, indexCode: record.indexCode });
   const underlying = requiredText(record.underlyingInstrumentId, "Derivative underlying instrument identity", 180);
   const expiry = validDate(record.expiryDate, "Derivative expiry");
   if (record.instrumentType === "FUTURE") return ["FUT", exchange, record.segment, underlying, expiry].join(":");
@@ -51,19 +52,27 @@ function normalizeInstrumentRecord(input, { providerId, exchange } = {}) {
   const segment = requiredText(input.segment, "Instrument segment", 24).toUpperCase();
   if (!SEGMENTS[exchange].has(segment)) fail("Instrument segment does not belong to the declared exchange.");
   const instrumentType = requiredText(input.instrumentType, "Instrument type", 16).toUpperCase();
-  if (!["EQUITY", "FUTURE", "OPTION"].includes(instrumentType)) fail("Instrument type is unsupported.");
+  if (!["EQUITY", "INDEX", "FUTURE", "OPTION"].includes(instrumentType)) fail("Instrument type is unsupported.");
   const providerInstrumentKey = requiredText(input.providerInstrumentKey, "Provider instrument key", 160);
   const providerSymbol = requiredText(input.providerSymbol, "Provider symbol", 120);
   const symbol = requiredText(input.symbol, "Canonical trading symbol", 120).toUpperCase();
   const tickSizePaise = input.tickSizePaise;
   const lotSize = input.lotSize;
-  if (!Number.isSafeInteger(tickSizePaise) || tickSizePaise <= 0 ||
+  if (instrumentType === "INDEX") {
+    if (tickSizePaise !== null && tickSizePaise !== undefined && (!Number.isSafeInteger(tickSizePaise) || tickSizePaise <= 0)) fail("Index tick size must be a positive integer-paise value when supplied.");
+    if (lotSize !== null && lotSize !== undefined && (!Number.isSafeInteger(lotSize) || lotSize <= 0)) fail("Index lot size must be a positive safe integer when supplied.");
+  } else if (!Number.isSafeInteger(tickSizePaise) || tickSizePaise <= 0 ||
       !Number.isSafeInteger(lotSize) || lotSize <= 0) fail("Tick size and lot size must be positive safe integers.");
   const normalized = {
     exchange, segment, instrumentType, symbol, providerId,
     providerInstrumentKey, providerSymbol, tickSizePaise, lotSize,
   };
-  if (instrumentType === "EQUITY") {
+  if (instrumentType === "INDEX") {
+    normalized.indexCode = requiredText(input.indexCode, "Canonical index code", 32).toUpperCase();
+    if (canonicalIndexInstrumentId({ exchange, indexCode: normalized.indexCode }) !== "IDX:" + exchange + ":" + normalized.indexCode) fail("Canonical index identity is invalid.");
+    normalized.tickSizePaise = tickSizePaise ?? null;
+    normalized.lotSize = lotSize ?? null;
+  } else if (instrumentType === "EQUITY") {
     normalized.isin = requiredText(input.isin, "Equity ISIN", 12).toUpperCase();
     if (!ISIN_RE.test(normalized.isin)) fail("Equity ISIN format is invalid.");
   } else {
