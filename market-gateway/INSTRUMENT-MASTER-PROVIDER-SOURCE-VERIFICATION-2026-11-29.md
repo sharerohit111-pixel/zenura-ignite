@@ -64,3 +64,21 @@ The earlier statement that the downloader had no exact-source allowlist or DNS-p
 A real publisher verifier and independently sourced trust anchor remain release blockers. The reviewed provider documentation still does not establish signed manifests, detached signatures, public-key trust anchors, or cryptographic publisher verification for these files. HTTPS, a locally computed SHA-256, exact URL allowlisting, and DNS pinning do not authenticate the publisher.
 
 No live artifact download or provider activation was performed or authorized by this source review. No schema migration, credential use, production deployment, or real broker order was performed.
+
+## 4. Cross-provider index token handling — implementation evidence
+
+The official FYERS Symbol Master JSON documentation confirms that:
+- the JSON object key is the exact symTicker;
+- fyToken is the unique security token;
+- exchangeName, segment and exInstType are separate fields;
+- exInstType=10 identifies an index within the capital-market segment (not segment 10 itself);
+- tradeStatus=1 is active and 0 is inactive.
+
+Official reference: https://fyers.in/api-docs/v3/api/market-information/symbol-master/symbol-master-json/
+
+FYERS' official symbol-format guidance also gives NSE:NIFTY50-INDEX as an index symbol example:
+https://fyers.in/api-docs/ai/skills/symbols/
+
+The repository's cross-provider regression now feeds the same 10 exchange-scoped index names through Upstox, FYERS and Angel One parser/normalizer fixtures and asserts identical canonical IDs. Provider-native identifiers remain separate: Upstox instrument_key, FYERS fyToken plus exact symTicker, and Angel One token.
+
+**Evidence boundary:** this is a cross-provider normalization and identifier-shape test, not a live token-to-token equivalence claim. Provider token values are provider-specific and are not expected to be numerically equal. A production parity audit still requires contemporaneous downloaded artifacts from each broker, artifact hashes, timestamps, and a canonical index crosswalk. No tokens have been fabricated or copied between providers.
