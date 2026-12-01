@@ -135,3 +135,22 @@ test("broker session entitlement rejects non-canonical base64 and invalid AES-GC
     }), null);
   }
 });
+
+
+test("broker session entitlement preserves legacy encrypted alias when canonical column is null", async () => {
+  const db = makeDb({
+    connection_status: "connected",
+    access_token_ciphertext: null,
+    encrypted_session: "legacy-encrypted-session",
+    token_expires_at: new Date(NOW + 60_000).toISOString(),
+  });
+  const resolve = createUserBrokerSessionEntitlementResolver({
+    serviceDb: db,
+    env: { ENABLE_USER_BROKER_FEEDS: "true" },
+    clock: () => NOW,
+  });
+  const result = await resolve({
+    principal: { userId: "user-1" }, userId: "user-1", providerId: "fyers",
+  });
+  assert.equal(result.mode, "per_user_broker_session");
+});
