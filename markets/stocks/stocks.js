@@ -161,7 +161,7 @@
   let currentProtectiveOrders=[];
   const positionExitPendingStorageKey='zenura-position-exit-pending-v1';
   let positionExitDialog=null,positionExitCurrent=null,positionExitSubmitting=false;
-  const positionExitPendingStorageKey='zenura-position-exit-pending-v1';
+  
   function ensurePositionExitDialog(){
     if(positionExitDialog)return positionExitDialog;
     const dialog=document.createElement('dialog');dialog.className='position-exit-dialog';
