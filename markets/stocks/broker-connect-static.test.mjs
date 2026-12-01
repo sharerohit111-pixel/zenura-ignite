@@ -103,6 +103,6 @@ test("same-user auth refresh preserves the selected chart and paper-order worksp
 });
 
 test("deployed chart and stock scripts use cache-busted asset URLs", () => {
-  assert.match(html, /chart-engine\\.js\\?v=[^\"\\s]+/);
-  assert.match(html, /stocks\\.js\\?v=[^\"\\s]+/);
+  assert.match(html, /chart-engine\.js\?v=[^"\s]+/);
+  assert.match(html, /stocks\.js\?v=[^"\s]+/);
 });
