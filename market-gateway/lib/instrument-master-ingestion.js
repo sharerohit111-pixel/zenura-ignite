@@ -269,15 +269,13 @@ async function ingestCapturedAngelOneInstrumentMasterArtifact({
   artifact,attestor,providerId:"angel_one",sourceVersion,sourceDate,ingestionId,now,
   normalizeInstruments:payload=>{
    const parsed=parseAngelOneInstrumentMaster(payload);
-   const supported=parsed.filter(row=>["NSE_EQ","BSE_EQ","NSE_FO","BSE_FO"].includes(row.segment));
+   const supported=parsed.filter(row=>["NSE_EQ","BSE_EQ","NSE_INDEX","BSE_INDEX","NSE_FO","BSE_FO"].includes(row.segment));
    const normalized=[];
    for(const row of supported){
     try{
-     if(row.segment.endsWith("_EQ"))normalized.push(normalizeAngelOneInstrument(row,indexes));
+     if(row.segment.endsWith("_EQ")||row.segment.endsWith("_INDEX"))normalized.push(normalizeAngelOneInstrument(row,indexes));
      else{
-      const alias=row.exchange+":"+String(row.underlyingSymbol||row.name||"").trim().toUpperCase().replace(/^(?:NSE|BSE):/,"").replace(/-EQ$/,"").replace(/[^A-Z0-9]/g,"");
-      const indexDerivative=/^(?:OPTIDX|FUTIDX)$/.test(row.instrumentType||"");
-      if(indexDerivative?indexes.indexBySymbol.has(alias):indexes.underlyingBySymbol.has(alias))normalized.push(normalizeAngelOneInstrument(row,indexes));
+      normalized.push(normalizeAngelOneInstrument(row,indexes));
      }
     }catch(error){
      if(error?.code==="instrument_master_provider_normalization_rejected")continue;
