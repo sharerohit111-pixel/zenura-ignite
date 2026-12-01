@@ -180,3 +180,19 @@
 
 .position-action-button{margin:3px;padding:7px 9px;border:1px solid #3b6f8f;border-radius:8px;background:#12344a;color:#e9f5ff;font-size:11px;font-weight:800;white-space:nowrap}.position-action-button:hover{background:#185574}.position-action-button:disabled{opacity:.5;cursor:not-allowed}.position-action-note{display:block;max-width:140px;color:#8fa8bc;font-size:10px;line-height:1.35;white-space:normal}
 @media(max-width:700px){.position-action-button{padding:8px 10px;margin:2px}.derivative-positions-table td:last-child,.futures-portfolio-panel td:last-child,.portfolio-panel td:last-child{min-width:145px;white-space:normal}}
+
+
+/* Selected instrument contrast: keep symbol and exchange metadata readable on the teal active row in Day and Night themes. */
+.stocks-page .instrument-row.active,
+.stocks-page .instrument-row.active:hover,
+.stocks-page .instrument-row.active:focus-visible {
+  background: #123d3b !important;
+  color: #ffffff !important;
+  outline-color: #70e8c8;
+}
+.stocks-page .instrument-row.active b {
+  color: #ffffff !important;
+}
+.stocks-page .instrument-row.active small {
+  color: #c7f3e8 !important;
+}

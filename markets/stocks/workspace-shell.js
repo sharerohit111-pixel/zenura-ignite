@@ -18,6 +18,20 @@
  navItems.forEach(([id,label])=>{const b=document.createElement('button');b.type='button';b.className='st-nav-link';b.dataset.go=id;b.innerHTML='<span class="st-icon">'+icons[id]+'</span><span>'+label+'</span>';sidebar.append(b);});
  const extra=document.createElement('div');extra.className='st-nav-group';extra.textContent='PREFERENCES';sidebar.append(extra);
  const settings=document.createElement('button');settings.type='button';settings.className='st-nav-link';settings.dataset.go='settings';settings.innerHTML='<span class="st-icon">⚙</span><span>Settings & Display</span>';sidebar.append(settings);
+ const share=document.createElement('button');share.type='button';share.className='st-nav-link st-share-app';share.id='st-share-app';share.innerHTML='<span class="st-icon" aria-hidden="true">↗</span><span>Share App</span>';
+ const shareStatus=document.createElement('p');shareStatus.className='st-share-status';shareStatus.setAttribute('role','status');shareStatus.setAttribute('aria-live','polite');shareStatus.hidden=true;
+ share.addEventListener('click',async()=>{
+  const url=new URL(window.location.href);
+  [...url.searchParams.keys()].forEach(key=>{if(/^(utm_|fbclid$|gclid$)/i.test(key))url.searchParams.delete(key)});
+  const data={title:'ZENURA IGNITE · Paper / Virtual Trading',text:'Explore ZENURA IGNITE Paper / Virtual Trading.',url:url.toString()};
+  try{
+   if(navigator.share){await navigator.share(data);shareStatus.textContent='Share sheet opened';shareStatus.hidden=false;return;}
+   if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(data.url);}
+   else{const field=document.createElement('textarea');field.value=data.url;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const copied=document.execCommand('copy');field.remove();if(!copied)throw new Error('Clipboard unavailable');}
+   shareStatus.textContent='App link copied';shareStatus.hidden=false;
+  }catch(error){if(error&&error.name==='AbortError')return;shareStatus.textContent='Sharing unavailable in this browser';shareStatus.hidden=false;}
+ });
+ sidebar.append(share,shareStatus);
  document.body.append(backdrop,sidebar);
  const content=document.createElement('div');content.className='st-main';
  const views={};
