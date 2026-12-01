@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const {
   istDate, nextDailyRefreshAt, buildRegistrySnapshots, createInstrumentMasterRuntimeRegistry,
 } = require("../lib/instrument-master-runtime-registry");
+const {createUnifiedInstrumentResolver}=require("../lib/unified-instrument-runtime-resolver");
 
 const NOW = Date.UTC(2026, 10, 29, 12, 0, 0);
 const SHA = "a".repeat(64);
@@ -154,4 +155,17 @@ test("optional Angel One refresh failure does not block the atomic Upstox/FYERS 
  assert.equal(registry.getResolver().resolve({
   providerId:"upstox",instrumentId:"EQ:NSE:INE0ABC01016",exchange:"NSE"
  }).instrumentKey,"upstox-key");
+});
+
+
+test("unified resolver exposes Angel One token mapping only for its canonical identity",()=>{
+ const upstox=snapshot("upstox","https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz");
+ const fyers=snapshot("fyers","https://public.fyers.in/sym_details/NSE_CM_sym_master.json");
+ const angel=snapshot("angel_one","https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json");
+ const registry=buildRegistrySnapshots(upstox,fyers,angel);
+ const resolver=createUnifiedInstrumentResolver({registry,now:()=>NOW});
+ const mapping=resolver.resolve({providerId:"angelone",instrumentId:"EQ:NSE:INE0ABC01016",exchange:"NSE"});
+ assert.equal(mapping.symbolToken,"angel_one-key");
+ assert.equal(resolver.getStatus().providerCounts.angelone,1);
+ assert.equal(resolver.resolveNative({providerId:"angel_one",exchange:"NSE",nativeValue:"angel_one-key"}).instrumentId,"EQ:NSE:INE0ABC01016");
 });
