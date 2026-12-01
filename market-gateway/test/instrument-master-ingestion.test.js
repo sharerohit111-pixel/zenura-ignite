@@ -197,10 +197,10 @@ test("FYERS cash masters are independently attested before canonical F&O underly
   bseDerivatives:"https://public.fyers.in/sym_details/BSE_FO_sym_master.json"
  };
  const rows={
-  nseEquity:{"NSE:RELIANCE-EQ":{fyToken:"NSE101",isin:"INE002A01018",symTicker:"NSE:RELIANCE-EQ",exchangeName:"NSE",segment:10,exInstType:0,minLotSize:1,tickSize:0.05,tradeStatus:1}},
-  bseEquity:{"BSE:RELIANCE":{fyToken:"BSE101",isin:"INE002A01018",symTicker:"BSE:RELIANCE",exchangeName:"BSE",segment:10,exInstType:0,minLotSize:1,tickSize:0.05,tradeStatus:1}},
-  nseDerivatives:{"NSE:RELIANCE26DEC26FUT":{fyToken:"NSEF1",symTicker:"NSE:RELIANCE26DEC26FUT",exchangeName:"NSE",segment:11,exInstType:13,minLotSize:250,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:0,optType:"XX",tradeStatus:1,underSym:"RELIANCE",underFyTok:"NSE101"}},
-  bseDerivatives:{"BSE:RELIANCE26DEC26CE":{fyToken:"BSEF1",symTicker:"BSE:RELIANCE26DEC26CE",exchangeName:"BSE",segment:11,exInstType:15,minLotSize:250,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:1500,optType:"CE",tradeStatus:1,underSym:"RELIANCE",underFyTok:"BSE101"}}
+  nseEquity:{"NSE:RELIANCE-EQ":{fyToken:"NSE101",isin:"INE002A01018",symTicker:"NSE:RELIANCE-EQ",exchangeName:"NSE",segment:10,exInstType:0,minLotSize:1,tickSize:0.05,tradeStatus:1},"NSE:NIFTY50-INDEX":{fyToken:"NSEIDX1",symTicker:"NSE:NIFTY50-INDEX",exchangeName:"NSE",segment:10,exInstType:10,minLotSize:0,tickSize:0,tradeStatus:1}},
+  bseEquity:{"BSE:RELIANCE":{fyToken:"BSE101",isin:"INE002A01018",symTicker:"BSE:RELIANCE",exchangeName:"BSE",segment:10,exInstType:0,minLotSize:1,tickSize:0.05,tradeStatus:1},"BSE:SENSEX-INDEX":{fyToken:"BSEIDX1",symTicker:"BSE:SENSEX-INDEX",exchangeName:"BSE",segment:10,exInstType:10,minLotSize:0,tickSize:0,tradeStatus:1}},
+  nseDerivatives:{"NSE:RELIANCE26DEC26FUT":{fyToken:"NSEF1",symTicker:"NSE:RELIANCE26DEC26FUT",exchangeName:"NSE",segment:11,exInstType:13,minLotSize:250,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:0,optType:"XX",tradeStatus:1,underSym:"RELIANCE",underFyTok:"NSE101"},"NSE:NIFTY26DEC25000CE":{fyToken:"NSEIDXF1",symTicker:"NSE:NIFTY26DEC25000CE",exchangeName:"NSE",segment:11,exInstType:14,minLotSize:65,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:25000,optType:"CE",tradeStatus:1,underSym:"NIFTY50",underFyTok:"NSEIDX1"}},
+  bseDerivatives:{"BSE:RELIANCE26DEC26CE":{fyToken:"BSEF1",symTicker:"BSE:RELIANCE26DEC26CE",exchangeName:"BSE",segment:11,exInstType:15,minLotSize:250,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:1500,optType:"CE",tradeStatus:1,underSym:"RELIANCE",underFyTok:"BSE101"},"BSE:SENSEX26DECFUT":{fyToken:"BSEIDXF1",symTicker:"BSE:SENSEX26DECFUT",exchangeName:"BSE",segment:11,exInstType:11,minLotSize:20,tickSize:0.05,expiryDate:Math.floor(Date.parse("2026-12-31T00:00:00Z")/1000),strikePrice:0,optType:"XX",tradeStatus:1,underSym:"SENSEX",underFyTok:"BSEIDX1"}}
  };
  const artifacts={};
  for(const [key,url] of Object.entries(sources)){
@@ -220,11 +220,16 @@ test("FYERS cash masters are independently attested before canonical F&O underly
   ingestionId:"fyers-ingest-001",now:()=>NOW+5
  });
  assert.equal(attested,4);
- assert.equal(result.instruments.length,4);
+ assert.equal(result.instruments.length,8);
  assert.equal(result.instruments[0].instrumentId,"EQ:NSE:INE002A01018");
  assert.equal(result.instruments[1].instrumentId,"EQ:BSE:INE002A01018");
  assert.match(result.instruments[2].instrumentId,/^FUT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31$/);
- assert.match(result.instruments[3].instrumentId,/^OPT:BSE:BSE_FO:EQ:BSE:INE002A01018:2026-12-31:CE:150000$/);
+ assert.equal(result.instruments[2].instrumentId,"IDX:NSE:NIFTY50");
+ assert.equal(result.instruments[3].instrumentId,"EQ:BSE:INE002A01018");
+ assert.equal(result.instruments[4].instrumentId,"IDX:BSE:SENSEX");
+ assert.match(result.instruments[5].instrumentId,/^FUT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31$/);
+ assert.match(result.instruments[6].instrumentId,/^OPT:NSE:NSE_FO:IDX:NSE:NIFTY50:2026-12-31:CE:2500000$/);
+ assert.match(result.instruments[7].instrumentId,/^FUT:BSE:BSE_FO:IDX:BSE:SENSEX:2026-12-31$/);
  assert.equal(result.instruments[2].sourceAttestation.authorityId,"fyers-test-authority");
  assert.equal(result.instruments[2].sourceUrl,sources.nseDerivatives);
 });
