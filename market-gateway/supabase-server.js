@@ -72,6 +72,7 @@ const {createUpstoxAuthenticatedSocketClient,createUpstoxSocketBridgeAdapter}=re
 const {createFyersAuthenticatedSocketClient,createAngelOneAuthenticatedSocketClient,createUserBrokerSocketBridgeAdapters}=require("./lib/user-broker-authenticated-socket-clients");
 const {createCentralFeedProviderBridge}=require("./lib/central-feed-provider-bridge");
 const {createUserBrokerSessionEntitlementResolver}=require("./lib/central-market-feed");
+const {createFyersRestMarketDataClient,createAngelOneRestMarketDataClient}=require("./lib/broker-rest-market-data-clients");
 
 const PORT=Number(process.env.PORT||8080);
 const SUPABASE_URL=process.env.SUPABASE_URL;
@@ -139,6 +140,34 @@ let marketFeedProviderBridges=null;
 let instrumentMasterRefreshTimer=null;
 let httpServer=null;
 function fetchProvider(url,options={},timeoutMs=15000){return fetchProviderWithTimeout(fetch,url,options,timeoutMs);}
+const brokerRestClients=Object.freeze({
+  fyers:createFyersRestMarketDataClient({
+    serviceDb,encryptionKey:process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY,
+    clientId:process.env.FYERS_CLIENT_ID,fetchProvider,readProviderJson
+  }),
+  angelone:createAngelOneRestMarketDataClient({
+    serviceDb,encryptionKey:process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY,
+    apiKey:process.env.ANGEL_ONE_SMARTAPI_KEY,
+    clientLocalIp:process.env.ANGEL_ONE_CLIENT_LOCAL_IP,
+    clientPublicIp:process.env.ANGEL_ONE_CLIENT_PUBLIC_IP,
+    macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,
+    sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB",fetchProvider,readProviderJson
+  })
+});
+function requireBrokerRestClient(providerId){
+  const client=brokerRestClients[providerId];
+  if(!client)throw Object.assign(new Error("Choose FYERS or Angel One for broker market data."),{status:400,code:"unsupported_broker_provider"});
+  return client;
+}
+function brokerRestArgs(providerId,userId,req){
+  const q=req.query||{};
+  if(providerId==="fyers")return {userId,symbol:String(q.symbol||""),resolution:String(q.resolution||""),from:String(q.from||""),to:String(q.to||"")};
+  const exchange=String(q.exchange||"");
+  const token=String(q.symbol_token||"");
+  return {userId,mode:String(q.mode||"FULL"),exchangeTokens:{[exchange]:[token]},exchange,symbolToken:token,
+    resolution:String(q.resolution||""),from:String(q.from||""),to:String(q.to||"")};
+}
+
 function canonicalExchange(instrumentId){
   if(typeof instrumentId!=="string")return null;
   const parts=instrumentId.split(":");
@@ -325,6 +354,28 @@ app.use("/angel-one",createAngelOneRouter({
   macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,
   sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB"
 }));
+
+/* Private broker REST market data. Each request is authenticated and uses only
+ * the requesting user's encrypted FYERS or Angel One session. Responses are
+ * private/no-store and never enter a shared quote cache. */
+for(const capability of ["quote","depth","candles"]){
+  app.get("/broker-market-data/:provider/"+capability,async(req,res)=>{
+    try{
+      const {user}=await auth(req);
+      const providerId=String(req.params.provider||"").toLowerCase();
+      const client=requireBrokerRestClient(providerId);
+      const args=brokerRestArgs(providerId,user.id,req);
+      let payload;
+      if(capability==="quote")payload=await client.getQuote(providerId==="angelone"?{...args,exchangeTokens:args.exchangeTokens}:args);
+      else if(capability==="depth"){
+        if(providerId!=="fyers")return res.status(501).json({error:"Depth endpoint is not available for this broker adapter yet.",providerId});
+        payload=await client.getDepth(args);
+      }else payload=await client.getCandles(args);
+      res.set("Cache-Control","private, no-store").json({providerId,capability,receivedAtMs:Date.now(),data:payload});
+    }catch(error){sendError(res,error,"Broker market data request failed.");}
+  });
+}
+
 app.post("/market-feed/tickets",async(req,res)=>{
   try{
     assertUserBrokerFeedsEnabled(process.env);
