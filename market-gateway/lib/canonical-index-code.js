@@ -99,7 +99,7 @@ function canonicalIndexCode(exchange, value) {
   raw=raw.replace(/^(?:NSE|BSE)[:_-]/,"");
   // BSE publishes several index labels with the "S&P BSE" brand prefix.
   // Strip only that explicit exchange-brand prefix; keep exchange scoping.
-  if(exchange==="BSE") raw=raw.replace(/^S\s*(?:&|AND)\s*P\s*BSE\s+/,"");
+  if(exchange==="BSE") raw=raw.replace(/^S\s*(?:&|AND)\s*P\s+/,"");
   raw=raw.replace(/(?:[-_ ]?INDEX)$/,"");
   const key=raw.replace(/[^A-Z0-9]/g,"");
   return ALIASES[exchange][key] || null;
