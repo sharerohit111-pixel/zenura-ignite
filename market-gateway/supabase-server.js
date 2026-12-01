@@ -571,13 +571,23 @@ app.get("/instruments",async(req,res)=>{
     const payload=await searchUpstoxInstruments({
       fetchProvider,readProviderJson,token,params,exchange
     });
-    const results=(Array.isArray(payload?.data)?payload.data:[]).map(item=>({
-      instrument_key:item.instrument_key,segment:item.segment,exchange:item.exchange,
-      name:item.name,trading_symbol:item.trading_symbol,instrument_type:item.instrument_type,
-      expiry:item.expiry??null,strike_price:item.strike_price??null,
-      lot_size:item.lot_size??null,tick_size:item.tick_size??null,
-      underlying_symbol:item.underlying_symbol??null
-    }));
+    const results=(Array.isArray(payload?.data)?payload.data:[]).map(item=>{
+      let canonicalInstrumentId=null;
+      if(instrumentMasterRuntimeRegistry&&["NSE","BSE"].includes(item.exchange)){
+        try{
+          canonicalInstrumentId=instrumentMasterRuntimeRegistry.getResolver().resolveNative({
+            providerId:"upstox",exchange:item.exchange,nativeValue:item.instrument_key
+          }).instrumentId;
+        }catch(_){/* A search result without a verified cross-broker identity remains Upstox-only. */}
+      }
+      return {
+        instrument_key:item.instrument_key,canonicalInstrumentId,segment:item.segment,exchange:item.exchange,
+        name:item.name,trading_symbol:item.trading_symbol,instrument_type:item.instrument_type,
+        expiry:item.expiry??null,strike_price:item.strike_price??null,
+        lot_size:item.lot_size??null,tick_size:item.tick_size??null,
+        underlying_symbol:item.underlying_symbol??null
+      };
+    });
     // Merge only instruments returned by this authenticated Upstox search.
     // This is a partial resolver cache, never represented as a complete BOD master.
     const byKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
