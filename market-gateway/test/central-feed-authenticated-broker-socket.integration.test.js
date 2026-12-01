@@ -128,6 +128,43 @@ test("authenticated FYERS socket event traverses bridge, per-user entitlement an
   assert.equal(socket.readyState, FakeWebSocket.CLOSED);
 });
 
+test("authenticated Angel One binary tick traverses bridge, entitlement and central-feed transport", async () => {
+  FakeWebSocket.instances = [];
+  const serviceDb = makeServiceDb({
+    "user-1:angel_one": makeConnection(JSON.stringify({
+      jwtToken: "angel-jwt", feedToken: "angel-feed", refreshToken: "refresh",
+    }), "angel-client"),
+  });
+  const h = makeFeed({ providerId: "angelone", serviceDb });
+  assert.equal(await h.feed.start(), true);
+  assert.equal(FakeWebSocket.instances.length, 1);
+  const socket = FakeWebSocket.instances[0];
+  assert.equal(socket.url, "wss://smartapisocket.angelone.in/smart-stream");
+  assert.equal(socket.options.headers.Authorization, "Bearer angel-jwt");
+  assert.equal(socket.options.headers["x-api-key"], "angel-api");
+  assert.equal(socket.options.headers["x-client-code"], "angel-client");
+  assert.equal(socket.options.headers["x-feed-token"], "angel-feed");
+  assert.deepEqual(JSON.parse(socket.sent[0]), {
+    action: 1, params: { mode: 1, tokenList: [{ exchangeType: 1, tokens: ["3045"] }] },
+  });
+
+  const packet = Buffer.alloc(51);
+  packet.writeUInt8(1, 1);
+  packet.write("3045", 2, "ascii");
+  packet.writeBigUInt64LE(77n, 27);
+  packet.writeBigUInt64LE(BigInt(NOW), 35);
+  packet.writeBigUInt64LE(98765n, 43);
+  socket.emit("message", packet, true);
+  for (let i = 0; i < 20 && h.published.length === 0; i++) await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(h.published.length, 1);
+  assert.equal(h.published[0].event.providerId, "angelone");
+  assert.equal(h.published[0].event.lastPricePaise, 98765);
+  assert.equal(h.published[0].event.userId, "user-1");
+  assert.match(h.published[0].event.entitlementReference, /^broker-session:/);
+  assert.equal(await h.feed.stop(), true);
+  assert.equal(socket.readyState, FakeWebSocket.CLOSED);
+});
 test("authenticated broker feed cannot start for another user's disconnected session", async () => {
   FakeWebSocket.instances = [];
   const serviceDb = makeServiceDb({ "user-1:fyers": makeConnection("fyers-secret") });
