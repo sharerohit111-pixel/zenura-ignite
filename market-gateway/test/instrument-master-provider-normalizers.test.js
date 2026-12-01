@@ -100,6 +100,19 @@ test("normalizes a complete Upstox BOD master in two passes even when derivative
  assert.equal(normalized[2].strikePricePaise,150000);
 });
 
+test("Upstox index rows receive separate exchange-scoped INDEX identities for broad index coverage",()=>{
+ const names=["NIFTY 50","NIFTY BANK","NIFTY MIDCAP 50","NIFTY NEXT 50","NIFTY IT","SENSEX","BANKEX","BSE MIDCAP"];
+ const rows=names.map((name,i)=>({segment:i<5?"NSE_INDEX":"BSE_INDEX",name,exchange:i<5?"NSE":"BSE",instrument_type:"INDEX",instrument_key:(i<5?"NSE_INDEX|":"BSE_INDEX|")+name,exchange_token:String(99000+i),trading_symbol:name}));
+ const parsed=parseUpstoxInstrumentMaster(rows);
+ const normalized=normalizeUpstoxInstrumentMaster(parsed);
+ assert.equal(normalized.length,names.length);
+ assert.equal(normalized.find(x=>x.symbol==="NIFTY 50").instrumentId,"IDX:NSE:NIFTY50");
+ assert.equal(normalized.find(x=>x.symbol==="NIFTY BANK").instrumentId,"IDX:NSE:NIFTYBANK");
+ assert.equal(normalized.find(x=>x.symbol==="SENSEX").instrumentId,"IDX:BSE:SENSEX");
+ assert.equal(normalized.find(x=>x.symbol==="BANKEX").instrumentId,"IDX:BSE:BANKEX");
+ assert.ok(normalized.every(x=>x.instrumentType==="INDEX"&&x.isin===undefined));
+});
+
 test("Upstox complete-master normalizer fails closed when a derivative underlying is absent",()=>{
  const [equity,option]=parseUpstoxInstrumentMaster([
   {segment:"NSE_EQ",name:"RELIANCE INDUSTRIES LTD",exchange:"NSE",isin,instrument_type:"EQ",instrument_key:"NSE_EQ|"+isin,lot_size:1,tick_size:5,trading_symbol:"RELIANCE"},
