@@ -44,6 +44,27 @@ test("normalizes FYERS equity and F&O using exchange-specific token maps",()=>{
  assert.match(normalized.instrumentId,/^OPT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31:CE:150000$/);
 });
 
+test("FYERS parses NSE/BSE index reference rows as separate canonical identities",()=>{
+ const parsed=parseFyersInstrumentMaster({
+  "NSE:NIFTY50-INDEX":{fyToken:"idx-101",symTicker:"NSE:NIFTY50-INDEX",exchange:10,segment:10,exInstType:10,exchangeName:"NSE",minLotSize:0,tickSize:0},
+  "BSE:SENSEX-INDEX":{fyToken:"idx-202",symTicker:"BSE:SENSEX-INDEX",exchange:12,segment:10,exInstType:10,exchangeName:"BSE",minLotSize:0,tickSize:0}
+ });
+ assert.deepEqual(parsed.map(x=>x.segment),["NSE_INDEX","BSE_INDEX"]);
+ const indices=parsed.map(x=>normalizeFyersInstrument(x));
+ assert.deepEqual(indices.map(x=>x.instrumentId),["IDX:NSE:NIFTY50","IDX:BSE:SENSEX"]);
+});
+
+test("FYERS index options resolve only to the matching canonical index token",()=>{
+ const parsed=parseFyersInstrumentMaster({
+  "NSE:NIFTY50-INDEX":{fyToken:"idx-101",symTicker:"NSE:NIFTY50-INDEX",exchange:10,segment:10,exInstType:10,exchangeName:"NSE",minLotSize:0,tickSize:0},
+  "NSE:NIFTY26DEC25000CE":{fyToken:"opt-101",symTicker:"NSE:NIFTY26DEC25000CE",exchange:10,segment:11,exInstType:14,exchangeName:"NSE",minLotSize:65,tickSize:0.05,expiryDate:expirySeconds,strikePrice:25000,optType:"CE",underFyTok:"idx-101",underSym:"NIFTY50"}
+ });
+ const index=normalizeFyersInstrument(parsed[0]);
+ const option=normalizeFyersInstrument(parsed[1],{indexByProviderKey:new Map([["idx-101",index.instrumentId]])});
+ assert.equal(option.underlyingInstrumentId,"IDX:NSE:NIFTY50");
+ assert.throws(()=>normalizeFyersInstrument(parsed[1],{underlyingByProviderKey:new Map([["idx-101","EQ:NSE:"+isin]])}),/no verified canonical instrument mapping/);
+});
+
 test("Angel One index derivatives join only to attested canonical index identities",()=>{
  const indices=[{instrumentType:"INDEX",exchange:"NSE",indexCode:"NIFTY50",instrumentId:"IDX:NSE:NIFTY50",symbol:"NIFTY 50",providerSymbol:"NIFTY 50"},{instrumentType:"INDEX",exchange:"BSE",indexCode:"SENSEX",instrumentId:"IDX:BSE:SENSEX",symbol:"SENSEX",providerSymbol:"SENSEX"}];
  const equities=[{instrumentType:"EQUITY",exchange:"NSE",isin:"INE009A01021",instrumentId:"EQ:NSE:INE009A01021",symbol:"NIFTY",providerSymbol:"NIFTY"}];
