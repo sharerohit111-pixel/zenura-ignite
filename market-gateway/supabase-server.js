@@ -72,6 +72,7 @@ const {createUpstoxAuthenticatedSocketClient,createUpstoxSocketBridgeAdapter}=re
 const {createFyersAuthenticatedSocketClient,createAngelOneAuthenticatedSocketClient,createUserBrokerSocketBridgeAdapters}=require("./lib/user-broker-authenticated-socket-clients");
 const {createCentralFeedProviderBridge}=require("./lib/central-feed-provider-bridge");
 const {createUserBrokerSessionEntitlementResolver}=require("./lib/central-market-feed");
+const {createBrokerRestMarketDataRouter}=require("./lib/broker-rest-market-data-router");
 const {createFyersRestMarketDataClient,createAngelOneRestMarketDataClient}=require("./lib/broker-rest-market-data-clients");
 
 const PORT=Number(process.env.PORT||8080);
@@ -349,6 +350,10 @@ app.use("/angel-one",createAngelOneRouter({
   clientPublicIp:process.env.ANGEL_ONE_CLIENT_PUBLIC_IP,
   macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,
   sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB"
+}));
+app.use(createBrokerRestMarketDataRouter({
+  auth,serviceDb,encryptionKey:process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY,
+  fetchProvider,readProviderJson,env:process.env
 }));
 
 /* Private broker REST market data. Each request is authenticated and uses only
