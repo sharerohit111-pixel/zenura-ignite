@@ -63,6 +63,7 @@ test("covers official BSE headline and sector index aliases",()=>{
   ["BSE SENSEX Next 30","SENSEXNEXT30"],
   ["BSE SENSEX 60","SENSEX60"],
   ["BSE 100 LargeCap TMC","BSE100LARGECAP"],
+  ["BSE SENSEX Next 50 TMC","SENSEXNEXT50TMC"],
   ["BSE 200 Equal Weight","BSE200EQUALWEIGHT"],
   ["BSE Focused IT","BSEFOCUSEDIT"]
  ];
