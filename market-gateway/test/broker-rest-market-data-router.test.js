@@ -8,7 +8,6 @@ const {encryptUpstoxToken}=require("../lib/upstox-token-crypto");
 const {createBrokerRestMarketDataRouter}=require("../lib/broker-rest-market-data-router");
 
 const encryptionKey=randomBytes(32).toString("base64");
-const now=Date.parse("2026-12-01T04:00:00Z");
 function makeServiceDb(){
  const lookups=[];
  return {
@@ -28,7 +27,7 @@ function makeServiceDb(){
      return {data:{
       connection_status:"connected",
       access_token_ciphertext:encryptUpstoxToken(token,encryptionKey),
-      token_expires_at:new Date(now+60000).toISOString(),
+      token_expires_at:new Date(Date.now()+60000).toISOString(),
       provider_account_ref:angel?"ANGEL-CLIENT-1":"FYERS-CLIENT-1"
      },error:null};
     }
@@ -115,7 +114,7 @@ test("broker REST routes reject invalid provider and invalid candle ranges witho
  }));
  const {server,base}=await listen(app);t.after(()=>close(server));
  const invalidProvider=await fetch(base+"/other/market-data/quotes?symbol=ABC");
- assert.equal(invalidProvider.status,502);
+ assert.equal(invalidProvider.status,400);
  const invalidRange=await fetch(base+"/fyers/market-data/candles?"+new URLSearchParams({
   symbol:"NSE:ABC",resolution:"5",from:"bad",to:"2026-12-01 15:30"
  }));
