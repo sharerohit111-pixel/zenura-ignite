@@ -37,7 +37,7 @@ function createUserBrokerSessionEntitlementResolver({ serviceDb, env = process.e
     // Broker OAuth/session routers persist the encrypted credential in
     // access_token_ciphertext. Accept that canonical column as well as the
     // legacy aliases used by older connection records.
-    const hasCanonicalCiphertext = Object.prototype.hasOwnProperty.call(data, "access_token_ciphertext");
+    const hasCanonicalCiphertext = data.access_token_ciphertext !== undefined && data.access_token_ciphertext !== null;
     const hasEncryptedSession = hasCanonicalCiphertext
       ? isEncryptedTokenEnvelope(data.access_token_ciphertext)
       : [
