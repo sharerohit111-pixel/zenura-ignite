@@ -50,6 +50,17 @@ The official pages establish download locations and schema details, but do not d
 | Angel One | Official SmartAPI documentation | Not documented |
 | FYERS | Official API v3 docs and numeric enum appendix | Not documented |
 
-The exact documented URLs are candidates for a provider-specific source configuration review. They are not yet a production allowlist. Before implementation, verify the current endpoint support, redirect behavior, DNS/egress constraints, data licensing and redistribution permissions. Use exact host/path entries; no wildcard domains.
+The repository now contains a **code-level exact-source allowlist** for the documented provider URLs in `instrument-master-provider-sources.js`. This is an outbound-fetch safety control only; it is not a production data-rights allowlist, provider entitlement, or publisher-authenticity proof. The configured entries are exact HTTPS URLs (not wildcard domains).
 
-The generic downloader still does not implement an approved-source allowlist, manual redirect validation, or connection-pinned DNS/IP controls. Keep the SSRF audit open. A real publisher verifier and trust anchor remain release blockers. No live artifact download, runtime code change, schema migration, credential use, provider activation, production deployment or real broker order was performed or authorized.
+### Current transport controls (code review; not live-network certification)
+
+- `instrument-master-url-policy.js` requires an exact URL match, HTTPS, no URL credentials, no fragment, and the default HTTPS port.
+- `instrument-master-pinned-https.js` resolves the hostname, rejects non-public/special-use DNS answers, pins the HTTPS socket lookup to the validated address, preserves TLS hostname verification, and requires redirects to remain disabled.
+- `fetchApprovedInstrumentMaster()` requires the pinned transport implementation and an injected `validateTarget` outbound-network policy callback before making the request. Redirects are not followed.
+- The existing bounded downloader handles response-size/decompression limits separately.
+
+The earlier statement that the downloader had no exact-source allowlist or DNS-pinned transport is superseded by these implementation changes. The SSRF review nevertheless remains open until the active runtime wiring, injected egress policy, deployment network controls, and negative cases are independently reviewed and verified. Do not infer production safety solely from unit tests.
+
+A real publisher verifier and independently sourced trust anchor remain release blockers. The reviewed provider documentation still does not establish signed manifests, detached signatures, public-key trust anchors, or cryptographic publisher verification for these files. HTTPS, a locally computed SHA-256, exact URL allowlisting, and DNS pinning do not authenticate the publisher.
+
+No live artifact download or provider activation was performed or authorized by this source review. No schema migration, credential use, production deployment, or real broker order was performed.
