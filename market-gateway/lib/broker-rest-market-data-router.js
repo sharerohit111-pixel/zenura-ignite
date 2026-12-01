@@ -15,7 +15,7 @@ function createBrokerRestMarketDataRouter({auth,serviceDb,encryptionKey,fetchPro
     fetchProvider,readProviderJson
   }):null;
   function sendError(res,error,provider){
-    const status=Number.isInteger(error?.status)?error.status:502;
+    const status=Number.isInteger(error?.status)?error.status:(error instanceof TypeError?400:502);
     res.status(status).json({error:status<500?error.message:provider+" market-data request failed.",code:error?.code||provider+"_market_data_failed"});
   }
   async function invoke(req,res,provider,method,args){
