@@ -47,7 +47,7 @@ test("Angel One REST client calls SmartAPI quote and historical candle endpoints
   macAddress:"AA:BB:CC:DD:EE:FF",now:()=>NOW,readProviderJson,
   fetchProvider:async(url,options)=>{calls.push({url,options});return response({status:true,data:{fetched:[]}});}
  });
- await client.getQuote({userId:"user-1",exchange:"NSE",symbolToken:"99926000"});
+ await client.getQuote({userId:"user-1",mode:"FULL",exchangeTokens:{NSE:["99926000"]}});
  await client.getCandles({userId:"user-1",exchange:"NSE",symbolToken:"99926000",resolution:"5",from:"2026-12-01 09:15",to:"2026-12-01 15:30"});
  assert.ok(calls[0].url.includes("/market/v1/quote/"));
  assert.deepEqual(JSON.parse(calls[0].options.body),{mode:"FULL",exchangeTokens:{NSE:["99926000"]}});
