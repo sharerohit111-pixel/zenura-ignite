@@ -226,9 +226,9 @@ jobs:
             test/resilient-market-stream.test.js \
             test/central-market-feed.test.js \
             test/central-market-feed-entitlement.test.js \
-            test/user-broker-authenticated-socket-clients.test.js \\
-            test/broker-rest-market-data-clients.test.js \\
-            test/broker-rest-market-data-router.test.js \\
+            test/user-broker-authenticated-socket-clients.test.js \
+            test/broker-rest-market-data-clients.test.js \
+            test/broker-rest-market-data-router.test.js \
             test/upstox-token-crypto.test.js \
             test/central-feed-provider-bridge.test.js \
             test/central-feed-authenticated-broker-socket.integration.test.js \
