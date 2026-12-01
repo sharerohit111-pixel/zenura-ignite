@@ -35,6 +35,9 @@ function canonicalInstrumentId(record) {
   }
   if (record.instrumentType === "INDEX") return canonicalIndexInstrumentId({ exchange, indexCode: record.indexCode });
   const underlying = requiredText(record.underlyingInstrumentId, "Derivative underlying instrument identity", 180);
+  if (!underlying.startsWith("EQ:" + exchange + ":") && !underlying.startsWith("IDX:" + exchange + ":")) {
+    fail("Derivative underlying must be a canonical equity or index on the same exchange.");
+  }
   const expiry = validDate(record.expiryDate, "Derivative expiry");
   if (record.instrumentType === "FUTURE") return ["FUT", exchange, record.segment, underlying, expiry].join(":");
   if (record.instrumentType === "OPTION") {
