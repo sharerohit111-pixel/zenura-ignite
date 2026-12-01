@@ -222,16 +222,15 @@ test("FYERS cash masters are independently attested before canonical F&O underly
  assert.equal(attested,4);
  assert.equal(result.instruments.length,8);
  assert.equal(result.instruments[0].instrumentId,"EQ:NSE:INE002A01018");
- assert.equal(result.instruments[1].instrumentId,"EQ:BSE:INE002A01018");
- assert.match(result.instruments[2].instrumentId,/^FUT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31$/);
- assert.equal(result.instruments[2].instrumentId,"IDX:NSE:NIFTY50");
- assert.equal(result.instruments[3].instrumentId,"EQ:BSE:INE002A01018");
- assert.equal(result.instruments[4].instrumentId,"IDX:BSE:SENSEX");
- assert.match(result.instruments[5].instrumentId,/^FUT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31$/);
- assert.match(result.instruments[6].instrumentId,/^OPT:NSE:NSE_FO:IDX:NSE:NIFTY50:2026-12-31:CE:2500000$/);
+ assert.equal(result.instruments[1].instrumentId,"IDX:NSE:NIFTY50");
+ assert.equal(result.instruments[2].instrumentId,"EQ:BSE:INE002A01018");
+ assert.equal(result.instruments[3].instrumentId,"IDX:BSE:SENSEX");
+ assert.match(result.instruments[4].instrumentId,/^FUT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31$/);
+ assert.match(result.instruments[5].instrumentId,/^OPT:NSE:NSE_FO:IDX:NSE:NIFTY50:2026-12-31:CE:2500000$/);
+ assert.match(result.instruments[6].instrumentId,/^OPT:BSE:BSE_FO:EQ:BSE:INE002A01018:2026-12-31:CE:150000$/);
  assert.match(result.instruments[7].instrumentId,/^FUT:BSE:BSE_FO:IDX:BSE:SENSEX:2026-12-31$/);
- assert.equal(result.instruments[2].sourceAttestation.authorityId,"fyers-test-authority");
- assert.equal(result.instruments[2].sourceUrl,sources.nseDerivatives);
+ assert.equal(result.instruments[4].sourceAttestation.authorityId,"fyers-test-authority");
+ assert.equal(result.instruments[4].sourceUrl,sources.nseDerivatives);
 });
 
 test("FYERS ingestion refuses a source artifact whose URL does not match its exact provider master",async()=>{
