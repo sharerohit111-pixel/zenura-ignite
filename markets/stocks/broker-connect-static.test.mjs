@@ -128,3 +128,19 @@ test("option-chain ticket exposes isolated Short Options MARKET actions", () => 
   assert.match(optionTerminal, /oc-short-sell.*submitShortMarketOrder\("SELL"\)/);
   assert.match(optionTerminal, /No real broker order will be sent/);
 });
+
+test("queued live chart quotes are discarded when symbol or timeframe context changes", () => {
+  const mountStart = chartEngine.indexOf("async function mount(options)");
+  const mountEnd = chartEngine.indexOf("function updateQuote(quote)", mountStart);
+  assert.ok(mountStart >= 0 && mountEnd > mountStart, "chart mount and quote updater must exist");
+  const mount = chartEngine.slice(mountStart, mountEnd);
+  const updateStart = mountEnd;
+  const updateEnd = chartEngine.indexOf("function dispose()", updateStart);
+  const update = chartEngine.slice(updateStart, updateEnd > updateStart ? updateEnd : undefined);
+  assert.match(mount, /previousContext=context/);
+  assert.match(mount, /previousContext\.instrument\?\.instrument_key!==nextContext\.instrument\?\.instrument_key/);
+  assert.match(mount, /previousContext\.timeframe!==nextContext\.timeframe/);
+  assert.match(mount, /if\(quoteContextChanged\)\{lastBar=null;pendingQuote=null;\}/);
+  assert.match(update, /context:quoteContext/);
+  assert.match(update, /queued\.context!==context/);
+});
