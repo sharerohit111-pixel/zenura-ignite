@@ -178,11 +178,12 @@ async function ingestCapturedFyersInstrumentMasterArtifacts({
       .filter(row => row.segment === "BSE_EQ" && row.isin && row.instrumentType === "0")
       .map(row => normalizeFyersInstrument(row))),
   ]);
-  const canonicalEquities = cashResults.flatMap(result => result.instruments);
-  if (canonicalEquities.length === 0) {
-    fail("Attested FYERS cash masters contain no supported ISIN-backed NSE/BSE equities.");
+  const cashInstruments = cashResults.flatMap(result => result.instruments);
+  const canonicalEquities = cashInstruments.filter(item => item.instrumentType === "EQUITY");
+  const canonicalIndices = cashInstruments.filter(item => item.instrumentType === "INDEX");
+  if (canonicalEquities.length === 0 && canonicalIndices.length === 0) {
+    fail("Attested FYERS cash masters contain no supported NSE/BSE equity or index references.");
   }
-  const canonicalIndices = cashResults.flatMap(result => result.instruments).filter(item => item.instrumentType === "INDEX");
   const underlyingByProviderKey = buildProviderUnderlyingIndex(canonicalEquities);
   const indexByProviderKey = buildProviderIndexIndex(canonicalIndices);
 
