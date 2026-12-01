@@ -227,7 +227,8 @@ function normalizeAngelOneInstrument(row,{underlyingBySymbol=new Map(),isinBySym
 function normalizeUpstoxInstrumentMaster(rows){
  if(!Array.isArray(rows)||rows.length===0) fail("upstox","Parsed Upstox instrument master rows are required.");
  const equityRows=rows.filter(row=>["NSE_EQ","BSE_EQ"].includes(row.segment)&&row.instrumentType!=="INDEX");
- const indexRows=rows.filter(row=>["NSE_INDEX","BSE_INDEX"].includes(row.segment)&&row.instrumentType==="INDEX");
+ const indexRows=rows.filter(row=>["NSE_INDEX","BSE_INDEX"].includes(row.segment)&&row.instrumentType==="INDEX"&&
+  !!canonicalIndexCode(row.exchange,row.providerSymbol||row.name||symbolOf(row)));
  const derivativeRows=rows.filter(row=>["NSE_FO","BSE_FO"].includes(row.segment));
  const equities=equityRows.map(row=>normalizeUpstoxInstrument(row));
  const indices=indexRows.map(row=>normalizeUpstoxInstrument(row));
@@ -249,7 +250,9 @@ function normalizeUpstoxInstrumentMaster(rows){
    indexByProviderKey.set(key,canonical.instrumentId);
   }
  }
- const derivatives=derivativeRows.map(row=>normalizeUpstoxInstrument(row,{underlyingByProviderKey,indexByProviderKey}));
+ const derivatives=derivativeRows
+  .filter(row=>underlyingByProviderKey.has(row.underlyingKey)||indexByProviderKey.has(row.underlyingKey))
+  .map(row=>normalizeUpstoxInstrument(row,{underlyingByProviderKey,indexByProviderKey}));
  const result=[...equities,...indices,...derivatives];
  const ids=new Set();
  for(const item of result){
