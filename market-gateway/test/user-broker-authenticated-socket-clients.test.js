@@ -3,6 +3,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadConnection } = require("../lib/user-broker-authenticated-socket-clients");
+const { encryptUpstoxToken } = require("../lib/upstox-token-crypto");
+const ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 
 function makeDb(row, error = null) {
   const filters = [];
@@ -22,9 +24,7 @@ function makeDb(row, error = null) {
   };
 }
 
-const validEnvelope = Object.freeze({
-  v: 1, iv: "AAAAAAAAAAAAAAAA", tag: "AAAAAAAAAAAAAAAAAAAAAA==", data: "AQ==",
-});
+const validEnvelope = Object.freeze(encryptUpstoxToken("valid-test-token", ENCRYPTION_KEY));
 
 test("loadConnection accepts the AES-GCM object envelope persisted by broker OAuth", async () => {
   const row = {
@@ -96,9 +96,6 @@ const {
   createFyersAuthenticatedSocketClient,
   createAngelOneAuthenticatedSocketClient,
 } = require("../lib/user-broker-authenticated-socket-clients");
-const { encryptUpstoxToken } = require("../lib/upstox-token-crypto");
-
-const ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
 const FIXED_NOW = Date.parse("2026-12-01T00:00:00Z");
 
 class FakeWebSocket extends EventEmitter {
