@@ -243,17 +243,20 @@ const refreshInstrumentCache=createSingleFlight(async()=>{
   // legacy cache must never fall back to ordinary fetch() or parse raw bytes.
   const artifact=await downloadApprovedUpstoxInstrumentMasterArtifact(INSTRUMENTS_URL);
   const capturedAt=Date.now();
-  const verified=await attestDownloadedInstrumentMasterArtifact({
-    artifact,
-    attestor:createInstrumentMasterArtifactAttestor({
-      verifySourceArtifact:createOfficialOriginAndPayloadVerifier(),
-    }),
+  // This private, in-memory catalogue supports simulation metadata and
+  // user-scoped broker requests only. Validate the documented source, captured
+  // bytes and provider schema, but do not mislabel an unsigned file as
+  // publisher-authenticated or reuse this cache for the shared live-feed router.
+  const sourceCheck=await createOfficialOriginAndPayloadVerifier()({
     providerId:"upstox",
-    sourceVersion:"runtime-cache-"+capturedAt,
-    sourceDate:new Date(capturedAt).toISOString().slice(0,10),
-    ingestionId:"legacy-cache:"+capturedAt,
+    artifactBytes:artifact.artifactBytes,
+    sourceUrl:artifact.sourceUrl,
+    sha256:artifact.sha256,
+    httpStatus:artifact.httpStatus,
   });
-  const parsed=verified.artifact.payload;
+  if(sourceCheck.sourceValidated!==true||sourceCheck.publisherAuthenticated!==false)
+    throw new Error("Upstox instrument source validation did not return the expected non-authenticated status");
+  const parsed=parseInstrumentMaster(artifact.artifactBytes);
   if(!Array.isArray(parsed)||!parsed.length||!parsed.every(x=>x&&typeof x.instrument_key==="string"&&typeof x.segment==="string"))
     throw new Error("Unexpected attested Upstox instrument master format");
   instrumentCache=parsed;instrumentCacheUpdatedAt=Date.now();return instrumentCache.length;
