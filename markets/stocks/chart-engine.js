@@ -247,18 +247,48 @@
     if(cached)candleCache.delete(cacheKey);
     const token=await current.getAccessToken();
     if(context!==current)return callback([],{forward:false,backward:false});
-    const params=new URLSearchParams({
-      instrument_key:current.instrument.instrument_key,unit:period.unit,
-      interval:String(period.interval),to_date:to,from_date:from
-    });
-    const response=await fetch(current.gateway+"/candles?"+params,{
+    const broker=typeof current.getBrokerProvider==="function"?current.getBrokerProvider():"upstox";
+    let url,rows;
+    if(broker==="fyers"||broker==="angelone"){
+      const canonical=current.instrument.canonicalInstrumentId;
+      const exchange=current.instrument.exchange;
+      if(!canonical||!["NSE","BSE"].includes(exchange))
+        throw new Error("This instrument has no verified "+(broker==="fyers"?"FYERS":"Angel One")+" mapping yet.");
+      const resolution=({ "1m":"1","5m":"5","15m":"15","1h":"60","1D":"D","1W":"1W","1M":"1M" })[current.timeframe]||String(period.interval);
+      if(broker==="angelone"&&["1W","1M"].includes(resolution))
+        throw new Error("Angel One SmartAPI does not support this chart interval.");
+      const params=new URLSearchParams({
+        instrument_id:canonical,exchange,resolution,
+        from:from+" 09:15",to:to+" 15:30"
+      });
+      url=current.gateway+"/broker-market-data/"+broker+"/candles?"+params;
+    }else{
+      const params=new URLSearchParams({
+        instrument_key:current.instrument.instrument_key,unit:period.unit,
+        interval:String(period.interval),to_date:to,from_date:from
+      });
+      url=current.gateway+"/candles?"+params;
+    }
+    const response=await fetch(url,{
       headers:{Authorization:"Bearer "+token,Accept:"application/json"},
       cache:"no-store",signal:AbortSignal.timeout(15000)
     });
     if(!response.ok){const failure=await response.json().catch(()=>({}));throw new Error(failure.error||"Historical candles unavailable ("+response.status+").");}
     const payload=await response.json();
     if(context!==current)return callback([],{forward:false,backward:false});
-    let bars=normalizeBars(payload.data?.candles||[]);
+    if(broker==="fyers"){
+      rows=payload.data?.candles||payload.data?.d||payload.data?.data?.candles||[];
+    }else if(broker==="angelone"){
+      rows=payload.data?.data?.candles||payload.data?.candles||[];
+    }else rows=payload.data?.candles||[];
+    if(broker!=="upstox")rows=rows.map(row=>{
+      if(!Array.isArray(row))return row;
+      const copy=row.slice();
+      const stamp=typeof copy[0]==="number"?copy[0]:Date.parse(copy[0]);
+      copy[0]=stamp<1e12?stamp*1000:stamp;
+      return copy;
+    });
+    let bars=normalizeBars(rows);
     if(type==="forward"&&timestamp)bars=bars.filter(bar=>bar.timestamp<timestamp);
     if(type==="backward"&&timestamp)bars=bars.filter(bar=>bar.timestamp>timestamp);
     const ttl=type==="backward"?300000:15000;
