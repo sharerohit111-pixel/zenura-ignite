@@ -56,7 +56,7 @@ test("official-origin-and-payload verifier accepts valid FYERS keyed JSON", asyn
 function angelOneRows(count = 100) {
   return Array.from({ length: count }, (_, i) => ({
     token: String(50000 + i), symbol: "TEST" + i + "-EQ",
-    name: "TEST" + i, exch_seg: "NSE", instrumenttype: "EQ",
+    name: "TEST" + i, exch_seg: "nse_cm", instrumenttype: "",
     lotsize: "1", tick_size: "5", strike: "-1.000000", expiry: "",
   }));
 }
