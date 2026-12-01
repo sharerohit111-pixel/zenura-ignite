@@ -197,8 +197,9 @@ function normalizeAngelOneInstrument(row,{underlyingBySymbol=new Map(),isinBySym
  let underlyingInstrumentId,expiryDate,strikePricePaise;
  if(instrumentType!=="EQUITY"){
   const key=row.underlyingSymbol||row.name||symbol;
-  const underlyingAlias=row.exchange+":"+normalizeSymbolAlias(key);
   const indexDerivative=/^(?:OPTIDX|FUTIDX)$/.test(row.instrumentType||"");
+  const canonicalUnderlying=indexDerivative?canonicalIndexCode(row.exchange,key):null;
+  const underlyingAlias=row.exchange+":"+(canonicalUnderlying||normalizeSymbolAlias(key));
   underlyingInstrumentId=indexDerivative
    ?underlyingId(indexBySymbol,underlyingAlias,provider)
    :underlyingId(underlyingBySymbol,underlyingAlias,provider);
