@@ -18,6 +18,8 @@
  navItems.forEach(([id,label])=>{const b=document.createElement('button');b.type='button';b.className='st-nav-link';b.dataset.go=id;b.innerHTML='<span class="st-icon">'+icons[id]+'</span><span>'+label+'</span>';sidebar.append(b);});
  const extra=document.createElement('div');extra.className='st-nav-group';extra.textContent='PREFERENCES';sidebar.append(extra);
  const settings=document.createElement('button');settings.type='button';settings.className='st-nav-link';settings.dataset.go='settings';settings.innerHTML='<span class="st-icon">⚙</span><span>Settings & Display</span>';sidebar.append(settings);
+ const share=document.createElement('button');share.type='button';share.className='st-nav-link st-share-app';share.innerHTML='<span class="st-icon" aria-hidden="true">↗</span><span>Share App</span>';share.setAttribute('aria-label','Share S-TRADE app');sidebar.append(share);
+ const shareStatus=document.createElement('p');shareStatus.className='st-share-status';shareStatus.setAttribute('role','status');shareStatus.setAttribute('aria-live','polite');sidebar.append(shareStatus);
  document.body.append(backdrop,sidebar);
  const content=document.createElement('div');content.className='st-main';
  const views={};
@@ -33,6 +35,7 @@
  function show(id,updateHash=true){if(!views[id])id='dashboard';Object.entries(views).forEach(([key,v])=>v.classList.toggle('active',key===id));document.querySelectorAll('[data-go]').forEach(b=>b.classList.toggle('active',b.dataset.go===id));if(updateHash&&location.hash!=='#'+id)history.pushState(null,'','#'+id);closeMenu();window.dispatchEvent(new CustomEvent('s-trade:viewchange',{detail:{view:id}}));}
  function closeMenu(){sidebar.classList.remove('open');backdrop.classList.remove('open');appbar.querySelector('button').setAttribute('aria-expanded','false');}
  function openMenu(){sidebar.classList.add('open');backdrop.classList.add('open');appbar.querySelector('button').setAttribute('aria-expanded','true');}
+ share.addEventListener('click',async()=>{const shareUrl=new URL('./',location.href).href;const shareData={title:'ZENURA IGNITE · S-TRADE',text:'Try ZENURA IGNITE S-TRADE — Paper Trading & Market Workspace',url:shareUrl};share.disabled=true;shareStatus.textContent='';try{if(typeof navigator.share==='function'){await navigator.share(shareData);shareStatus.textContent='Share sheet opened.';}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(shareUrl);shareStatus.textContent='App link copied. Share it anywhere.';}else{window.prompt('Copy the S-TRADE app link:',shareUrl);shareStatus.textContent='App link is ready to copy.';}}catch(error){if(error?.name!=='AbortError')shareStatus.textContent='Unable to share right now. Please try again.';}finally{share.disabled=false;}});
  document.addEventListener('click',e=>{const go=e.target.closest('[data-go]');if(go){e.preventDefault();show(go.dataset.go);}});
  appbar.querySelector('button').addEventListener('click',openMenu);sidebar.querySelector('.st-close').addEventListener('click',closeMenu);backdrop.addEventListener('click',closeMenu);
  window.addEventListener('popstate',()=>show(location.hash.slice(1),false));show(location.hash.slice(1)||'dashboard',false);
