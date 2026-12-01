@@ -62,10 +62,10 @@ npm start
 ## API
 
 - `GET /health`: liveness and instrument-master cache status.
-- `GET /instruments?kind=equities|indices|futures|options&q=RELIANCE&exchange=NSE&limit=50`: official Upstox BOD instrument master search.
-- `GET /candles?instrument_key=...&unit=minutes&interval=5&to_date=YYYY-MM-DD&from_date=YYYY-MM-DD`: authenticated Upstox historical candles.
+- `GET /instruments?kind=equities|indices|futures|options&q=RELIANCE&exchange=NSE&limit=50`: instrument search route; provider retrieval remains fail-closed while market-data rights and regulatory gates are unapproved.
+- `GET /candles?instrument_key=...&unit=minutes&interval=5&to_date=YYYY-MM-DD&from_date=YYYY-MM-DD`: authenticated historical-candle route; Upstox retrieval remains fail-closed while the required approvals are absent.
 - `GET /option-chain?instrument_key=...&expiry_date=current_week`: authenticated NSE/BSE option chain.
-- `POST /stream`: authenticated Upstox V3 WebSocket-to-SSE bridge; user token required.
+- `POST /stream`: authenticated Upstox V3 WebSocket-to-SSE bridge; user token required, with provider-feed activation still blocked by the fail-closed rights gate.
 - `GET /upstox/connection`, `POST /upstox/oauth/start`, `GET /upstox/oauth/callback`, `DELETE /upstox/connection`: secure Upstox OAuth lifecycle.
 - `GET /watchlists`, `GET /watchlist?name=...`, `GET /watchlist/quotes?name=...`, `PUT /watchlist`: per-user watchlists and quote refresh.
 - `GET /paper/account`, `POST /paper/orders`, `POST /paper/orders/:orderId/cancel`, `GET /paper/orders`, `GET /paper/portfolio`: Paper Trading cash-equity account, market/limit order and portfolio routes.
@@ -81,7 +81,7 @@ All private endpoints validate the Supabase access token. User-facing reads/writ
 - Supabase service-role and Upstox secrets must exist only in Cloud Run Secret Manager.
 - Browser requests use Supabase publishable key plus the signed-in user's access token; RLS remains mandatory.
 - Exact-match instrument validation, fresh provider quote checks, idempotency keys and transactional Postgres RPCs protect paper-order execution.
-- The equity Delivery LIMIT worker runs as a background loop inside the Cloud Run gateway process. It uses a Postgres lease/single-writer guard, fresh Upstox batch quotes, bounded exponential backoff and the transactional `execute_paper_limit_fill` RPC. Keep one warm Cloud Run instance with CPU always allocated; do not deploy a duplicate Cloud Run Job or Cloud Scheduler worker.
+- **LIMIT workers remain disabled by default and must stay disabled for this PR.** The gateway starts each worker loop only when its corresponding explicit `PAPER_*_WORKER_ENABLED=true` environment flag is set. Do not set these flags, schedule `npm run worker:limit`, or deploy a Cloud Scheduler / Cloud Run Job worker as part of this work. The standalone `npm run worker:limit` command is a one-shot process and is not started by `npm start`.
 - Upstox OAuth access tokens expire on the provider's daily schedule; the app must prompt users to reconnect when expired.
 - The public `/instruments` and `/health` endpoints contain no private account data. All account, portfolio, order and stream endpoints require Supabase authentication.
 - Configure exact CORS origins and verify the Upstox developer-console callback URL matches `UPSTOX_REDIRECT_URI` byte-for-byte.
