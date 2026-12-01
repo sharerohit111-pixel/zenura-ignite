@@ -782,6 +782,15 @@
   const chart=document.getElementById('market-chart');
   const chartStatus=document.getElementById('chart-status');
   const timeframeButtons=[...document.querySelectorAll('[data-timeframe]')];
+  const brokerSource=document.createElement('select');
+  brokerSource.id='chart-broker-source';
+  brokerSource.setAttribute('aria-label','Historical chart data provider');
+  brokerSource.style.cssText='margin:6px 8px;padding:8px 10px;border:1px solid var(--border-color,#cbd5e1);border-radius:8px;background:var(--surface,#fff);color:inherit;font-weight:600;';
+  [['upstox','Upstox'],['fyers','FYERS'],['angelone','Angel One']].forEach(([value,label])=>{
+    const option=document.createElement('option');option.value=value;option.textContent=label;brokerSource.append(option);
+  });
+  chartStatus?.parentElement?.insertBefore(brokerSource,chartStatus);
+  brokerSource.addEventListener('change',()=>{if(selected)loadCandles();});
   let activeTimeframe='1m',chartRequest=0;
   const frames={'1m':['minutes',1,7],'5m':['minutes',5,14],'15m':['minutes',15,30],'1h':['hours',1,90],'1D':['days',1,365]};
   function localDate(offset=0){
@@ -816,7 +825,7 @@
         }
       });
       if(request!==chartRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrument.instrument_key)return;
-      chartStatus.textContent='Professional chart · Upstox V3 · '+timeframe;
+      chartStatus.textContent='Professional chart · '+brokerSource.options[brokerSource.selectedIndex].text+' · '+timeframe;
     }catch(error){
       if(request!==chartRequest||connector.getUserId()!==uid)return;
       chartStatus.textContent='Chart data unavailable · '+(error.message||'Could not load historical candles.');
