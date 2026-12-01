@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { gzipSync } = require("node:zlib");
 const { downloadInstrumentMasterArtifact } = require("../lib/instrument-master-download");
 const { createInstrumentMasterArtifactAttestor } = require("../lib/instrument-master-artifact-attestation");
-const { ingestCapturedInstrumentMasterArtifact, downloadAndIngestUpstoxInstrumentMaster, ingestCapturedFyersInstrumentMasterArtifacts } = require("../lib/instrument-master-ingestion");
+const { ingestCapturedInstrumentMasterArtifact, downloadAndIngestUpstoxInstrumentMaster, ingestCapturedFyersInstrumentMasterArtifacts, ingestCapturedAngelOneInstrumentMasterArtifact } = require("../lib/instrument-master-ingestion");
 const { parseUpstoxInstrumentMaster } = require("../lib/instrument-master-provider-parsers");
 const { normalizeUpstoxInstrumentMaster } = require("../lib/instrument-master-provider-normalizers");
 
@@ -284,4 +284,46 @@ test("Upstox ingestion parses and canonicalizes the exact attested BOD JSON befo
  assert.match(result.instruments[1].instrumentId,/^FUT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31$/);
  assert.equal(result.instruments[0].sourceSha256,artifact.sha256);
  assert.equal(result.instruments[1].sourceAttestation.authorityId,"trusted-test-authority");
+});
+
+
+test("Angel One ingestion attests its payload and joins only unique attested equity aliases",async()=>{
+ const rows=[
+  {token:"2885",symbol:"RELIANCE-EQ",name:"RELIANCE",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"",exch_seg:"nse_cm",tick_size:"5.000000"},
+  {token:"99999",symbol:"RELIANCE31DEC26FUT",name:"RELIANCE",expiry:"31DEC2026",strike:"-1.000000",lotsize:"250",instrumenttype:"FUTSTK",exch_seg:"nfo",tick_size:"5.000000"},
+  {token:"99998",symbol:"UNKNOWN31DEC26FUT",name:"UNKNOWN",expiry:"31DEC2026",strike:"-1.000000",lotsize:"250",instrumenttype:"FUTSTK",exch_seg:"nfo",tick_size:"5.000000"}
+ ];
+ const bytes=Buffer.from(JSON.stringify(rows));
+ const artifact=await downloadInstrumentMasterArtifact({
+  ok:true,status:200,url:"https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json",
+  headers:new Headers({"content-type":"application/json"}),
+  body:new ReadableStream({start(controller){controller.enqueue(new Uint8Array(bytes));controller.close();}})
+ },{now:()=>NOW});
+ let verified=0;
+ const trusted=attestor(async input=>{
+  verified++;
+  assert.equal(input.providerId,"angel_one");
+  assert.equal(input.sourceUrl,artifact.sourceUrl);
+  return {verified:true,authorityId:"angel-test-authority",publicationReference:"angel-one-pub"};
+ });
+ const isin="INE002A01018";
+ const result=await ingestCapturedAngelOneInstrumentMasterArtifact({
+  artifact,attestor:trusted,sourceVersion:"v1",sourceDate:"2026-11-29",ingestionId:"angel-test-1",
+  referenceSnapshots:[{instruments:[{
+   providerId:"fyers",instrumentType:"EQUITY",exchange:"NSE",isin,
+   instrumentId:"EQ:NSE:"+isin,symbol:"RELIANCE",providerSymbol:"NSE:RELIANCE-EQ"
+  }]}],now:()=>NOW+10
+ });
+ assert.equal(verified,1);
+ assert.equal(result.providerId,"angel_one");
+ assert.equal(result.instruments.length,2);
+ assert.equal(result.instruments[0].instrumentId,"EQ:NSE:"+isin);
+ assert.match(result.instruments[1].instrumentId,/^FUT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31$/);
+ assert.equal(result.instruments[0].sourceAttestation.authorityId,"angel-test-authority");
+});
+
+test("Angel One ingestion refuses to proceed without separately attested reference snapshots",async()=>{
+ await assert.rejects(ingestCapturedAngelOneInstrumentMasterArtifact({
+  artifact:{},attestor:attestor(),sourceVersion:"v1",sourceDate:"2026-11-29",ingestionId:"angel-no-reference"
+ }),/separately attested canonical reference snapshots/);
 });
