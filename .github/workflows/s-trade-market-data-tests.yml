@@ -147,7 +147,9 @@ jobs:
           node --check lib/central-feed-provider-bridge.js
           node --check lib/user-broker-authenticated-socket-clients.js
           node --check lib/broker-rest-market-data-clients.js
+          node --check lib/broker-rest-market-data-router.js
           node --check test/broker-rest-market-data-clients.test.js
+          node --check test/broker-rest-market-data-router.test.js
           node --check lib/upstox-token-crypto.js
           node --check test/central-market-feed-entitlement.test.js
           node --check test/user-broker-authenticated-socket-clients.test.js
@@ -224,8 +226,9 @@ jobs:
             test/resilient-market-stream.test.js \
             test/central-market-feed.test.js \
             test/central-market-feed-entitlement.test.js \
-            test/user-broker-authenticated-socket-clients.test.js
-            test/broker-rest-market-data-clients.test.js \
+            test/user-broker-authenticated-socket-clients.test.js \\
+            test/broker-rest-market-data-clients.test.js \\
+            test/broker-rest-market-data-router.test.js \\
             test/upstox-token-crypto.test.js \
             test/central-feed-provider-bridge.test.js \
             test/central-feed-authenticated-broker-socket.integration.test.js \
