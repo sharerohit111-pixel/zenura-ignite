@@ -2,10 +2,10 @@
 
 const { createHash } = require("node:crypto");
 const { parseInstrumentMaster } = require("./instrument-master-download");
-const { parseUpstoxInstrumentMaster, parseFyersInstrumentMaster } = require("./instrument-master-provider-parsers");
+const { parseUpstoxInstrumentMaster, parseFyersInstrumentMaster, parseAngelOneInstrumentMaster } = require("./instrument-master-provider-parsers");
 const { PROVIDER_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
 
-const ALLOWED_HOSTS = new Set(["assets.upstox.com", "public.fyers.in"]);
+const ALLOWED_HOSTS = new Set(["assets.upstox.com", "public.fyers.in", "margincalculator.angelone.in"]);
 const DEFAULT_MINIMUM_RECORDS = 100;
 const AUTHORITY_ID = "official-origin-and-payload-policy-v1";
 
@@ -21,7 +21,7 @@ function createOfficialOriginAndPayloadVerifier({ minimumRecords = DEFAULT_MINIM
   return async function verifySourceArtifact({
     providerId, artifactBytes, sourceUrl, sha256, httpStatus,
   } = {}) {
-    if (!["upstox", "fyers"].includes(providerId) ||
+    if (!["upstox", "fyers", "angel_one"].includes(providerId) ||
         !(artifactBytes instanceof Uint8Array) || artifactBytes.byteLength === 0 ||
         httpStatus !== 200) {
       reject("Official instrument-master response must be HTTP 200 with a non-empty payload.");
