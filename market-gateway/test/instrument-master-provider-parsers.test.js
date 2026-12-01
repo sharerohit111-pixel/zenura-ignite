@@ -115,3 +115,15 @@ test("rejects FYERS tradeStatus values outside the documented 0/1 enum",()=>{
   "NSE:SBIN-EQ":{fyToken:"1",symTicker:"NSE:SBIN-EQ",exchangeName:"NSE",segment:10,exInstType:1,optType:"XX",minLotSize:1,tickSize:0.05,tradeStatus:2}
  }),/tradeStatus must be 0, 1 or absent/);
 });
+
+
+test("accepts Angel One documented NSE and BSE cash segment aliases",()=>{
+ const rows=parseAngelOneInstrumentMaster([
+  {token:"3045",symbol:"SBIN-EQ",name:"SBIN",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"",exch_seg:"NSE",tick_size:"5.000000"},
+  {token:"500112",symbol:"SBIN",name:"STATE BANK OF INDIA",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"",exch_seg:"BSE",tick_size:"5.000000"}
+ ]);
+ assert.equal(rows[0].exchange,"NSE");
+ assert.equal(rows[0].segment,"NSE_EQ");
+ assert.equal(rows[1].exchange,"BSE");
+ assert.equal(rows[1].segment,"BSE_EQ");
+});
