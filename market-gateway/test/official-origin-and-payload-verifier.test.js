@@ -76,7 +76,8 @@ test("official-origin-and-payload verifier accepts Angel One JSON only at its ex
     sha256, httpStatus: 200,
   }));
 });
-\ntest("rejects non-200, empty, digest mismatch, wrong host, redirect target and undersized payload", async () => {
+
+test("rejects non-200, empty, digest mismatch, wrong host, redirect target and undersized payload", async () => {
   const verify = createOfficialOriginAndPayloadVerifier();
   const { bytes, sha256 } = artifact(upstoxRows(99));
   const base = {
