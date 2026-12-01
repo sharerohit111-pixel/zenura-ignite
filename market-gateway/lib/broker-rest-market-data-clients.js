@@ -104,9 +104,13 @@ function createAngelOneRestMarketDataClient({serviceDb,encryptionKey,apiKey,clie
     providerId:"angelone",
     async getHealth(){return {healthy:true,checkedAtMs:now()};},
     async getQuote(args){
-      const exchange=required(args?.exchange,"exchange");
-      const token=required(args?.symbolToken,"Angel One native token");
-      return request(args,"/rest/secure/angelbroking/market/v1/quote/",{mode:"FULL",exchangeTokens:{[exchange]:[token]}});
+      const exchangeTokens=args?.exchangeTokens;
+      if(!exchangeTokens||typeof exchangeTokens!=="object"||Array.isArray(exchangeTokens)||Object.keys(exchangeTokens).length!==1)throw new TypeError("Exactly one Angel One exchange token group is required.");
+      const exchange=required(Object.keys(exchangeTokens)[0],"exchange");
+      const tokens=exchangeTokens[exchange];
+      if(!Array.isArray(tokens)||tokens.length!==1)throw new TypeError("Exactly one Angel One native token is required.");
+      const token=required(tokens[0],"Angel One native token");
+      return request(args,"/rest/secure/angelbroking/market/v1/quote/",{mode:args.mode==="LTP"?"LTP":"FULL",exchangeTokens:{[exchange]:[token]}});
     },
     async getCandles(args){
       const exchange=required(args?.exchange,"exchange");
