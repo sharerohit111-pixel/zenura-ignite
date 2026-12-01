@@ -59,6 +59,7 @@ on:
       - "market-gateway/test/fyers-*"
       - "market-gateway/test/resilient-market-stream.test.js"
       - "market-gateway/test/central-market-feed.test.js"
+      - "market-gateway/test/central-feed-authenticated-broker-socket.integration.test.js"
       - "market-gateway/test/central-feed-provider-bridge.test.js"
       - "market-gateway/test/market-feed-fanout-event-bridge.test.js"
       - "market-gateway/test/market-feed-runtime-ticket-store.test.js"
@@ -153,6 +154,7 @@ jobs:
           node --check lib/user-isolated-market-feed-websocket.js
           node --check test/user-isolated-market-feed-websocket.test.js
           node --check test/central-feed-provider-bridge.test.js
+          node --check test/central-feed-authenticated-broker-socket.integration.test.js
           node --check test/market-feed-fanout-event-bridge.test.js
           node --check test/market-feed-runtime-ticket-store.test.js
           node --check test/optional-market-feed-runtime.test.js
@@ -205,6 +207,7 @@ jobs:
             test/resilient-market-stream.test.js \
             test/central-market-feed.test.js \
             test/central-feed-provider-bridge.test.js \
+            test/central-feed-authenticated-broker-socket.integration.test.js \
             test/market-feed-fanout-event-bridge.test.js \
             test/market-feed-runtime-ticket-store.test.js \
             test/optional-market-feed-runtime.test.js \
