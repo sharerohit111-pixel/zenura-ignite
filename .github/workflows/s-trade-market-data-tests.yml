@@ -15,6 +15,7 @@ on:
       - "market-gateway/lib/instrument-master-provider-normalizers.js"
       - "market-gateway/lib/instrument-master-ingestion.js"
       - "market-gateway/lib/instrument-identity.js"
+      - "market-gateway/lib/canonical-index-code.js"
       - "market-gateway/lib/provider-*"
       - "market-gateway/lib/market-quote-entry.js"
       - "market-gateway/test/market-quote-entry.test.js"
@@ -59,6 +60,7 @@ on:
       - "market-gateway/test/instrument-master-download-attestor.integration.test.js"
       - "market-gateway/test/instrument-master-ingestion.test.js"
       - "market-gateway/test/instrument-identity.test.js"
+      - "market-gateway/test/canonical-index-code.test.js"
       - "market-gateway/test/provider-*"
       - "market-gateway/test/fyers-*"
       - "market-gateway/test/resilient-market-stream.test.js"
@@ -123,7 +125,9 @@ jobs:
           node --check lib/instrument-master-provider-normalizers.js
           node --check lib/instrument-master-ingestion.js
           node --check lib/instrument-identity.js
+          node --check lib/canonical-index-code.js
           node --check test/instrument-identity.test.js
+          node --check test/canonical-index-code.test.js
           node --check lib/provider-instrument-master-attestation.js
           node --check test/instrument-master-ingestion.test.js
           node --check test/instrument-master-download.test.js
@@ -189,6 +193,7 @@ jobs:
             test/instrument-master-artifact-attestation.test.js \
             test/instrument-master-ingestion.test.js \
             test/instrument-identity.test.js \
+            test/canonical-index-code.test.js \
             test/instrument-master-download.test.js \
             test/instrument-master-pinned-https.test.js \
             test/instrument-master-url-policy.test.js \
