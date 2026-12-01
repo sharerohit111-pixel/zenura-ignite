@@ -62,7 +62,9 @@ test("fails closed for unsupported index/MCX rows and missing derivative underly
  const [index]=parseUpstoxInstrumentMaster([
   {segment:"NSE_INDEX",name:"NIFTY 50",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty 50",exchange_token:"99926000",trading_symbol:"Nifty 50"}
  ]);
- assert.throws(()=>normalizeUpstoxInstrument(index),/outside the supported/);
+ const normalizedIndex=normalizeUpstoxInstrument(index);
+ assert.equal(normalizedIndex.instrumentType,"INDEX");
+ assert.equal(normalizedIndex.instrumentId,"IDX:NSE:NIFTY50");
  const [indexFuture]=parseUpstoxInstrumentMaster([
   {segment:"NSE_FO",name:"NIFTY",exchange:"NSE",instrument_type:"FUTIDX",instrument_key:"NSE_FO|NIFTY26DECFUT",lot_size:65,tick_size:5,trading_symbol:"NIFTY FUT 31 DEC 26",expiry:expiryMs,underlying_key:"NSE_INDEX|Nifty 50",underlying_symbol:"NIFTY"}
  ]);
