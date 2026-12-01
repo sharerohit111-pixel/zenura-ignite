@@ -53,7 +53,9 @@ function createOfficialOriginAndPayloadVerifier({ minimumRecords = DEFAULT_MINIM
     try {
       parsed = providerId === "upstox"
         ? parseUpstoxInstrumentMaster(payload)
-        : parseFyersInstrumentMaster(payload);
+        : providerId === "fyers"
+          ? parseFyersInstrumentMaster(payload)
+          : parseAngelOneInstrumentMaster(payload);
     } catch {
       reject("Instrument-master JSON schema or required provider fields are invalid.");
     }
