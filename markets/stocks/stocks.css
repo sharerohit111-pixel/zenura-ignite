@@ -180,3 +180,22 @@
 
 .position-action-button{margin:3px;padding:7px 9px;border:1px solid #3b6f8f;border-radius:8px;background:#12344a;color:#e9f5ff;font-size:11px;font-weight:800;white-space:nowrap}.position-action-button:hover{background:#185574}.position-action-button:disabled{opacity:.5;cursor:not-allowed}.position-action-note{display:block;max-width:140px;color:#8fa8bc;font-size:10px;line-height:1.35;white-space:normal}
 @media(max-width:700px){.position-action-button{padding:8px 10px;margin:2px}.derivative-positions-table td:last-child,.futures-portfolio-panel td:last-child,.portfolio-panel td:last-child{min-width:145px;white-space:normal}}
+
+.position-exit-dialog{width:min(460px,calc(100% - 28px));max-width:460px;border:1px solid #31506b;border-radius:18px;padding:0;background:#0b1725;color:#edf5ff;box-shadow:0 24px 80px #0009}
+.position-exit-dialog::backdrop{background:#020812b8;backdrop-filter:blur(3px)}
+.position-exit-card{display:grid;gap:13px;padding:20px}
+.position-exit-card header,.position-exit-card footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.position-exit-card header small{color:#85b9d9;font-size:10px;font-weight:800;letter-spacing:.12em}
+.position-exit-card h2{margin:4px 0 0;font-size:21px}
+.position-exit-close{border:0;background:transparent;color:#d8e8f6;font-size:26px}
+.position-exit-symbol{margin:0;font-weight:800;font-size:16px;overflow-wrap:anywhere}
+.position-exit-summary,.position-exit-hint{margin:0;color:#a9bfd2;font-size:12px;line-height:1.5}
+.position-exit-card fieldset{display:flex;gap:18px;border:1px solid #29465f;border-radius:10px;padding:10px 12px}
+.position-exit-card legend{padding:0 5px;color:#9eb9cd;font-size:12px}
+.position-exit-card fieldset label{font-size:13px;font-weight:800}
+.position-exit-field{display:grid;gap:6px;color:#c5d7e6;font-size:12px;font-weight:700}
+.position-exit-field input{width:100%;box-sizing:border-box;border:1px solid #35536c;border-radius:9px;padding:11px;background:#07111d;color:#fff;font:inherit;font-size:15px}
+.position-exit-status{min-height:18px;margin:0;color:#9dd4ff;font-size:12px}
+.position-exit-card footer button{border:1px solid #35536c;border-radius:9px;padding:10px 14px;background:#132a40;color:#eaf5ff;font-weight:800}
+.position-exit-card footer .position-exit-submit{background:#146b8c;border-color:#278bb1}
+.position-exit-card footer button:disabled{opacity:.5}
