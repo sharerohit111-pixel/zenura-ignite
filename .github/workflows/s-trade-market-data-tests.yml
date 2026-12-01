@@ -183,6 +183,8 @@ jobs:
           node --check test/lease-heartbeat.test.js
           node --check test/stream-lease.test.js
           node --check test/stream-lease-cross-instance.integration.test.js
+      - name: Run gateway package syntax checks
+        run: npm run check
       - name: Run deterministic Workstream 5 and failover regression tests
         run: |
           node --test \
