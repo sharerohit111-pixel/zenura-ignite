@@ -179,3 +179,48 @@ test("Angel One crosswalk resolves exact aliases and excludes ambiguous canonica
   isinBySymbol:new Map(),underlyingBySymbol:new Map()
  }),/separately verified exchange ISIN mapping/);
 });
+
+
+test("Upstox complete master resolves index futures and options only through exchange-scoped index keys",()=>{
+ const rows=parseUpstoxInstrumentMaster([
+  {segment:"NSE_INDEX",name:"NIFTY 50",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty 50",trading_symbol:"NIFTY 50"},
+  {segment:"NSE_INDEX",name:"NIFTY BANK",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty Bank",trading_symbol:"NIFTY BANK"},
+  {segment:"BSE_INDEX",name:"SENSEX",exchange:"BSE",instrument_type:"INDEX",instrument_key:"BSE_INDEX|SENSEX",trading_symbol:"SENSEX"},
+  {segment:"NSE_FO",name:"NIFTY 50",exchange:"NSE",instrument_type:"FUTIDX",instrument_key:"NSE_FO|NIFTY-FUT",lot_size:25,tick_size:5,trading_symbol:"NIFTY FUT",expiry:expiryMs,underlying_key:"NSE_INDEX|Nifty 50"},
+  {segment:"NSE_FO",name:"NIFTY BANK",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|BANK-OPT",lot_size:15,tick_size:5,trading_symbol:"BANKNIFTY CE",expiry:expiryMs,strike_price:50000,underlying_key:"NSE_INDEX|Nifty Bank"},
+  {segment:"BSE_FO",name:"SENSEX",exchange:"BSE",instrument_type:"FUTIDX",instrument_key:"BSE_FO|SENSEX-FUT",lot_size:10,tick_size:5,trading_symbol:"SENSEX FUT",expiry:expiryMs,underlying_key:"BSE_INDEX|SENSEX"}
+ ]);
+ const normalized=normalizeUpstoxInstrumentMaster(rows);
+ assert.deepEqual(normalized.filter(x=>x.instrumentType==="INDEX").map(x=>x.instrumentId),["IDX:BSE:SENSEX","IDX:NSE:NIFTY50","IDX:NSE:NIFTYBANK"]);
+ const derivatives=normalized.filter(x=>x.instrumentType==="FUTURE"||x.instrumentType==="OPTION");
+ assert.ok(derivatives.every(x=>x.underlyingInstrumentId.startsWith("IDX:")));
+ assert.ok(derivatives.some(x=>x.instrumentId.startsWith("OPT:NSE:NSE_FO:IDX:NSE:NIFTYBANK:")));
+ assert.ok(derivatives.some(x=>x.instrumentId.startsWith("FUT:BSE:BSE_FO:IDX:BSE:SENSEX:")));
+});
+
+test("rejects unknown Upstox index aliases rather than manufacturing canonical identities",()=>{
+ const [unknown]=parseUpstoxInstrumentMaster([{segment:"NSE_INDEX",name:"MYSTERY INDEX",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|MYSTERY",trading_symbol:"MYSTERY INDEX"}]);
+ assert.throws(()=>normalizeUpstoxInstrument(unknown),/recognized, exchange-scoped canonical index code/);
+});
+
+test("Angel One AMXIDX rows become exchange-scoped index references, never equities",()=>{
+ const parsed=parseAngelOneInstrumentMaster([
+  {token:"99926000",symbol:"NIFTY 50",name:"NIFTY",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"AMXIDX",exch_seg:"NSE",tick_size:"0.000000"},
+  {token:"99919000",symbol:"SENSEX",name:"SENSEX",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"AMXIDX",exch_seg:"BSE",tick_size:"0.000000"}
+ ]);
+ assert.deepEqual(parsed.map(x=>x.segment),["NSE_INDEX","BSE_INDEX"]);
+ const indices=parsed.map(x=>normalizeAngelOneInstrument(x));
+ assert.deepEqual(indices.map(x=>x.instrumentId),["IDX:NSE:NIFTY50","IDX:BSE:SENSEX"]);
+ assert.ok(indices.every(x=>x.instrumentType==="INDEX"&&x.isin===undefined));
+});
+
+test("Angel One index derivatives resolve aliases to index IDs and reject equity/index crossover",()=>{
+ const refs=buildAngelOneReferenceIndexes(
+  [{instrumentType:"EQUITY",exchange:"NSE",isin,instrumentId:"EQ:NSE:"+isin,symbol:"NIFTY",providerSymbol:"NSE:NIFTY-EQ"}],
+  [{instrumentType:"INDEX",exchange:"NSE",indexCode:"NIFTY50",instrumentId:"IDX:NSE:NIFTY50",symbol:"NIFTY 50",providerSymbol:"NIFTY 50"}]
+ );
+ const row={providerId:"angel_one",segment:"NSE_FO",exchange:"NSE",instrumentType:"FUTIDX",providerSymbol:"NIFTY27JAN27FUT",providerInstrumentKey:"nifty-fut",name:"NIFTY",underlyingSymbol:"NIFTY",tickSize:0.05,lotSize:25,expiry:"27JAN2027",raw:{symbol:"NIFTY27JAN27FUT"}};
+ const future=normalizeAngelOneInstrument(row,refs);
+ assert.equal(future.underlyingInstrumentId,"IDX:NSE:NIFTY50");
+ assert.throws(()=>normalizeAngelOneInstrument({...row,instrumentType:"FUTSTK"},refs),/stock derivative cannot resolve to an index identity/);
+});
