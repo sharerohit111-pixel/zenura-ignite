@@ -108,8 +108,13 @@
     target.dataset.state = kind;
   }
   function livePriceValue() {
-    const text = $('selected-price')?.textContent || '';
-    const match = text.replace(/,/g, '').match(/(?:₹|INR\s*)(\d+(?:\.\d+)?)/i);
+    const node = $('selected-price');
+    if (!node || node.dataset.quoteState !== 'fresh') return null;
+    const observedAt = Number(node.dataset.quoteTimestamp);
+    const age = Date.now() - observedAt;
+    if (!Number.isSafeInteger(observedAt) || age < -5000 || age > 15000) return null;
+    const text = node.textContent || '';
+    const match = text.replace(/,/g, '').match(/^\s*(?:₹|INR\s*)(\d+(?:\.\d+)?)\s*$/i);
     if (!match) return null;
     const value = Number(match[1]);
     return Number.isFinite(value) && value > 0 ? value : null;
@@ -167,7 +172,7 @@
   limitPrice?.addEventListener('input', updateEstimate);
   const selectedPrice = $('selected-price');
   if (selectedPrice && typeof MutationObserver !== 'undefined') {
-    new MutationObserver(syncReferencePrice).observe(selectedPrice, {childList:true,subtree:true,characterData:true});
+    new MutationObserver(syncReferencePrice).observe(selectedPrice, {childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-quote-state','data-quote-timestamp']});
   }
   syncReferencePrice();
 
@@ -176,11 +181,21 @@
     if (!gateway || !connector?.getIdToken || !connector.getUserId?.()) throw new Error(translate('Sign in to view private orders.'));
     return {Authorization:'Bearer ' + await connector.getIdToken(), Accept:'application/json'};
   }
+  let canonicalSelectedInstrument = null;
+  window.addEventListener('zenura:instrument-selected', event => {
+    const item = event.detail?.instrument;
+    canonicalSelectedInstrument = item && typeof item === 'object' ? item : null;
+    syncReferencePrice();
+  });
   function selectedInstrument() {
-    const key = $('selected-symbol')?.textContent?.trim() || '';
-    const symbol = $('selected-name')?.textContent?.trim() || '';
-    if (!key.includes('|') || !symbol || /no instrument selected|choose an instrument/i.test(symbol)) return null;
-    return {instrumentKey:key, tradingSymbol:symbol};
+    const item = canonicalSelectedInstrument;
+    if (!item || typeof item.instrument_key !== 'string' || !item.instrument_key.includes('|')) return null;
+    const segment = String(item.segment || item.instrument_key.split('|')[0]).toUpperCase();
+    const type = String(item.instrument_type || '').toUpperCase();
+    if (!['NSE_EQ','BSE_EQ'].includes(segment) || (type && !['EQ','EQUITY'].includes(type))) return null;
+    const symbol = String(item.trading_symbol || item.name || '').trim();
+    if (!symbol) return null;
+    return {instrumentKey:item.instrument_key, tradingSymbol:symbol};
   }
   function limitStorageKey(uid) { return 'zenura-paper-limit-pending-v1:' + uid; }
   function readPendingLimit(uid) {

@@ -291,7 +291,7 @@ async function getQuote(accessToken,instrumentKey){
   const response=await fetchProvider(url,{headers:{Authorization:"Bearer "+accessToken,Accept:"application/json"}});
   if(!response.ok)throw upstoxHttpError(response);
   const payload=await readProviderJson(response);
-  const quote=Object.values(payload?.data||{}).find(x=>x&&x.instrument_token===instrumentKey);
+  const quote=payload?.data?.[instrumentKey]||Object.values(payload?.data||{}).find(x=>x&&x.instrument_token===instrumentKey);
   return {quote,payload};
 }
 app.use("/fyers",createFyersOAuthRouter({

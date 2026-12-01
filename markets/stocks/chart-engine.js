@@ -310,7 +310,15 @@
       observer.observe(container);
       container.__zenuraResizeObserver=observer;
     }
-    context={...options,supabase:options.supabase||root.ZENURA_SUPABASE};
+    const previousContext=context;
+    const nextContext={...options,supabase:options.supabase||root.ZENURA_SUPABASE};
+    const quoteContextChanged=!previousContext
+      ||previousContext.instrument?.instrument_key!==nextContext.instrument?.instrument_key
+      ||previousContext.timeframe!==nextContext.timeframe;
+    context=nextContext;
+    // A pending animation-frame tick belongs to the old symbol/timeframe.
+    // Never let it seed or mutate bars after the chart context changes.
+    if(quoteContextChanged){lastBar=null;pendingQuote=null;}
     const oldOverlays=chart.getOverlays?.()||[];
     suppressRemove=true;
     for(const old of oldOverlays){try{chart.removeOverlay({id:old.id});}catch(_){}}
@@ -340,12 +348,15 @@
   }
   function updateQuote(quote){
     if(!quote||!Number.isFinite(quote.ltp)||quote.ltp<=0||!Number.isFinite(quote.tradeTimeMs)||!barCallback||!context)return;
-    pendingQuote=quote;
+    const quoteContext=context;
+    pendingQuote={...quote,context:quoteContext};
     if(framePending)return;
     framePending=true;
     requestAnimationFrame(()=>{
       framePending=false;
-      const q=pendingQuote;pendingQuote=null;if(!q||!barCallback||!context)return;
+      const queued=pendingQuote;pendingQuote=null;
+      if(!queued||!barCallback||!context||queued.context!==context)return;
+      const q=queued;
       const period=PERIODS[context.timeframe]||PERIODS["1m"];
       const timestamp=periodBucket(q.tradeTimeMs,period),price=q.ltp;
       if(lastBar&&timestamp<lastBar.timestamp)return;
