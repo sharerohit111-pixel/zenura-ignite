@@ -183,6 +183,58 @@
   paperHistoryMore?.addEventListener('click',()=>loadPaperHistory({append:true}));
   paperProductMode?.addEventListener('change',()=>{loadPaperAccount();refreshPaperViews();});
   let derivativePortfolioRequest=0;
+  let derivativeExitDialog=null,derivativeExitPosition=null,derivativeExitSubmitting=false;
+  function ensureDerivativeExitDialog(){
+    if(derivativeExitDialog)return derivativeExitDialog;
+    const dialog=document.createElement('dialog');dialog.className='derivative-exit-dialog';
+    dialog.innerHTML='<form method="dialog" class="derivative-exit-card"><div class="derivative-exit-heading"><div><small>OPTIONS POSITION</small><h2>Exit Order Ticket</h2></div><button type="button" class="derivative-exit-close" aria-label="Close">×</button></div><p class="derivative-exit-contract"></p><div class="derivative-exit-summary"></div><fieldset class="derivative-exit-types"><legend>Exit order type</legend><label><input type="radio" name="derivative-exit-type" value="MARKET" checked> MARKET</label><label><input type="radio" name="derivative-exit-type" value="LIMIT"> LIMIT</label></fieldset><label class="derivative-exit-field">Exit quantity (units)<input class="derivative-exit-quantity" type="number" min="1" step="1" required></label><label class="derivative-exit-field derivative-exit-limit-field" hidden>Limit price (₹)<input class="derivative-exit-limit-price" type="number" min="0.05" step="0.05" inputmode="decimal" placeholder="Enter limit price"></label><p class="derivative-exit-hint"></p><p class="derivative-exit-status" role="status" aria-live="polite"></p><div class="derivative-exit-actions"><button type="button" class="derivative-exit-cancel">CANCEL</button><button type="submit" class="derivative-exit-submit">PLACE EXIT</button></div></form>';
+    document.body.append(dialog);derivativeExitDialog=dialog;
+    const form=dialog.querySelector('form'),typeInputs=[...dialog.querySelectorAll('[name="derivative-exit-type"]')],limitField=dialog.querySelector('.derivative-exit-limit-field'),qty=dialog.querySelector('.derivative-exit-quantity'),limit=dialog.querySelector('.derivative-exit-limit-price'),status=dialog.querySelector('.derivative-exit-status'),submit=dialog.querySelector('.derivative-exit-submit');
+    const close=()=>{if(!derivativeExitSubmitting)dialog.close();};
+    dialog.querySelector('.derivative-exit-close').addEventListener('click',close);
+    dialog.querySelector('.derivative-exit-cancel').addEventListener('click',close);
+    typeInputs.forEach(input=>input.addEventListener('change',()=>{limitField.hidden=dialog.querySelector('[name="derivative-exit-type"]:checked').value!=='LIMIT';limit.required=!limitField.hidden;}));
+    qty.addEventListener('input',()=>{if(derivativeExitPosition){const n=Number(qty.value),step=derivativeExitPosition.lotSize;dialog.querySelector('.derivative-exit-hint').textContent='Available: '+derivativeExitPosition.availableExitQuantity+' units · Lot size: '+step+' · Quantity must be a multiple of '+step+'.';if(n>derivativeExitPosition.availableExitQuantity)status.textContent='Quantity exceeds available unreserved position.';else status.textContent='';}});
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();if(derivativeExitSubmitting||!derivativeExitPosition)return;
+      const p=derivativeExitPosition,quantity=Number(qty.value),lots=quantity/p.lotSize,type=dialog.querySelector('[name="derivative-exit-type"]:checked').value,limitPaise=Math.round(Number(limit.value)*100);
+      if(!Number.isSafeInteger(quantity)||quantity<1||quantity>p.availableExitQuantity||quantity%p.lotSize!==0){status.textContent='Enter a valid quantity in whole lots, not exceeding the available position.';return;}
+      if(type==='LIMIT'&&(!Number.isFinite(Number(limit.value))||!Number.isSafeInteger(limitPaise)||limitPaise<1)){status.textContent='Enter a valid positive LIMIT price.';return;}
+      const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
+      if(!gateway||!uid||!connector?.getIdToken||!window.crypto?.randomUUID){status.textContent='Sign in and verify secure order support before exiting.';return;}
+      derivativeExitSubmitting=true;submit.disabled=true;status.textContent='Submitting '+type+' simulated exit…';
+      try{
+        const token=await connector.getIdToken();if(connector.getUserId()!==uid)throw new Error('Account changed. Sign back into the original account.');
+        const idempotencyKey=window.crypto.randomUUID(),url=type==='MARKET'?gateway+'/paper/derivative/orders':gateway+'/paper/derivative/limit-orders';
+        const payload={instrument_key:p.instrumentKey,side:'SELL',lots,idempotency_key:idempotencyKey};
+        if(type==='LIMIT')payload.limit_price_paise=limitPaise;
+        const response=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload)});
+        const data=await response.json().catch(()=>({}));if(connector.getUserId()!==uid)throw new Error('Account changed while the exit was processing.');
+        if(!response.ok)throw new Error(data.error||'Exit order was rejected.');
+        if(type==='MARKET'&&(!data.orderId||!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1))throw new Error('Market exit response could not be verified. Check F&O Order History before retrying.');
+        if(type==='LIMIT'&&!data.orderId)throw new Error('Limit order response could not be verified. Check F&O LIMIT Orders before retrying.');
+        status.textContent=type==='MARKET'?'MARKET EXIT FILLED · '+data.quantity+' units · '+inrPaise(data.executionPricePaise)+' · SIM':'LIMIT EXIT '+(data.status||'PENDING')+' · '+quantity+' units · '+inrPaise(limitPaise)+' · SIM';
+        await loadDerivativePortfolio();
+        if(type==='MARKET')setTimeout(()=>{if(dialog.open)dialog.close();},900);
+      }catch(error){status.textContent=error.message||'Exit order failed.';}
+      finally{derivativeExitSubmitting=false;submit.disabled=false;}
+    });
+    return dialog;
+  }
+  function openDerivativeExitTicket(position){
+    const dialog=ensureDerivativeExitDialog(),p={...position};
+    if(!Number.isSafeInteger(p.lotSize)||p.lotSize<1||!Number.isSafeInteger(p.availableExitQuantity)||p.availableExitQuantity<p.lotSize){return;}
+    derivativeExitPosition=p;
+    dialog.querySelector('.derivative-exit-contract').textContent=p.tradingSymbol||p.instrumentKey;
+    dialog.querySelector('.derivative-exit-summary').textContent='Open: '+p.netQuantity+' units · Reserved: '+(p.reservedQuantity||0)+' · Available to exit: '+p.availableExitQuantity;
+    const qty=dialog.querySelector('.derivative-exit-quantity');qty.min=String(p.lotSize);qty.max=String(p.availableExitQuantity);qty.step=String(p.lotSize);qty.value=String(Math.min(Math.abs(p.netQuantity),p.availableExitQuantity)-(Math.min(Math.abs(p.netQuantity),p.availableExitQuantity)%p.lotSize));
+    dialog.querySelector('.derivative-exit-limit-price').value='';
+    dialog.querySelector('.derivative-exit-status').textContent='';
+    dialog.querySelector('.derivative-exit-hint').textContent='Available: '+p.availableExitQuantity+' units · Lot size: '+p.lotSize+' · Quantity must be a multiple of '+p.lotSize+'.';
+    dialog.querySelector('[value="MARKET"]').checked=true;dialog.querySelector('.derivative-exit-limit-field').hidden=true;
+    dialog.querySelector('.derivative-exit-limit-price').required=false;
+    dialog.showModal();
+  }
   async function loadDerivativePortfolio(){
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++derivativePortfolioRequest;
     const body=document.getElementById('derivative-positions'),status=document.getElementById('derivative-portfolio-status');
@@ -204,7 +256,12 @@
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
         [p.instrumentKey,p.netQuantity,inrPaise(p.averagePricePaise),inrPaise(p.marketPricePaise),inrPaise(Math.abs(p.marketValuePaise)),signedMoney(p.unrealizedPnlPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
-        body.append(tr);
+        const actionCell=document.createElement('td'),exitButton=document.createElement('button');
+        exitButton.type='button';exitButton.className='derivative-exit-button';exitButton.textContent='EXIT';
+        exitButton.disabled=!Number.isSafeInteger(p.lotSize)||p.lotSize<1||!Number.isSafeInteger(p.availableExitQuantity)||p.availableExitQuantity<p.lotSize;
+        exitButton.title=exitButton.disabled?'No unreserved full lot is available to exit':'Open exit order ticket';
+        exitButton.addEventListener('click',()=>openDerivativeExitTicket(p));
+        actionCell.append(exitButton);tr.append(actionCell);body.append(tr);
       });
       status.textContent=data.valuationStatus==='fresh'?'Long CE/PE positions · Fresh Upstox quotes · Entry charges included; exit charges excluded':'No open derivative positions';
       const historyBody=document.getElementById('derivative-history');
@@ -761,7 +818,7 @@
     const derivativeBody=document.getElementById('derivative-positions');
     const derivativeStatus=document.getElementById('derivative-portfolio-status');
     const derivativeHistory=document.getElementById('derivative-history');
-    if(derivativeBody)tableMessage(derivativeBody,6,'Sign in to view derivative positions.');
+    if(derivativeBody)tableMessage(derivativeBody,7,'Sign in to view derivative positions.');
     if(derivativeHistory)tableMessage(derivativeHistory,6,'Sign in to view derivative order history.');
     if(derivativeStatus)derivativeStatus.textContent='Sign in required';
     paperOrderStatus.textContent='Sign in to place a private paper order.';
