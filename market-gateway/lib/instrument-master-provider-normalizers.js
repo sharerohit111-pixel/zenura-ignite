@@ -52,14 +52,24 @@ function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map()}={}){
  const provider="upstox";
  if(!row||row.providerId!==provider) fail(provider,"Parsed Upstox instrument row is required.");
  const equity=["NSE_EQ","BSE_EQ"].includes(row.segment);
+ const index=row.segment===(row.exchange==="NSE"?"NSE_INDEX":"BSE_INDEX")&&row.instrumentType==="INDEX";
  const derivative=["NSE_FO","BSE_FO"].includes(row.segment);
  let instrumentType;
- if(equity&&row.instrumentType!=="INDEX") instrumentType="EQUITY";
+ if(index) instrumentType="INDEX";
+ else if(equity&&row.instrumentType!=="INDEX") instrumentType="EQUITY";
  else if(derivative&&["CE","PE"].includes(row.instrumentType)) instrumentType="OPTION";
  else if(derivative&&["FUT","FUTSTK"].includes(row.instrumentType)) instrumentType="FUTURE";
  else if(derivative&&row.instrumentType==="FUTIDX") fail(provider,"Index futures require a separately validated canonical index identity and are not admitted by the equity-underlying model.");
  else fail(provider,"Upstox instrument type or segment is outside the supported NSE/BSE equity and F&O identity model.");
- const tickSizePaise=paise(row.tickSize,"Upstox tick_size",provider,{alreadyPaise:true});
+ const tickSizePaise=instrumentType==="INDEX"?null:paise(row.tickSize,"Upstox tick_size",provider,{alreadyPaise:true});
+ if(instrumentType==="INDEX") {
+  const indexCode=normalizeSymbolAlias(row.providerSymbol||row.name||symbolOf(row));
+  if(!/^[A-Z][A-Z0-9]{1,23}$/.test(indexCode)) fail(provider,"Upstox index row has no stable, unambiguous provider index code.");
+  const input=buildCanonicalInput(row,provider,{instrumentType,tickSizePaise});
+  input.indexCode=indexCode;
+  input.lotSize=null;
+  return normalizeInstrumentRecord(input,{providerId:provider,exchange:row.exchange});
+ }
  let underlyingInstrumentId,expiryDate,strikePricePaise;
  if(instrumentType!=="EQUITY"){
   underlyingInstrumentId=underlyingId(underlyingByProviderKey,row.underlyingKey,provider);
@@ -170,9 +180,11 @@ function normalizeAngelOneInstrument(row,{underlyingBySymbol=new Map(),isinBySym
 function normalizeUpstoxInstrumentMaster(rows){
  if(!Array.isArray(rows)||rows.length===0) fail("upstox","Parsed Upstox instrument master rows are required.");
  const equityRows=rows.filter(row=>["NSE_EQ","BSE_EQ"].includes(row.segment)&&row.instrumentType!=="INDEX");
+ const indexRows=rows.filter(row=>["NSE_INDEX","BSE_INDEX"].includes(row.segment)&&row.instrumentType==="INDEX");
  const derivativeRows=rows.filter(row=>["NSE_FO","BSE_FO"].includes(row.segment));
  const equities=equityRows.map(row=>normalizeUpstoxInstrument(row));
- if(equities.length===0) fail("upstox","Upstox master contains no supported ISIN-backed NSE/BSE equities.");
+ const indices=indexRows.map(row=>normalizeUpstoxInstrument(row));
+ if(equities.length===0&&indices.length===0) fail("upstox","Upstox master contains no supported NSE/BSE equity or index references.");
  const underlyingByProviderKey=new Map();
  for(let i=0;i<equityRows.length;i++){
   const row=equityRows[i],canonical=equities[i];
@@ -183,7 +195,7 @@ function normalizeUpstoxInstrumentMaster(rows){
   }
  }
  const derivatives=derivativeRows.map(row=>normalizeUpstoxInstrument(row,{underlyingByProviderKey}));
- const result=[...equities,...derivatives];
+ const result=[...equities,...indices,...derivatives];
  const ids=new Set();
  for(const item of result){
   if(ids.has(item.instrumentId)) fail("upstox","Upstox master contains duplicate canonical identities.");
