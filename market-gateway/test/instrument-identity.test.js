@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeInstrumentRecord, buildInstrumentMaster, buildProviderSymbolMap } = require("../lib/instrument-identity");
+const { normalizeInstrumentRecord, canonicalIndexInstrumentId, buildInstrumentMaster, buildProviderSymbolMap } = require("../lib/instrument-identity");
 
 const NOW = 1_795_478_400_000;
 const META = {
@@ -168,4 +168,17 @@ test("provider symbol keys are exchange-scoped but collide within one provider a
    records: [equity({ providerInstrumentKey: "SHARED-NATIVE-KEY", isin: "INE987654321", symbol: "XYZ", providerSymbol: "XYZ-EQ" })],
   }), { sourceUrl: "https://provider.example/second-master.gz", ingestionId: "second-ingestion-1", publicationReference: "second-publication" });
   assert.throws(() => buildProviderSymbolMap([nse, conflicting]), /collision/i);
+});
+
+test("canonical index identity is exchange-scoped and independent of equity ISINs", () => {
+  assert.equal(canonicalIndexInstrumentId({ exchange: "NSE", indexCode: "NIFTY50" }), "IDX:NSE:NIFTY50");
+  assert.equal(canonicalIndexInstrumentId({ exchange: "NSE", indexCode: "BANKNIFTY" }), "IDX:NSE:BANKNIFTY");
+  assert.equal(canonicalIndexInstrumentId({ exchange: "BSE", indexCode: "SENSEX" }), "IDX:BSE:SENSEX");
+  assert.notEqual(
+    canonicalIndexInstrumentId({ exchange: "NSE", indexCode: "SENSEX" }),
+    canonicalIndexInstrumentId({ exchange: "BSE", indexCode: "SENSEX" })
+  );
+  assert.throws(() => canonicalIndexInstrumentId({ exchange: "MCX", indexCode: "NIFTY50" }));
+  assert.throws(() => canonicalIndexInstrumentId({ exchange: "NSE", indexCode: "NIFTY 50" }));
+  assert.throws(() => canonicalIndexInstrumentId({ exchange: "NSE", indexCode: "" }));
 });
