@@ -5,6 +5,14 @@ WORKDIR /app/market-gateway
 RUN npm install --omit=dev --no-audit --no-fund
 COPY market-gateway/ ./
 COPY functions/lib/ /app/functions/lib/
+RUN node --check supabase-server.js \
+ && node --check lib/instrument-master-ingestion.js \
+ && node --check lib/instrument-master-runtime-registry.js \
+ && node --check lib/instrument-master-provider-parsers.js \
+ && node --check lib/instrument-master-provider-normalizers.js \
+ && node --check lib/unified-instrument-runtime-resolver.js \
+ && node --check lib/user-broker-authenticated-socket-clients.js \
+ && node --check lib/broker-rest-market-data-clients.js
 ENV NODE_ENV=production
 EXPOSE 8080
 USER node
