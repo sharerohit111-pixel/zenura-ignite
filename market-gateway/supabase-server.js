@@ -75,6 +75,8 @@ const {createUpstoxAuthenticatedSocketClient,createUpstoxSocketBridgeAdapter}=re
 const {createFyersAuthenticatedSocketClient,createAngelOneAuthenticatedSocketClient,createUserBrokerSocketBridgeAdapters}=require("./lib/user-broker-authenticated-socket-clients");
 const {createCentralFeedProviderBridge}=require("./lib/central-feed-provider-bridge");
 const {createUserBrokerSessionEntitlementResolver}=require("./lib/central-market-feed");
+const {downloadAndIngestAngelOneInstrumentMaster}=require("./lib/instrument-master-ingestion");
+const {createFyersRestMarketDataClient,createAngelOneRestMarketDataClient}=require("./lib/broker-rest-market-data-clients");
 
 const PORT=Number(process.env.PORT||8080);
 const SUPABASE_URL=process.env.SUPABASE_URL;
@@ -136,6 +138,29 @@ let marketFeedProviderBridges=null;
 let instrumentMasterRefreshTimer=null;
 let httpServer=null;
 function fetchProvider(url,options={},timeoutMs=15000){return fetchProviderWithTimeout(fetch,url,options,timeoutMs);}
+const brokerRestClients=new Map();
+function requireBrokerRestClient(providerId){
+  if(!["fyers","angelone"].includes(providerId))
+    throw Object.assign(new Error("Choose FYERS or Angel One for broker market data."),{status:400,code:"unsupported_broker_provider"});
+  if(!brokerRestClients.has(providerId)){
+    const encryptionKey=process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY;
+    const client=providerId==="fyers"
+      ?createFyersRestMarketDataClient({serviceDb,encryptionKey,clientId:process.env.FYERS_CLIENT_ID,fetchProvider,readProviderJson})
+      :createAngelOneRestMarketDataClient({serviceDb,encryptionKey,apiKey:process.env.ANGEL_ONE_SMARTAPI_KEY,
+        clientLocalIp:process.env.ANGEL_ONE_CLIENT_LOCAL_IP,clientPublicIp:process.env.ANGEL_ONE_CLIENT_PUBLIC_IP,
+        macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB",fetchProvider,readProviderJson});
+    brokerRestClients.set(providerId,client);
+  }
+  return brokerRestClients.get(providerId);
+}
+function brokerRestArgs(providerId,userId,req,mapping){
+  const q=req.query||{},exchange=mapping.exchange;
+  const common={userId,resolution:String(q.resolution||""),from:String(q.from||""),to:String(q.to||"")};
+  if(providerId==="fyers")return {...common,symbol:mapping.nativeInstrument.symbol};
+  const token=mapping.nativeInstrument.symbolToken,segment=mapping.nativeInstrument.exchangeSegment;
+  const angelExchange=segment==="NSE_FO"?"NFO":segment==="BSE_FO"?"BFO":exchange;
+  return {...common,mode:String(q.mode||"FULL"),exchangeTokens:{[angelExchange]:[token]},exchange:angelExchange,symbolToken:token};
+}
 function canonicalExchange(instrumentId){
   if(typeof instrumentId!=="string")return null;
   const parts=instrumentId.split(":");
@@ -306,6 +331,31 @@ app.use("/angel-one",createAngelOneRouter({
   macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,
   sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB"
 }));
+/* Private user-authorized broker REST market data. Every request resolves
+ * the canonical instrument to the requesting broker's attested native key. */
+for(const capability of ["quote","depth","candles"]){
+  app.get("/broker-market-data/:provider/"+capability,async(req,res)=>{
+    try{
+      const {user}=await auth(req),providerId=String(req.params.provider||"").toLowerCase();
+      const client=requireBrokerRestClient(providerId);
+      const instrumentId=String(req.query.instrument_id||"");
+      const exchange=String(req.query.exchange||canonicalExchange(instrumentId)||"");
+      if(!instrumentId||!["NSE","BSE"].includes(exchange))
+        throw Object.assign(new Error("A canonical instrument_id and NSE/BSE exchange are required."),{status:400,code:"invalid_canonical_instrument"});
+      if(!instrumentMasterRuntimeRegistry)
+        throw Object.assign(new Error("Attested instrument mapping is not ready."),{status:503,code:"instrument_master_registry_unavailable"});
+      const mapping=instrumentMasterRuntimeRegistry.getResolver().resolve({providerId,instrumentId,exchange});
+      const args=brokerRestArgs(providerId,user.id,req,mapping);
+      let payload;
+      if(capability==="quote")payload=await client.getQuote(providerId==="angelone"?{...args,exchangeTokens:args.exchangeTokens}:args);
+      else if(capability==="depth")payload=providerId==="angelone"
+        ?await client.getQuote({...args,mode:"FULL"})
+        :await client.getDepth(args);
+      else payload=await client.getCandles(args);
+      res.set("Cache-Control","private, no-store").json({providerId,capability,receivedAtMs:Date.now(),data:payload});
+    }catch(error){sendError(res,error,"Broker market data request failed.");}
+  });
+}
 app.post("/market-feed/tickets",async(req,res)=>{
   try{
     assertUserBrokerFeedsEnabled(process.env);
@@ -1866,6 +1916,7 @@ async function start(){
     attestor:createInstrumentMasterArtifactAttestor({
       verifySourceArtifact:createOfficialOriginAndPayloadVerifier(),
     }),
+    angelOneLoader:downloadAndIngestAngelOneInstrumentMaster,
   });
   resolveUserBrokerSessionEntitlement=createUserBrokerSessionEntitlementResolver({serviceDb,env:process.env});
   marketFeedFanout=createAuthenticatedMarketFeedFanout({
