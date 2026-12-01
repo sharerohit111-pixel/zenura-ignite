@@ -340,7 +340,7 @@
       if(marketValue)marketValue.textContent=fresh?inrPaise(data.marketValuePaise):'—';
       if(unrealized)unrealized.textContent=fresh?signedMoney(data.unrealizedPnlPaise):'—';
       const updated=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-      status.textContent=fresh?(data.positions.length+' open F&O position(s) · Fresh Upstox option quotes · Updated '+updated+' · Auto-refresh 10 sec'):'Option valuation unavailable · '+(data.valuationStatus||'quote not fresh');
+      status.textContent=(fresh?(data.positions.length+' open F&O position(s) · Fresh Upstox option quotes · Updated '+updated+' · Auto-refresh 10 sec'):('Option valuation unavailable · '+(data.valuationStatus||'quote not fresh')))+(data.migrationRequired?' · Short Options ledger setup pending; existing Long Options remain available.':'');
     }catch(error){
       if(request===derivativePortfolioRequest&&connector.getUserId()===uid){
         status.textContent=error.message||'Derivative portfolio unavailable';
@@ -372,7 +372,12 @@
       const orders=[...(longData.orders||[]).map(order=>({...order,ledger:'LONG'})),...(shortData.orders||[]).map(order=>({...order,ledger:'SHORT'}))]
         .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
       body.textContent='';
-      if(!orders.length)tableMessage(body,11,'No F&O orders recorded for this account yet.');
+      if(shortData.migrationRequired){
+        const note=document.createElement('tr'),cell=document.createElement('td');
+        cell.colSpan=11;cell.textContent='Short Options history is awaiting its database migration. Existing Long Options history is shown below.';
+        note.append(cell);body.append(note);
+      }
+      if(!orders.length)tableMessage(body,11,shortData.migrationRequired?'Short Options setup is pending; no Long Options orders are recorded.':'No F&O orders recorded for this account yet.');
       else orders.forEach(order=>{
         const tr=document.createElement('tr'),date=order.createdAt?new Date(order.createdAt).toLocaleString('en-IN'):'—';
         const values=[date,order.tradingSymbol||order.instrumentKey,order.ledger==='SHORT'?'SHORT '+order.instrumentType:order.instrumentType||'LONG',order.product==='I'?'INTRADAY':order.product==='D'?'DELIVERY':'—',order.side,order.lots,inrPaise(order.executionPricePaise??0),inrPaise(order.chargesPaise),signedMoney(order.realizedPnlPaise||0),signedMoney((order.marginAddedPaise||0)-(order.marginReleasedPaise||0)),order.status+' · SIM'];
