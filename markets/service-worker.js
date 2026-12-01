@@ -1,6 +1,6 @@
 "use strict";
 const BASE=new URL("./",self.registration.scope);
-const CACHE_NAME="zenura-markets-shell-v4";
+const CACHE_NAME="zenura-markets-shell-v5";
 const SHELL=[
  "", "index.html","portal.css","pwa-register.js","language-toggle.js","language-toggle.js",
  "stocks/","stocks/index.html","stocks/stocks.css","stocks/workspace-shell.css","stocks/workspace-shell.js","stocks/broker-connect-modal.css","stocks/broker-connect-modal.js","stocks/order-workspace.css","stocks/chart-theme.css",
