@@ -166,6 +166,8 @@ test("unified resolver exposes Angel One token mapping only for its canonical id
  const resolver=createUnifiedInstrumentResolver({registry,now:()=>NOW});
  const mapping=resolver.resolve({providerId:"angelone",instrumentId:"EQ:NSE:INE0ABC01016",exchange:"NSE"});
  assert.equal(mapping.symbolToken,"angel_one-key");
+ assert.equal(mapping.nativeInstrument.exchangeSegment,"NSE_EQ");
+ assert.equal(mapping.nativeInstrument.exchangeType,1);
  assert.equal(resolver.getStatus().providerCounts.angelone,1);
  assert.equal(resolver.resolveNative({providerId:"angel_one",exchange:"NSE",nativeValue:"angel_one-key"}).instrumentId,"EQ:NSE:INE0ABC01016");
 });
