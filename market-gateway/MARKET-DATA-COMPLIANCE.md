@@ -45,7 +45,7 @@ The runtime policy in `market-gateway/lib/provider-paper-trading-policy.js` now 
 - Kite Connect terms expressly prohibit use of live market data for virtual/mock trading apps. It is not an eligible fallback.
 - Dhan's own support guidance says paper trading with virtual funds and live market data is not supported. Its sandbox is not a live-market simulator.
 - FYERS API terms expressly prohibit using exchange data to develop paper-trading, gaming, and virtual-trading tools; they also require written consent for certain third-party copying, caching, public display and redistribution.
-- Upstox and Angel One remain approval-required, not approved. API docs establish technical endpoints only.
+- Upstox, FYERS and Angel One are currently hard-denied by `provider-paper-trading-policy.js` for public S-TRADE paper-trading use. API docs establish technical endpoints only. A contract or approval document alone does not activate a provider: any reconsideration requires independent legal/compliance verification and a separately reviewed runtime-policy change.
 - Any authorized vendor must provide a signed agreement expressly covering S-TRADE's simulator use, live/delayed data, display, redistribution, derived data, storage/cache, user limits, attribution, and term.
 
 Official sources:
@@ -63,7 +63,7 @@ A route is denied unless the provider policy allows conditional approval and the
 - a non-empty account entitlement `reference`
 - a separate non-empty written `rightsApprovalReference`
 
-The Kite, Dhan and FYERS policy entries are hard-denied. Unknown providers are unreviewed and fail closed. A fallback provider must pass the same policy independently; failure of one provider never authorizes another.
+The Upstox, FYERS, Angel One, Kite and Dhan policy entries are hard-denied. Unknown providers are unreviewed and fail closed. A written approval reference does not override a hard-denied provider policy. A fallback provider must pass the same policy independently; failure of one provider never authorizes another.
 
 ## SEBI advisory on unauthorized virtual trading / gaming platforms
 
@@ -121,8 +121,8 @@ For international BSE Information Products, Deutsche Börse Market Data + Servic
 
 ### Vendor and provider evidence
 
-- Upstox: API docs establish technical OAuth/feed capability, not S-TRADE redistribution or paper-simulator rights. Obtain signed written confirmation from Upstox compliance/developer relations and any upstream exchange approval/permission that the contract requires.
-- Angel One: API docs likewise do not establish third-party simulator/display rights. Obtain signed product-specific permission and upstream exchange rights.
+- Upstox: currently hard-denied by runtime policy. API docs establish technical OAuth/feed capability, not S-TRADE redistribution or paper-simulator rights. Any reconsideration requires signed product-specific permission, upstream-rights evidence, counsel review and a separate reviewed change to the hard-deny policy; do not activate based on a reference flag alone.
+- Angel One: currently hard-denied by runtime policy. API docs do not establish third-party simulator/display rights. Any reconsideration requires signed product-specific permission, upstream-rights evidence, counsel review and a separate reviewed change to the hard-deny policy; do not activate based on a reference flag alone.
 - Kite Connect: published terms prohibit use of live market data for virtual/mock trading apps; keep hard-denied unless Kite issues an express signed override applicable to this exact product.
 - Dhan: published support guidance says paper trading with virtual funds and live market data is not supported; keep hard-denied unless an express signed change is obtained.
 - FYERS: published API terms prohibit use of exchange data for paper/virtual trading tools; keep hard-denied unless an express signed override applies.
@@ -149,7 +149,7 @@ MARKET_DATA_RIGHTS_APPROVED=true plus a real MARKET_DATA_RIGHTS_REFERENCE is nec
 ### Release approval checklist
 
 1. Qualified Indian securities counsel's signed opinion on whether this public paper-trading product and its marketing/features are permissible, whether any SEBI registration/association/intermediary status or other permission is required, and whether any educational-data provision applies.
-2. Written Upstox approval (if used) or Angel One approval (if used) specifically for third-party public paper-trading simulation, display, redistribution, derived outputs and end-user model; otherwise written contract with an authorized NSE/BSE vendor covering the same.
+2. For Upstox or Angel One, any future reconsideration first requires signed product-specific simulator/display permission, upstream exchange rights and counsel review; the current hard-deny remains in force until a separate reviewed runtime-policy change. An authorized NSE/BSE vendor must independently provide a signed contract covering the same use.
 3. Written upstream NSE and/or BSE permissions or vendor chain evidence for each exchange/segment and product, including downstream distribution rights; do not infer from a broker retail account.
 4. Signed data licence schedule covering live/delayed/EOD/historical/reference data, channels, user/device limits, geography, retention, caching, derived data, attribution, fees, audit and termination.
 5. Written confirmation of required attribution wording, display placement and brand/logo usage.
