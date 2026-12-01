@@ -160,51 +160,102 @@
   function signedMoney(value){const n=Number(value||0);return (n>0?'+':n<0?'−':'')+inrPaise(Math.abs(n));}
   let currentProtectiveOrders=[];
   const positionExitPendingStorageKey='zenura-position-exit-pending-v1';
-  async function submitPositionExit(position,button){
+  let positionExitDialog=null,positionExitCurrent=null,positionExitSubmitting=false;
+  
+  function ensurePositionExitDialog(){
+    if(positionExitDialog)return positionExitDialog;
+    const dialog=document.createElement('dialog');dialog.className='position-exit-dialog';
+    dialog.innerHTML='<form method="dialog" class="position-exit-card"><header><div><small class="position-exit-kind">PAPER POSITION</small><h2>Exit Order Ticket</h2></div><button type="button" class="position-exit-close" aria-label="Close">×</button></header><p class="position-exit-symbol"></p><p class="position-exit-summary"></p><fieldset><legend>Exit order type</legend><label><input type="radio" name="position-exit-type" value="MARKET" checked> MARKET</label><label><input type="radio" name="position-exit-type" value="LIMIT"> LIMIT</label></fieldset><label class="position-exit-field">Exit quantity <input class="position-exit-quantity" type="number" min="1" step="1" required></label><label class="position-exit-field position-exit-limit-field" hidden>Limit price (₹) <input class="position-exit-limit-price" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Enter limit price"></label><p class="position-exit-hint"></p><p class="position-exit-status" role="status" aria-live="polite"></p><footer><button type="button" class="position-exit-cancel">CANCEL</button><button type="submit" class="position-exit-submit">PLACE EXIT</button></footer></form>';
+    document.body.append(dialog);positionExitDialog=dialog;
+    const form=dialog.querySelector('form'),limitField=dialog.querySelector('.position-exit-limit-field'),limit=dialog.querySelector('.position-exit-limit-price'),status=dialog.querySelector('.position-exit-status');
+    const close=()=>{if(!positionExitSubmitting)dialog.close();};
+    dialog.querySelector('.position-exit-close').addEventListener('click',close);
+    dialog.querySelector('.position-exit-cancel').addEventListener('click',close);
+    dialog.querySelectorAll('[name="position-exit-type"]').forEach(input=>input.addEventListener('change',()=>{
+      const isLimit=dialog.querySelector('[name="position-exit-type"]:checked').value==='LIMIT';
+      limitField.hidden=!isLimit;limit.required=isLimit;
+      status.textContent='';
+    }));
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();if(positionExitSubmitting||!positionExitCurrent)return;
+      const position=positionExitCurrent,quantity=Number(dialog.querySelector('.position-exit-quantity').value);
+      const type=dialog.querySelector('[name="position-exit-type"]:checked').value;
+      const limitPaise=Math.round(Number(limit.value)*100);
+      const lotSize=position.asset==='EQUITY'?1:Number(position.lotSize);
+      const available=Number(position.availableExitQuantity);
+      if(!Number.isSafeInteger(quantity)||quantity<1||quantity>available||quantity%lotSize!==0){status.textContent=position.asset==='EQUITY'?'Enter a whole-share quantity within the available position.':'Enter a whole-lot quantity within the available position.';return;}
+      if(type==='LIMIT'&&(!Number.isFinite(Number(limit.value))||!Number.isSafeInteger(limitPaise)||limitPaise<1)){status.textContent='Enter a valid positive LIMIT price.';return;}
+      if(position.asset==='EQUITY'&&currentProtectiveOrders.some(x=>x.instrumentKey===position.instrumentKey&&x.product===position.product&&['ACTIVE','TRIGGERED'].includes(x.status))){status.textContent='Cancel the active Stop Loss / Target first to release reserved shares.';return;}
+      positionExitSubmitting=true;const submit=dialog.querySelector('.position-exit-submit');submit.disabled=true;status.textContent='Submitting '+type+' paper exit…';
+      try{
+        await executePositionExit(position,quantity,type,limitPaise);
+        status.textContent=type==='MARKET'?'MARKET EXIT FILLED · Paper simulation only.':'LIMIT EXIT ACCEPTED · Paper simulation only.';
+        await loadPaperAccount();await refreshPaperViews();
+        setTimeout(()=>{if(dialog.open)dialog.close();},type==='MARKET'?700:1100);
+      }catch(error){status.textContent=error.message||'Paper position exit failed.';}
+      finally{positionExitSubmitting=false;submit.disabled=false;}
+    });
+    return dialog;
+  }
+  function submitPositionExit(position,button){
     if(button?.disabled)return;
-    if(!window.confirm('Exit the full '+(position.tradingSymbol||position.instrumentKey)+' position at the current verified Upstox market quote?'))return;
-    if(button){button.disabled=true;button.textContent='EXITING…';}
+    const dialog=ensurePositionExitDialog(),p={...position};
+    const quantity=Math.abs(Number(p.quantity??p.netQuantity));
+    const lotSize=p.asset==='EQUITY'?1:Number(p.lotSize);
+    if(!p.instrumentKey||!Number.isSafeInteger(quantity)||quantity<1||!Number.isSafeInteger(lotSize)||lotSize<1){paperPortfolioStatus.textContent='Position identity, quantity or verified lot size is invalid; exit was blocked.';return;}
+    if(p.asset==='EQUITY'&&currentProtectiveOrders.some(x=>x.instrumentKey===p.instrumentKey&&x.product===p.product&&['ACTIVE','TRIGGERED'].includes(x.status))){paperPortfolioStatus.textContent='Cancel the active Stop Loss / Target first to release reserved shares.';return;}
+    const available=quantity-(quantity%lotSize);
+    if(available<lotSize){paperPortfolioStatus.textContent='No complete lot is available to exit.';return;}
+    p.availableExitQuantity=available;positionExitCurrent=p;
+    dialog.querySelector('.position-exit-kind').textContent=p.asset+' POSITION';
+    dialog.querySelector('.position-exit-symbol').textContent=p.tradingSymbol||p.instrumentKey;
+    dialog.querySelector('.position-exit-summary').textContent='Open: '+quantity+' units · Available to exit: '+available+(p.asset==='EQUITY'?'':' · Lot size: '+lotSize);
+    const qty=dialog.querySelector('.position-exit-quantity');qty.min=String(lotSize);qty.max=String(available);qty.step=String(lotSize);qty.value=String(available);
+    const limitRadio=dialog.querySelector('[value="LIMIT"]');
+    limitRadio.disabled=false;
+    dialog.querySelector('.position-exit-limit-field').hidden=true;dialog.querySelector('.position-exit-limit-price').required=false;dialog.querySelector('.position-exit-limit-price').value='';
+    dialog.querySelector('[value="MARKET"]').checked=true;
+    dialog.querySelector('.position-exit-hint').textContent=p.asset==='EQUITY'?'Choose MARKET or LIMIT and edit the number of shares.': 'Quantity must be a multiple of '+lotSize+'. Choose MARKET or LIMIT.';
+    dialog.querySelector('.position-exit-status').textContent='';
+    dialog.showModal();
+  }
+  async function executePositionExit(position,quantity,orderType,limitPricePaise){
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
-    try{
-      if(!gateway||!uid||!connector?.getIdToken)throw new Error('Sign in and connect your Upstox account before exiting a position.');
-      if(!window.crypto?.randomUUID||!window.ZenuraPaperOrderRetryPolicy)throw new Error('Secure order retry protection is unavailable in this browser. Reload before exiting.');
-      const token=await connector.getIdToken();if(connector.getUserId()!==uid)throw new Error('Account changed. Sign in again before retrying.');
-      const key=position.instrumentKey,quantity=Math.abs(Number(position.quantity??position.netQuantity));
-      if(!key||!Number.isSafeInteger(quantity)||quantity<1)throw new Error('Position quantity or contract identity is invalid; exit was blocked.');
-      const retry=window.ZenuraPaperOrderRetryPolicy,storageKey=retry.userScopedStorageKey(positionExitPendingStorageKey,uid);
-      if(!storageKey)throw new Error('Could not identify the signed-in account for safe exit retry.');
-      const fingerprint=JSON.stringify({asset:position.asset,instrumentKey:key,quantity,product:position.product||null,netQuantity:position.netQuantity??null});
-      const pending=retry.readPendingPaperOrder(pendingOrderStorage,storageKey);let pendingKey=pending?.key||null;
-      if(pendingKey&&!retry.canRetryPendingPaperOrder(pending.fingerprint,fingerprint))throw new Error('A previous exit response is uncertain. Retry the same position exit first; do not submit a different exit.');
-      if(!pendingKey){pendingKey=window.crypto.randomUUID();if(!retry.writePendingPaperOrder(pendingOrderStorage,storageKey,{key:pendingKey,fingerprint}))throw new Error('Safe exit retry storage is unavailable. No exit order was sent.');}
-      let url,body;
-      if(position.asset==='EQUITY'){
-        const active=currentProtectiveOrders.find(x=>x.instrumentKey===key&&x.product===position.product&&['ACTIVE','TRIGGERED'].includes(x.status));
-        if(active)throw new Error('Cancel the active Stop Loss / Target first to release its reserved shares, then retry EXIT.');
-        url='/paper/orders';body={instrument_key:key,side:'SELL',quantity,product:position.product,order_type:'MARKET',idempotency_key:pendingKey};
-      }else if(position.asset==='OPTIONS'){
-        if(Number(position.netQuantity??position.quantity)<=0)throw new Error('Only a long CE/PE position can be exited by the supported Options SELL flow.');
-        const lotSize=Number(position.lotSize),lots=quantity/lotSize;
-        if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1)throw new Error('Verified Options lot size is missing or position quantity is not a whole number of lots.');
-        url='/paper/derivative/orders';body={instrument_key:key,side:'SELL',lots,order_type:'MARKET',idempotency_key:pendingKey};
-      }else if(position.asset==='FUTURES'){
-        const lotSize=Number(position.lotSize),lots=quantity/lotSize,net=Number(position.netQuantity);
-        if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1||!Number.isSafeInteger(net)||net===0)throw new Error('Verified Futures lot size or signed position quantity is invalid.');
-        url='/paper/futures/orders';body={instrument_key:key,side:net>0?'SELL':'BUY',lots,product:position.product,order_type:'MARKET',idempotency_key:pendingKey};
-      }else throw new Error('Unsupported position type.');
-      const response=await fetch(gateway+url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body),cache:'no-store'});
-      const data=await response.json().catch(()=>({}));
-      if(connector.getUserId()!==uid)throw new Error('Account changed while the exit was processing. Reopen the original account to verify its result.');
-      if(!response.ok){if(response.status>=400&&response.status<500)retry.clearPendingPaperOrder(pendingOrderStorage,storageKey);throw new Error(data.error||'Paper exit order was rejected.');}
-      if(data.simulationOnly!==true||typeof data.orderId!=='string')throw new Error('Exit response failed the Paper Trading verification check. Retry the same exit to safely verify its result.');
-      retry.clearPendingPaperOrder(pendingOrderStorage,storageKey);
-      const status=position.asset==='EQUITY'?paperOrderStatus:position.asset==='OPTIONS'?optionStatus:futuresOrderStatus;
-      if(status)status.textContent='EXIT '+(data.status||'accepted')+' · '+(position.tradingSymbol||key)+' · Simulated only.';
-      await loadPaperAccount();await refreshPaperViews();
-    }catch(error){
-      const status=position.asset==='EQUITY'?paperOrderStatus:position.asset==='OPTIONS'?optionStatus:futuresOrderStatus;
-      if(status)status.textContent=error.message||'Paper position exit failed.';
-    }finally{if(button){button.disabled=false;button.textContent='EXIT';}}
+    if(!gateway||!uid||!connector?.getIdToken)throw new Error('Sign in and connect your Upstox account before exiting a position.');
+    if(!window.crypto?.randomUUID||!window.ZenuraPaperOrderRetryPolicy)throw new Error('Secure order retry protection is unavailable. Reload before exiting.');
+    const token=await connector.getIdToken();if(connector.getUserId()!==uid)throw new Error('Account changed. Sign in again before retrying.');
+    const key=position.instrumentKey,lotSize=position.asset==='EQUITY'?1:Number(position.lotSize),lots=quantity/lotSize;
+    let url,body;
+    if(position.asset==='EQUITY'){
+      const netQuantity=Number(position.netQuantity??position.quantity);
+      if(!Number.isSafeInteger(netQuantity)||netQuantity<=0)throw new Error('Only a long Equity holding can be exited by the supported SELL flow.');
+      url='/paper/orders';body={instrument_key:key,side:'SELL',quantity,product:position.product,order_type:orderType};
+    }else if(position.asset==='OPTIONS'){
+      if(Number(position.netQuantity??position.quantity)<=0)throw new Error('Only a long CE/PE position can be exited by the supported SELL flow.');
+      if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1)throw new Error('Verified Options lot size is missing or quantity is not a whole number of lots.');
+      url=orderType==='LIMIT'?'/paper/derivative/limit-orders':'/paper/derivative/orders';body={instrument_key:key,side:'SELL',lots,order_type:orderType};
+    }else if(position.asset==='FUTURES'){
+      const net=Number(position.netQuantity);
+      if(!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(lots)||lots<1||!Number.isSafeInteger(net)||net===0)throw new Error('Verified Futures lot size or signed position quantity is invalid.');
+      url='/paper/futures/orders';body={instrument_key:key,side:net>0?'SELL':'BUY',lots,product:position.product,order_type:orderType};
+    }else throw new Error('Unsupported position type.');
+    if(orderType==='LIMIT')body.limit_price_paise=limitPricePaise;
+    const retry=window.ZenuraPaperOrderRetryPolicy,storageKey=retry.userScopedStorageKey(positionExitPendingStorageKey,uid);
+    if(!storageKey)throw new Error('Could not identify the signed-in account for safe exit retry.');
+    const fingerprint=JSON.stringify({asset:position.asset,instrumentKey:key,quantity,product:position.product||null,netQuantity:position.netQuantity??null,orderType,limitPricePaise:orderType==='LIMIT'?limitPricePaise:null});
+    const pending=retry.readPendingPaperOrder(pendingOrderStorage,storageKey);let pendingKey=pending?.key||null;
+    if(pendingKey&&!retry.canRetryPendingPaperOrder(pending.fingerprint,fingerprint))throw new Error('A previous exit response is uncertain. Retry the same position, quantity and order type first.');
+    if(!pendingKey){pendingKey=window.crypto.randomUUID();if(!retry.writePendingPaperOrder(pendingOrderStorage,storageKey,{key:pendingKey,fingerprint}))throw new Error('Safe exit retry storage is unavailable. No exit order was sent.');}
+    body.idempotency_key=pendingKey;
+    const response=await fetch(gateway+url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(body),cache:'no-store'});
+    const data=await response.json().catch(()=>({}));
+    if(connector.getUserId()!==uid)throw new Error('Account changed while the exit was processing. Verify from the original account.');
+    if(!response.ok){if((response.status>=400&&response.status<500)||response.status===503)retry.clearPendingPaperOrder(pendingOrderStorage,storageKey);throw new Error(data.error||'Paper exit order was rejected.');}
+    if(data.simulationOnly!==true||typeof data.orderId!=='string')throw new Error('Exit response failed Paper Trading verification. Retry the same exit to safely verify its result.');
+    if(orderType==='MARKET'&&(!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1))throw new Error('Market exit receipt is incomplete. Retry the same exit to verify the result.');
+    retry.clearPendingPaperOrder(pendingOrderStorage,storageKey);
+    const status=position.asset==='EQUITY'?paperOrderStatus:position.asset==='OPTIONS'?optionStatus:futuresOrderStatus;
+    if(status)status.textContent='EXIT '+(data.status||'accepted')+' · '+quantity+' units · '+orderType+' · Paper only.';
   }
   async function createPositionProtection(position,triggerType,button){
     if(button?.disabled)return;
