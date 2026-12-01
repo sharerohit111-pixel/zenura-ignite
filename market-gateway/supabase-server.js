@@ -853,6 +853,8 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
       quotes.push({instrumentKey:p.instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
     }
     const valuation=calculateDerivativePortfolio({positions,quotes,now:Date.now()});
+    const positionMetadata=new Map(positions.map(p=>[p.instrumentKey,p]));
+    valuation.positions=valuation.positions.map(p=>{const meta=positionMetadata.get(p.instrumentKey);return {...p,lotSize:meta?.lotSize??null,reservedQuantity:meta?.reservedQuantity??0,availableExitQuantity:meta?.availableExitQuantity??0,tradingSymbol:meta?.tradingSymbol||p.instrumentKey,exchange:meta?.exchange??null};});
     res.set("Cache-Control","private, no-store").json({...valuation,cashPaise:account.cash_paise,realizedPnlPaise:account.realized_pnl_paise||0,simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true});
   }catch(error){sendError(res,error,"Derivative portfolio valuation could not be loaded.");}
 });
