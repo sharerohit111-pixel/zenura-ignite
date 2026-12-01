@@ -1,7 +1,7 @@
 # Instrument Master Official Source Evidence
 
-**Status:** Documentation review only — no runtime allowlist or provider activation  
-**Reviewed:** 2026-11-29  
+**Status:** Documentation evidence updated; exact-source runtime candidate is implemented behind attestation and fail-closed controls. This is not publisher-signature verification or production activation.  
+**Reviewed:** 2026-12-01  
 **PR:** #373 (Draft)
 
 ## Upstox — official documentation verified
@@ -30,15 +30,28 @@ It is sufficient to record the exact documented Upstox download host and path fa
 
 No network retrieval of the gzip artifacts was performed in this audit. The documentation links were inspected; the browser could not parse the gzip content type. No content hash, publisher signature, current artifact content or redirect behavior is asserted here.
 
-## Angel One and FYERS — not verified in this review
+## Angel One SmartAPI — official source and schema evidence located
 
-No exact official instrument-master download URL, host/path contract, redirect policy or cryptographic publisher-verification mechanism is established by the inspected repository files or cited Upstox documentation.
+Official SmartAPI documentation:
+- Instruments / master dump: https://smartapi.angelone.in/docs/WebSocket2
+- Portfolio documentation: https://smartapi.angelone.in/docs/portfolio
+- The documented current download endpoint is:
+  `https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json`
+- The documentation describes a JSON array with fields including `token`, `symbol`, `name`, `expiry`, `strike`, `lotsize`, `instrumenttype`, `exch_seg` and `tick_size`.
+- Published examples include `exch_seg: "nse_cm"`; the official SmartAPI forum administrator also published a cash example with `exch_seg: "NSE"`. Historical forum discussion records that segment labels have changed between `NSE` and `nse_cm`. Parser compatibility tests cover both spellings, plus BSE cash aliases.
+- Prices such as tick size and strike are represented in hundredths in the documented sample (for example `5.000000` = ₹0.05).
 
-Do not guess domains, infer hosts from marketing websites, or add wildcard host entries. Keep these providers blocked from trusted ingestion until their official developer documentation and permitted use terms are independently reviewed.
+The repository now has an exact Angel One source URL entry, provider-specific payload parsing, captured-artifact attestation and optional gateway ingestion using separately attested Upstox/FYERS equity references. This implementation does not imply a signed publisher manifest, cryptographic signature, or legal redistribution permission. HTTPS and a locally computed digest are not publisher authentication.
+
+The live JSON endpoint could not be retrieved by the web review in this pass. The compatibility tests are based on the official documented sample and the documented segment variants; they are not a substitute for a captured current production artifact review.
+
+## FYERS
+
+Official API v3 symbol-master documentation and the exact segment URLs are recorded in `INSTRUMENT-MASTER-PROVIDER-SOURCE-VERIFICATION-2026-11-29.md`. FYERS ingestion remains independently attested and its source terms/rights must be reviewed before any production distribution.
 
 ## Security disposition
 
 - Keep the URL/SSRF audit findings open.
 - Do not treat HTTPS, a successful download, ETag, Last-Modified or a locally computed SHA-256 as publisher authentication.
 - Any future fetcher must use provider-specific exact host/path configuration, manual redirect validation and destination-IP protections described in `INSTRUMENT-MASTER-DOWNLOAD-URL-SECURITY-AUDIT.md`.
-- This document makes no runtime change and authorizes no credentials, migration, production deployment, provider activation or real broker order.
+- This document records source/schema evidence only. It does not authorize credentials, data redistribution, production deployment, live provider-feed activation, scheduled workers, production migrations or real broker orders.
