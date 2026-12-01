@@ -37,7 +37,7 @@ for (const [providerId, brokerName] of [
       id: "connection-1",
       broker_name: brokerName,
       connection_status: "connected",
-      access_token_ciphertext: "encrypted-session",
+      access_token_ciphertext: { v: 1, iv: "iv", tag: "tag", data: "ciphertext" },
       token_expires_at: new Date(NOW + 60_000).toISOString(),
     });
     const resolve = createUserBrokerSessionEntitlementResolver({
@@ -62,7 +62,7 @@ for (const [providerId, brokerName] of [
 test("broker session entitlement rejects another user's connection", async () => {
   const db = makeDb({
     connection_status: "connected",
-    access_token_ciphertext: "encrypted-session",
+    access_token_ciphertext: { v: 1, iv: "iv", tag: "tag", data: "ciphertext" },
     token_expires_at: new Date(NOW + 60_000).toISOString(),
   });
   const resolve = createUserBrokerSessionEntitlementResolver({
@@ -78,7 +78,7 @@ test("broker session entitlement rejects another user's connection", async () =>
 test("broker session entitlement rejects expired or disabled sessions", async () => {
   const db = makeDb({
     connection_status: "connected",
-    access_token_ciphertext: "encrypted-session",
+    access_token_ciphertext: { v: 1, iv: "iv", tag: "tag", data: "ciphertext" },
     token_expires_at: new Date(NOW - 1).toISOString(),
   });
   const resolve = createUserBrokerSessionEntitlementResolver({
