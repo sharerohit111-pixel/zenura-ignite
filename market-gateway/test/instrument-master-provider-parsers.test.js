@@ -127,3 +127,14 @@ test("accepts Angel One documented NSE and BSE cash segment aliases",()=>{
  assert.equal(rows[1].exchange,"BSE");
  assert.equal(rows[1].segment,"BSE_EQ");
 });
+
+
+test("parses Angel One AMXIDX NSE and BSE records as index segments",()=>{
+ const rows=parseAngelOneInstrumentMaster([
+  {token:"99926000",symbol:"NIFTY 50",name:"NIFTY",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"AMXIDX",exch_seg:"NSE",tick_size:"0.000000"},
+  {token:"99919000",symbol:"SENSEX",name:"SENSEX",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"AMXIDX",exch_seg:"BSE",tick_size:"0.000000"}
+ ]);
+ assert.deepEqual(rows.map(x=>x.segment),["NSE_INDEX","BSE_INDEX"]);
+ assert.deepEqual(rows.map(x=>x.instrumentType),["AMXIDX","AMXIDX"]);
+ assert.ok(rows.every(x=>x.tickSize===null));
+});
