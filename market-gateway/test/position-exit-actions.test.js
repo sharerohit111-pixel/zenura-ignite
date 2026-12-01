@@ -31,3 +31,17 @@ test("pending LIMIT order workspaces retain their existing cancellation actions"
   assert.match(futures, /\/paper\/futures\/orders\//);
   assert.match(options, /\/paper\/derivative\/limit-orders\//);
 });
+
+test("position EXIT opens an editable Market/Limit ticket instead of a full-position browser confirmation", () => {
+  const stocks = fs.readFileSync(path.join(root, "markets/stocks/stocks.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "markets/stocks/index.html"), "utf8");
+  assert.match(stocks, /ensurePositionExitDialog/);
+  assert.match(stocks, /Exit Order Ticket/);
+  assert.match(stocks, /position-exit-quantity/);
+  assert.match(stocks, /position-exit-type/);
+  assert.match(stocks, /orderType==='LIMIT'/);
+  assert.match(stocks, /limit_price_paise/);
+  assert.match(stocks, /quantity%lotSize!==0/);
+  assert.doesNotMatch(stocks, /window\.confirm\(['"]Exit the full /);
+  assert.match(html, /stocks\.js\?v=20261201-exit-ticket-1/);
+});
