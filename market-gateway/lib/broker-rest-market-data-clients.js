@@ -26,7 +26,7 @@ function dateTime(value, name) {
   return text;
 }
 function safeInterval(value) {
-  const allowed = new Set(["1","2","3","5","10","15","20","30","60","120","240","D","W","M"]);
+  const allowed = new Set(["1","2","3","5","10","15","20","30","45","60","120","180","240","D","1D","1W","1M"]);
   if (!allowed.has(String(value))) throw new TypeError("FYERS candle resolution is invalid.");
   return String(value);
 }
@@ -64,9 +64,10 @@ function createFyersRestMarketDataClient({serviceDb,encryptionKey,clientId,fetch
     async getCandles(args){
       const symbol=required(args?.symbol,"FYERS native symbol");
       const resolution=safeInterval(args?.resolution);
-      const range_from=dateTime(args?.from,"from"),range_to=dateTime(args?.to,"to");
-      if(Date.parse(range_from.replace(" ","T")+":00+05:30")>=Date.parse(range_to.replace(" ","T")+":00+05:30")) throw new TypeError("Candle date range must be increasing.");
-      return request(args,"/data/history",{symbol,resolution,date_format:"0",range_from,range_to,cont_flag:"1"});
+      const from=dateTime(args?.from,"from"),to=dateTime(args?.to,"to");
+      const fromMs=Date.parse(from.replace(" ","T")+":00+05:30"),toMs=Date.parse(to.replace(" ","T")+":00+05:30");
+      if(fromMs>=toMs) throw new TypeError("Candle date range must be increasing.");
+      return request(args,"/data/history",{symbol,resolution,date_format:"0",range_from:String(Math.floor(fromMs/1000)),range_to:String(Math.floor(toMs/1000)),cont_flag:"1"});
     },
   });
 }
