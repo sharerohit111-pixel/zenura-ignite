@@ -296,3 +296,12 @@ test("cross-verifies shared NSE/BSE index aliases across Upstox, FYERS and Angel
    Array(3).fill("IDX:"+prefix+":"+item.code),item.name);
  }
 });
+test("complete Upstox master skips unknown index aliases and derivatives without verified underlyings",()=>{
+ const rows=parseUpstoxInstrumentMaster([
+  {segment:"NSE_INDEX",name:"NIFTY 50",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty 50",trading_symbol:"NIFTY 50"},
+  {segment:"NSE_INDEX",name:"UNLISTED TEST INDEX",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|UNLISTED",trading_symbol:"UNLISTED TEST INDEX"},
+  {segment:"NSE_FO",name:"UNLISTED TEST INDEX",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|UNLISTED-FUT",lot_size:25,tick_size:5,trading_symbol:"UNLISTED FUT",expiry:expiryMs,underlying_key:"NSE_INDEX|UNLISTED"}
+ ]);
+ const normalized=normalizeUpstoxInstrumentMaster(rows);
+ assert.deepEqual(normalized.map(item=>item.instrumentId),["IDX:NSE:NIFTY50"]);
+});
