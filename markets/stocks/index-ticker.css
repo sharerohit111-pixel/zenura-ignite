@@ -1,0 +1,31 @@
+/* Permanent horizontally swipeable market index ticker in the shared app bar. */
+.st-appbar{display:flex;flex-wrap:wrap;row-gap:9px}
+.st-index-ticker{order:3;flex:0 0 100%;width:100%;min-width:0;padding:7px 0 2px;border-top:1px solid #e5eeeb}
+.st-ticker-head{display:flex;align-items:center;gap:6px;min-height:17px;margin:0 2px 6px;color:#718783;font-size:9px;letter-spacing:.7px}
+.st-ticker-head b{color:#087e64;font-size:9px;font-weight:900}
+.st-ticker-head small{margin-left:auto;color:#81918e;font-size:9px;letter-spacing:0;font-weight:500}
+.st-ticker-live-dot{width:7px;height:7px;border-radius:50%;background:#19b78a;box-shadow:0 0 0 3px #19b78a20}
+.st-index-ticker[data-state="offline"] .st-ticker-live-dot,.st-index-ticker[data-state="stale"] .st-ticker-live-dot{background:#d69b35;box-shadow:0 0 0 3px #d69b3520}
+.st-ticker-track{display:flex;gap:0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.st-ticker-track::-webkit-scrollbar{display:none}
+.st-ticker-item{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;align-content:center;gap:3px 9px;flex:0 0 auto;min-width:154px;padding:5px 13px;border-right:1px solid #e1eae7;scroll-snap-align:start}
+.st-ticker-item:first-child{padding-left:3px}
+.st-ticker-item>b{grid-column:1/-1;color:#526c68;font-size:10px;font-weight:800;letter-spacing:.25px}
+.st-ticker-item>strong{color:#17342f;font-size:15px;font-weight:850;font-variant-numeric:tabular-nums}
+.st-ticker-change{align-self:center;font-size:10px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.st-ticker-change.up{color:#078568}.st-ticker-change.down{color:#c94e4e}.st-ticker-change.flat{color:#6f817e}
+.st-ticker-item>small{grid-column:1/-1;color:#0b9775;font-size:8px;font-weight:900;letter-spacing:.7px}
+.st-ticker-item[data-state="stale"]>strong,.st-ticker-item[data-state="stale"]>small{color:#a37b3c}
+.st-ticker-empty{padding:7px 3px;color:#7c8e89;font-size:11px}
+@media(max-width:520px){
+ .st-appbar{padding:9px 13px!important;gap:8px}
+ .st-index-ticker{padding-top:7px}
+ .st-ticker-item{min-width:148px;padding-left:11px;padding-right:11px}
+ .st-ticker-item:first-child{padding-left:2px}
+}
+@media(prefers-color-scheme:dark){
+ body.stocks-page:not(.light-mode) .st-index-ticker{border-top-color:#28423e}
+ body.stocks-page:not(.light-mode) .st-ticker-item{border-right-color:#28423e}
+ body.stocks-page:not(.light-mode) .st-ticker-item>b,body.stocks-page:not(.light-mode) .st-ticker-head small{color:#a1b8b1}
+ body.stocks-page:not(.light-mode) .st-ticker-item>strong{color:#e6f3ee}
+}
