@@ -65,6 +65,7 @@ const {createOptionalMarketFeedRuntime}=require("./lib/optional-market-feed-runt
 const {createMarketFeedFanoutEventBridge}=require("./lib/market-feed-fanout-event-bridge");
 const {providerPaperTradingPolicy}=require("./lib/provider-paper-trading-policy");
 const {createInstrumentMasterRuntimeRegistry,nextDailyRefreshAt}=require("./lib/instrument-master-runtime-registry");
+const {downloadAndIngestAngelOneInstrumentMaster}=require("./lib/instrument-master-ingestion");
 const {createInstrumentMasterArtifactAttestor}=require("./lib/instrument-master-artifact-attestation");
 const {createOfficialOriginAndPayloadVerifier}=require("./lib/official-origin-and-payload-verifier");
 const {createUpstoxAuthenticatedSocketClient,createUpstoxSocketBridgeAdapter}=require("./lib/upstox-authenticated-socket-client");
@@ -1669,6 +1670,7 @@ async function start(){
     attestor:createInstrumentMasterArtifactAttestor({
       verifySourceArtifact:createOfficialOriginAndPayloadVerifier(),
     }),
+    angelOneLoader:downloadAndIngestAngelOneInstrumentMaster,
   });
   resolveUserBrokerSessionEntitlement=createUserBrokerSessionEntitlementResolver({serviceDb,env:process.env});
   marketFeedFanout=createAuthenticatedMarketFeedFanout({
