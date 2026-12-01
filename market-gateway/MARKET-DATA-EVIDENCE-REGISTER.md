@@ -22,8 +22,8 @@ No signed provider/exchange agreement was established in the PR #250 repository 
 
 | Party / source | Existing engineering policy | Required documentary evidence | Status |
 |---|---|---|---|
-| Upstox | Approval required; not authorized for public simulator distribution | Signed Upstox legal/compliance permission naming ZENURA IGNITE S-TRADE and expressly covering paper-trading simulation, feed classes, app display, downstream users, redistribution, derived outputs, storage/cache, attribution, limits, fees, term, termination and upstream exchange rights | MISSING |
-| Angel One SmartAPI | Approval required; not authorized | Equivalent signed product-specific permission and upstream exchange/data-owner rights | MISSING |
+| Upstox | Hard-denied by current runtime policy; not authorized for public simulator distribution | Signed Upstox legal/compliance permission naming ZENURA IGNITE S-TRADE and expressly covering paper-trading simulation, feed classes, app display, downstream users, redistribution, derived outputs, storage/cache, attribution, limits, fees, term, termination and upstream exchange rights; counsel review and separate reviewed runtime-policy change required before any reconsideration | MISSING — KEEP DENIED |
+| Angel One SmartAPI | Hard-denied by current runtime policy; not authorized | Equivalent signed product-specific permission and upstream exchange/data-owner rights; counsel review and separate reviewed runtime-policy change required before any reconsideration | MISSING — KEEP DENIED |
 | Zerodha Kite Connect | Hard-denied by current policy | Do not use unless an express signed agreement overrides the applicable virtual/mock-trading restriction for this exact product and use | MISSING — KEEP DENIED |
 | DhanHQ | Hard-denied by current policy | Do not use unless express signed permission changes its stated restriction for this exact product and use | MISSING — KEEP DENIED |
 | FYERS | Hard-denied by current policy | Do not use unless express signed permission overrides its paper/virtual trading restriction for this exact product and use | MISSING — KEEP DENIED |
