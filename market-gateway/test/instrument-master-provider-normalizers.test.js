@@ -38,7 +38,7 @@ test("normalizes FYERS equity and F&O using exchange-specific token maps",()=>{
  assert.equal(canonicalEquity.tickSizePaise,5);
  const underlyingByProviderKey=buildProviderUnderlyingIndex([canonicalEquity]);
  const [option]=parseFyersInstrumentMaster({
-  "NSE:RELIANCE26DEC1500CE":{fyToken:"1010002",symTicker:"NSE:RELIANCE26DEC1500CE",exchange:10,segment:11,exInstType:2,minLotSize:250,tickSize:0.05,expiryDate:expirySeconds,strikePrice:1500,optType:"CE",tradeStatus:1,exchangeName:"NSE",symDetails:"RELIANCE 1500 CE",underSym:"RELIANCE",underFyTok:"1010001"}
+  "NSE:RELIANCE26DEC1500CE":{fyToken:"1010002",symTicker:"NSE:RELIANCE26DEC1500CE",exchange:10,segment:11,exInstType:15,minLotSize:250,tickSize:0.05,expiryDate:expirySeconds,strikePrice:1500,optType:"CE",tradeStatus:1,exchangeName:"NSE",symDetails:"RELIANCE 1500 CE",underSym:"RELIANCE",underFyTok:"1010001"}
  });
  const normalized=normalizeFyersInstrument(option,{underlyingByProviderKey});
  assert.match(normalized.instrumentId,/^OPT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31:CE:150000$/);
