@@ -1,7 +1,7 @@
 "use strict";
 
 const WebSocket = require("ws");
-const { decryptUpstoxToken } = require("./upstox-token-crypto");
+const { decryptUpstoxToken, isEncryptedTokenEnvelope } = require("./upstox-token-crypto");
 
 function fail(provider, message, status = 502) {
   throw Object.assign(new Error(message), { status, code: provider + "_stream_failed" });
@@ -12,16 +12,16 @@ function requiredString(value, name) {
   }
   return value;
 }
-async function loadConnection({ serviceDb, userId, brokerName }) {
+async function loadConnection({ serviceDb, userId, brokerName, now = () => Date.now() }) {
   if (!serviceDb || typeof serviceDb.from !== "function" ||
-      typeof userId !== "string" || !userId.trim()) throw new TypeError("A user-scoped broker connection lookup is required.");
+      typeof userId !== "string" || !userId.trim() || typeof now !== "function") throw new TypeError("A user-scoped broker connection lookup and clock are required.");
   const { data, error } = await serviceDb.from("broker_connections")
     .select("connection_status,access_token_ciphertext,token_expires_at,provider_account_ref")
     .eq("user_id", userId).eq("broker_name", brokerName).maybeSingle();
   if (error) throw Object.assign(new Error("Broker session lookup failed."), { status: 503 });
   const expiry = data?.token_expires_at ? Date.parse(data.token_expires_at) : 0;
-  if (data?.connection_status !== "connected" || !Number.isFinite(expiry) || expiry <= Date.now() ||
-      typeof data.access_token_ciphertext !== "string" || !data.access_token_ciphertext) {
+  if (data?.connection_status !== "connected" || !Number.isFinite(expiry) || expiry <= now() ||
+      !isEncryptedTokenEnvelope(data?.access_token_ciphertext)) {
     fail(brokerName === "angel_one" ? "angelone" : "fyers", "The authenticated user's broker session is unavailable.", 403);
   }
   return data;
@@ -87,7 +87,7 @@ function createFyersAuthenticatedSocketClient({
         typeof nativeInstrument.symbol !== "string" || nativeInstrument.symbol !== nativeInstrument.providerSymbol ||
         typeof instrumentId !== "string" || !["NSE", "BSE"].includes(exchange) ||
         typeof entitlementReference !== "string" || !entitlementReference.trim()) throw new TypeError("A canonical FYERS instrument is required.");
-    const row = await loadConnection({ serviceDb, userId, brokerName: "fyers" });
+    const row = await loadConnection({ serviceDb, userId, brokerName: "fyers", now });
     let token = decryptUpstoxToken(row.access_token_ciphertext, encryptionKey);
     try {
       requiredString(token, "FYERS access token");
@@ -136,7 +136,7 @@ function createAngelOneAuthenticatedSocketClient({
         !Number.isInteger(nativeInstrument.exchangeType) || nativeInstrument.exchangeType < 1 || nativeInstrument.exchangeType > 5 ||
         typeof instrumentId !== "string" || !["NSE", "BSE"].includes(exchange) ||
         typeof entitlementReference !== "string" || !entitlementReference.trim()) throw new TypeError("A canonical Angel One instrument is required.");
-    const row = await loadConnection({ serviceDb, userId, brokerName: "angel_one" });
+    const row = await loadConnection({ serviceDb, userId, brokerName: "angel_one", now });
     let session;
     try { session = JSON.parse(decryptUpstoxToken(row.access_token_ciphertext, encryptionKey)); }
     catch (_) { fail("angelone", "The user's encrypted Angel One session could not be decrypted.", 403); }
@@ -219,4 +219,5 @@ module.exports = {
   createFyersAuthenticatedSocketClient,
   createAngelOneAuthenticatedSocketClient,
   createUserBrokerSocketBridgeAdapters,
+  loadConnection,
 };
