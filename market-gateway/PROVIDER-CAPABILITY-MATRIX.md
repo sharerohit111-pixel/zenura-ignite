@@ -73,11 +73,11 @@ The API-shape inventory is not an implementation authorization. The following pr
 - **Kite Connect — prohibited** for this product based on the express virtual/mock-trading prohibition in its published terms.
 - **DhanHQ — prohibited** for live-data paper trading based on Dhan's published support answer that this use is not supported.
 - **FYERS — prohibited** for paper/virtual trading based on the express prohibition in its API terms.
-- **Upstox — approval required**. Existing user-scoped OAuth and feed code remains; it cannot be routed to the simulator without explicit written paper-trading and redistribution approval.
-- **Angel One — approval required**. API endpoints are documented, but API documentation alone does not establish simulator or redistribution rights. No adapter is enabled.
+- **Upstox — prohibited / hard-denied by current runtime policy** for public S-TRADE paper trading. Existing user-scoped OAuth/feed code is not permission to display or redistribute data. Any reconsideration requires signed product-specific rights, upstream permissions, counsel review and a separate reviewed policy change; an approval reference alone cannot override the hard-deny.
+- **Angel One — prohibited / hard-denied by current runtime policy** for public S-TRADE paper trading. API endpoints do not establish simulator or redistribution rights. Any reconsideration requires signed product-specific rights, upstream permissions, counsel review and a separate reviewed policy change; no adapter is enabled.
 - **Exchange-authorized vendors — contract required**. The agreement must expressly identify the paper-trading/simulation use, real-time or delayed entitlement, public display, derived data, caching, attribution, user counts, geographic scope, and onward redistribution.
 
-The runtime requires all of: an approved provider entitlement, `paperTradingAllowed: true`, `redistributionAllowed: true`, a provider entitlement reference, and a separate written rights-approval reference. Generic broker API access is insufficient. No fallback may route around a denied provider.
+The runtime requires all of: an approved provider entitlement, `paperTradingAllowed: true`, `redistributionAllowed: true`, a provider entitlement reference, and separate written rights and regulatory approval references. These references do not override a provider hard-deny: Upstox, FYERS and Angel One remain denied by `provider-paper-trading-policy.js`. Generic broker API access is insufficient. No fallback may route around a denied provider.
 
 Official terms reviewed:
 - Kite Connect terms: https://www.kite.trade/terms/
@@ -89,7 +89,7 @@ This code does not activate any provider, add credentials, open a WebSocket, cre
 
 ## Additional product-level SEBI blocker
 
-SEBI's Press Release PR No. 27/2024 dated 4 November 2024, **Advisory on unauthorized virtual trading / gaming platforms**, explicitly addresses public apps/web apps offering virtual trading or paper trading based on listed-company stock-price data and warns that such activity may violate the Securities Contracts (Regulation) Act, 1956 and SEBI Act, 1992. It reiterates that public investment/trading activity must be through/with registered intermediaries and that SEBI/exchange investor grievance protections are unavailable for unauthorized platforms.
+SEBI's Press Release PR No. 37/2024 dated 4 November 2024, **Advisory on unauthorized virtual trading / gaming platforms**, explicitly addresses public apps/web apps offering virtual trading or paper trading based on listed-company stock-price data and warns that such activity may violate the Securities Contracts (Regulation) Act, 1956 and SEBI Act, 1992. It reiterates that public investment/trading activity must be through/with registered intermediaries and that SEBI/exchange investor grievance protections are unavailable for unauthorized platforms.
 
 Official source: https://www.sebi.gov.in/sebi_data/attachdocs/may-2025/1746683724445.pdf
 
