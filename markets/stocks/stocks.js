@@ -139,16 +139,22 @@
     try{
       const token=await connector.getIdToken();if(request!==paperPortfolioRequest||connector.getUserId()!==uid)return;
       const product=paperProductMode?.value==='INTRADAY'?'INTRADAY':'DELIVERY';
-      const response=await fetch(gateway+'/paper/portfolio?product='+product,{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
-      const data=await response.json();if(request!==paperPortfolioRequest||connector.getUserId()!==uid)return;if(!response.ok)throw new Error(data.error||'Portfolio valuation unavailable');
+      const [response,protectiveResponse]=await Promise.all([fetch(gateway+'/paper/portfolio?product='+product,{headers:{Authorization:'Bearer '+token,Accept:'application/json'}}),fetch(gateway+'/paper/protective-orders?limit=100',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}})]);
+      const data=await response.json(),protective=await protectiveResponse.json();if(request!==paperPortfolioRequest||connector.getUserId()!==uid)return;if(!response.ok)throw new Error(data.error||'Portfolio valuation unavailable');if(!protectiveResponse.ok)throw new Error(protective.error||'Protective order reservations could not be verified. No equity exits are enabled.');
       paperMarketValue.textContent=inrPaise(data.marketValuePaise);paperUnrealized.textContent=signedMoney(data.unrealizedPnlPaise);paperEquity.textContent=inrPaise(data.equityPaise);
       paperPortfolioStatus.textContent=data.valuationStatus==='fresh'?'All holdings valued from fresh Upstox quotes.':data.valuationStatus==='no_open_positions'?'No open holdings.':'Some quotes are stale or unavailable; those positions are excluded from totals ('+data.stalePositions+').';
       paperPositions.textContent='';
-      if(!data.positions?.length)tableMessage(paperPositions,6,'No open holdings.');
+      if(!data.positions?.length)tableMessage(paperPositions,7,'No open holdings.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
         [p.tradingSymbol,p.quantity,inrPaise(p.averagePricePaise),p.lastPricePaise===null?'STALE':inrPaise(p.lastPricePaise),p.marketValuePaise===null?'—':inrPaise(p.marketValuePaise),p.unrealizedPnlPaise===null?'—':signedMoney(p.unrealizedPnlPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
-        paperPositions.append(tr);
+        const active=(protective.orders||[]).filter(o=>o.instrumentKey===p.instrumentKey&&o.product===product&&!['FILLED','CANCELLED','REJECTED','EXPIRED'].includes(String(o.status||'').toUpperCase()));
+        const reserved=active.reduce((sum,o)=>sum+Number(o.quantity||0),0),available=Number(p.quantity)-reserved;
+        const actionCell=document.createElement('td'),exitButton=document.createElement('button');
+        exitButton.type='button';exitButton.className='derivative-exit-button';exitButton.textContent='EXIT';exitButton.disabled=!Number.isSafeInteger(available)||available<1;
+        exitButton.title=exitButton.disabled?'All shares are reserved by active Stop Loss / Target orders':'Open equity exit ticket';
+        exitButton.addEventListener('click',()=>openDerivativeExitTicket({assetType:'EQUITY',instrumentKey:p.instrumentKey,tradingSymbol:p.tradingSymbol,quantity:p.quantity,netQuantity:p.quantity,lotSize:1,availableExitQuantity:available,reservedQuantity:reserved,product}));
+        actionCell.append(exitButton);tr.append(actionCell);paperPositions.append(tr);
       });
     }catch(error){if(request===paperPortfolioRequest&&connector.getUserId()===uid)paperPortfolioStatus.textContent=error.message||'Portfolio refresh failed.';}
   }
@@ -205,16 +211,16 @@
       derivativeExitSubmitting=true;submit.disabled=true;status.textContent='Submitting '+type+' simulated exit…';
       try{
         const token=await connector.getIdToken();if(connector.getUserId()!==uid)throw new Error('Account changed. Sign back into the original account.');
-        const idempotencyKey=window.crypto.randomUUID(),url=type==='MARKET'?gateway+'/paper/derivative/orders':gateway+'/paper/derivative/limit-orders';
-        const payload={instrument_key:p.instrumentKey,side:'SELL',lots,idempotency_key:idempotencyKey};
+        const idempotencyKey=window.crypto.randomUUID(),isFutures=p.assetType==='FUTURES',isEquity=p.assetType==='EQUITY',url=isEquity?gateway+'/paper/orders':isFutures?gateway+'/paper/futures/orders':type==='MARKET'?gateway+'/paper/derivative/orders':gateway+'/paper/derivative/limit-orders';
+        const payload=isEquity?{instrument_key:p.instrumentKey,side:'SELL',quantity,product:p.product,order_type:type,idempotency_key:idempotencyKey}:isFutures?{instrument_key:p.instrumentKey,side:p.netQuantity>0?'SELL':'BUY',lots,product:p.product==='INTRADAY'?'I':'D',order_type:type,idempotency_key:idempotencyKey}:{instrument_key:p.instrumentKey,side:'SELL',lots,idempotency_key:idempotencyKey};
         if(type==='LIMIT')payload.limit_price_paise=limitPaise;
         const response=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload)});
         const data=await response.json().catch(()=>({}));if(connector.getUserId()!==uid)throw new Error('Account changed while the exit was processing.');
         if(!response.ok)throw new Error(data.error||'Exit order was rejected.');
-        if(type==='MARKET'&&(!data.orderId||!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1))throw new Error('Market exit response could not be verified. Check F&O Order History before retrying.');
+        if(type==='MARKET'&&(!data.orderId||!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1))throw new Error('Market exit response could not be verified. Check order history before retrying.');
         if(type==='LIMIT'&&!data.orderId)throw new Error('Limit order response could not be verified. Check F&O LIMIT Orders before retrying.');
         status.textContent=type==='MARKET'?'MARKET EXIT FILLED · '+data.quantity+' units · '+inrPaise(data.executionPricePaise)+' · SIM':'LIMIT EXIT '+(data.status||'PENDING')+' · '+quantity+' units · '+inrPaise(limitPaise)+' · SIM';
-        await loadDerivativePortfolio();
+        if(isEquity)await refreshPaperViews();else if(isFutures)await loadFuturesPortfolio();else await loadDerivativePortfolio();
         if(type==='MARKET')setTimeout(()=>{if(dialog.open)dialog.close();},900);
       }catch(error){status.textContent=error.message||'Exit order failed.';}
       finally{derivativeExitSubmitting=false;submit.disabled=false;}
@@ -225,14 +231,15 @@
     const dialog=ensureDerivativeExitDialog(),p={...position};
     if(!Number.isSafeInteger(p.lotSize)||p.lotSize<1||!Number.isSafeInteger(p.availableExitQuantity)||p.availableExitQuantity<p.lotSize){return;}
     derivativeExitPosition=p;
+    dialog.querySelector('.derivative-exit-heading small').textContent=p.assetType==='FUTURES'?'FUTURES POSITION':p.assetType==='EQUITY'?'EQUITY POSITION':'OPTIONS POSITION';
     const limitRadio=dialog.querySelector('[value="LIMIT"]'),limitLabel=limitRadio.closest('label');
-    limitRadio.disabled=p.exchange!=='NSE';limitLabel.title=p.exchange==='NSE'?'NSE Options LIMIT':'Options LIMIT is currently supported only for NSE contracts';
+    limitRadio.disabled=p.assetType==='FUTURES'||(p.assetType==='OPTIONS'&&p.exchange!=='NSE')||(p.assetType==='EQUITY'&&p.product==='INTRADAY'&&!p.intradayLimitEnabled);limitLabel.title=p.assetType==='FUTURES'?'Futures LIMIT execution is not enabled on this gateway':p.assetType==='EQUITY'&&p.product==='INTRADAY'?'Intraday LIMIT execution is not enabled on this gateway':p.exchange==='NSE'?'NSE Options LIMIT':'LIMIT is not supported for this contract';
     dialog.querySelector('.derivative-exit-contract').textContent=p.tradingSymbol||p.instrumentKey;
     dialog.querySelector('.derivative-exit-summary').textContent='Open: '+p.netQuantity+' units · Reserved: '+(p.reservedQuantity||0)+' · Available to exit: '+p.availableExitQuantity;
-    const qty=dialog.querySelector('.derivative-exit-quantity');qty.min=String(p.lotSize);qty.max=String(p.availableExitQuantity);qty.step=String(p.lotSize);qty.value=String(Math.min(Math.abs(p.netQuantity),p.availableExitQuantity)-(Math.min(Math.abs(p.netQuantity),p.availableExitQuantity)%p.lotSize));
+    const qty=dialog.querySelector('.derivative-exit-quantity');qty.min=String(p.lotSize);qty.max=String(p.availableExitQuantity);qty.step=String(p.lotSize);const openQty=Math.min(Math.abs(Number(p.netQuantity??p.quantity)),p.availableExitQuantity);qty.value=String(openQty-(openQty%p.lotSize));
     dialog.querySelector('.derivative-exit-limit-price').value='';
     dialog.querySelector('.derivative-exit-status').textContent='';
-    dialog.querySelector('.derivative-exit-hint').textContent='Available: '+p.availableExitQuantity+' units · Lot size: '+p.lotSize+' · Quantity must be a multiple of '+p.lotSize+'.'+(p.exchange==='NSE'?'':' LIMIT Exit is currently available for NSE Options only.');
+    dialog.querySelector('.derivative-exit-hint').textContent='Available: '+p.availableExitQuantity+' units · '+(p.assetType==='EQUITY'?'Whole-share quantity':('Lot size: '+p.lotSize+' · Quantity must be a multiple of '+p.lotSize+'.'))+(limitRadio.disabled?' · LIMIT is unavailable for this product.':'');
     dialog.querySelector('[value="MARKET"]').checked=true;dialog.querySelector('.derivative-exit-limit-field').hidden=true;
     dialog.querySelector('.derivative-exit-limit-price').required=false;
     dialog.showModal();
@@ -295,11 +302,17 @@
       if(!response.ok)throw new Error(data.error||'Futures portfolio unavailable');
       if(!historyResponse.ok)throw new Error(history.error||'Futures order history unavailable');
       body.textContent='';
-      if(!data.positions?.length)tableMessage(body,7,'No open futures positions.');
+      if(!data.positions?.length)tableMessage(body,8,'No open futures positions.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
         [p.tradingSymbol||p.instrumentKey,p.product,p.netQuantity,inrPaise(p.averagePricePaise),p.marketPricePaise==null?'STALE':inrPaise(p.marketPricePaise),p.unrealizedPnlPaise==null?'—':signedMoney(p.unrealizedPnlPaise),inrPaise(p.marginReservedPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
-        body.append(tr);
+        const actionCell=document.createElement('td'),exitButton=document.createElement('button');
+        const lotSize=Number(p.lotSize),availableExitQuantity=Math.abs(Number(p.netQuantity||0))-Number(p.reservedCloseQuantity||0);
+        exitButton.type='button';exitButton.className='derivative-exit-button';exitButton.textContent='EXIT';
+        exitButton.disabled=!Number.isSafeInteger(lotSize)||lotSize<1||!Number.isSafeInteger(availableExitQuantity)||availableExitQuantity<lotSize||availableExitQuantity%lotSize!==0;
+        exitButton.title=exitButton.disabled?'No unreserved full lot is available to exit':'Open futures exit ticket';
+        exitButton.addEventListener('click',()=>openDerivativeExitTicket({...p,assetType:'FUTURES',lotSize,availableExitQuantity}));
+        actionCell.append(exitButton);tr.append(actionCell);body.append(tr);
       });
       status.textContent=data.stalePositions>0?'Stale/unavailable quotes for '+data.stalePositions+' of '+data.positions.length+' futures positions. Aggregate unrealized P&L and equity are withheld until every quote is fresh. Margin shown is the entry reservation estimate.':data.marginStatus==='entry_estimate'?'Fresh futures quotes · Margin shown is the entry reservation estimate.':'No open futures positions.';
       historyBody.textContent='';
