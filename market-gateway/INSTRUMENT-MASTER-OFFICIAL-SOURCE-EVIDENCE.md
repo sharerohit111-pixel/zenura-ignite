@@ -45,13 +45,22 @@ The repository now has an exact Angel One source URL entry, provider-specific pa
 
 The live JSON endpoint could not be retrieved by the web review in this pass. The compatibility tests are based on the official documented sample and the documented segment variants; they are not a substitute for a captured current production artifact review.
 
-## Angel One index instruments — deliberately not canonicalized yet
+## NSE/BSE index canonicalization — implemented, artifact parity still pending
 
-The SmartAPI WebSocket documentation identifies exchange types for cash and F&O feeds, but that transport-level exchange type is not itself a stable canonical underlying identity. The scrip-master examples show index option rows (for example, NIFTY contracts) whose `name` field is an index label rather than an ISIN-backed cash-equity identity.
+The current PR implementation now defines exchange-scoped canonical index identities:
+- NSE: `IDX:NSE:<stable-index-code>`
+- BSE: `IDX:BSE:<stable-index-code>`
 
-The current canonical model deliberately requires derivatives to point to an existing canonical equity instrument. It therefore cannot safely represent NIFTY, BANKNIFTY or other index underlyings as equity. Do not map an index contract to a similarly named equity, synthesize an ISIN, or infer an index identity from a token. Index F&O remains excluded until a separate exchange-scoped index identity (`IDX:<exchange>:<stable-index-code>`) is designed and validated against independent official index-master references from the required providers, with collision, expiry, strike, option-type and cross-provider parity tests.
+The provider parsers/normalizers now handle:
+- Upstox `NSE_INDEX` / `BSE_INDEX` rows with `instrument_type=INDEX`, keyed by the provider's stable `instrument_key`.
+- FYERS index rows identified by the NSE/BSE cash segment plus `exInstType=10`, retaining `fyToken`.
+- Angel One `AMXIDX` rows, separated from cash-equity rows and canonicalized only when the exchange-scoped alias is recognized.
 
-This is an intentional fail-closed limitation, not a claim that Angel One does not publish index contracts.
+Index futures/options are admitted only when their provider-native underlying key/token/symbol resolves to a separately attested canonical index identity on the same exchange. Equity derivatives must resolve to an equity identity. Unknown aliases, missing references, conflicting provider keys and cross-exchange underlyings fail closed. No ISIN is synthesized for an index and no index is mapped to a similarly named equity.
+
+Regression coverage includes NIFTY 50, NIFTY BANK, NIFTY NEXT 50, NIFTY MIDCAP 50, SENSEX and BANKEX; Upstox index futures/options; FYERS index option token resolution; Angel One AMXIDX parsing and index/equity derivative separation; and unknown-alias rejection.
+
+**Important qualification:** These are parser/normalizer fixtures, not captured current-day provider artifacts. No current Upstox gzip, Angel One JSON or complete FYERS segment files have been retrieved and independently compared in this pass. Therefore this implementation does not yet prove exhaustive coverage of every currently published NSE/BSE index or live provider-token parity. Provider artifact retrieval, independent index-master crosswalk and current contract-by-contract validation remain open. Do not enable production ingestion or live feeds on the strength of these fixture tests alone.
 
 ## FYERS
 
