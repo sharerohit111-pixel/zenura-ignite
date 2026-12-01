@@ -74,17 +74,18 @@ test("loadConnection rejects expired sessions and database lookup errors", async
 
 test("loadConnection evaluates token expiry against the injected clock", async () => {
   const fixedNow = Date.parse("2026-12-01T00:00:00Z");
-  const db = makeDb({
+  const row = {
     connection_status: "connected",
     access_token_ciphertext: validEnvelope,
     token_expires_at: new Date(fixedNow + 1).toISOString(),
-  });
+  };
+  const db = makeDb(row);
   await assert.rejects(
     loadConnection({ serviceDb: db, userId: "user-1", brokerName: "fyers", now: () => fixedNow + 1 }),
     error => error.status === 403,
   );
   assert.equal(
     await loadConnection({ serviceDb: db, userId: "user-1", brokerName: "fyers", now: () => fixedNow }),
-    db && (await db.from("broker_connections").select("connection_status,access_token_ciphertext,token_expires_at,provider_account_ref").eq("user_id", "user-1").eq("broker_name", "fyers").maybeSingle()).data,
+    row,
   );
 });
