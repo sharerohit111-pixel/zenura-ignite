@@ -15,6 +15,18 @@ function decodeCanonicalBase64(value, minBytes, maxBytes) {
   return decoded;
 }
 
+function isEncryptedTokenEnvelope(box) {
+  if (!box || typeof box !== "object" || Array.isArray(box) || box.v !== 1) return false;
+  try {
+    decodeCanonicalBase64(box.iv, 12, 12);
+    decodeCanonicalBase64(box.tag, 16, 16);
+    decodeCanonicalBase64(box.data, 1, 16384);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 function decryptUpstoxToken(box, keyValue) {
   const key = decodeCanonicalBase64(keyValue, 32, 32);
   if (!box || typeof box !== "object" || Array.isArray(box) || box.v !== 1) {
@@ -53,4 +65,4 @@ function encryptUpstoxToken(token, keyValue) {
   };
 }
 
-module.exports = {decryptUpstoxToken,encryptUpstoxToken};
+module.exports = {decryptUpstoxToken,encryptUpstoxToken,isEncryptedTokenEnvelope};
