@@ -156,13 +156,13 @@ function requireBrokerRestClient(providerId){
   }
   return brokerRestClients.get(providerId);
 }
-function brokerRestArgs(providerId,userId,req){
+function brokerRestArgs(providerId,userId,req,mapping){
   const q=req.query||{};
-  if(providerId==="fyers")return {userId,symbol:String(q.symbol||""),resolution:String(q.resolution||""),from:String(q.from||""),to:String(q.to||"")};
-  const exchange=String(q.exchange||"");
-  const token=String(q.symbol_token||"");
-  return {userId,mode:String(q.mode||"FULL"),exchangeTokens:{[exchange]:[token]},exchange,symbolToken:token,
-    resolution:String(q.resolution||""),from:String(q.from||""),to:String(q.to||"")};
+  const exchange=mapping.exchange;
+  const common={userId,resolution:String(q.resolution||""),from:String(q.from||""),to:String(q.to||"")};
+  if(providerId==="fyers")return {...common,symbol:mapping.nativeInstrument.symbol};
+  const token=mapping.nativeInstrument.symbolToken;
+  return {...common,mode:String(q.mode||"FULL"),exchangeTokens:{[exchange]:[token]},exchange,symbolToken:token};
 }
 
 function canonicalExchange(instrumentId){
@@ -365,7 +365,14 @@ for(const capability of ["quote","depth","candles"]){
       const {user}=await auth(req);
       const providerId=String(req.params.provider||"").toLowerCase();
       const client=requireBrokerRestClient(providerId);
-      const args=brokerRestArgs(providerId,user.id,req);
+      const instrumentId=String(req.query.instrument_id||"");
+      const exchange=String(req.query.exchange||canonicalExchange(instrumentId)||"");
+      if(!instrumentId||!["NSE","BSE"].includes(exchange))
+        throw Object.assign(new Error("A canonical instrument_id and NSE/BSE exchange are required."),{status:400,code:"invalid_canonical_instrument"});
+      if(!instrumentMasterRuntimeRegistry)
+        throw Object.assign(new Error("Attested instrument mapping is not ready."),{status:503,code:"instrument_master_registry_unavailable"});
+      const mapping=instrumentMasterRuntimeRegistry.getResolver().resolve({providerId,instrumentId,exchange});
+      const args=brokerRestArgs(providerId,user.id,req,mapping);
       let payload;
       if(capability==="quote")payload=await client.getQuote(providerId==="angelone"?{...args,exchangeTokens:args.exchangeTokens}:args);
       else if(capability==="depth"){
