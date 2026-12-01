@@ -226,3 +226,20 @@ test("Angel One index derivatives resolve aliases to index IDs and reject equity
  assert.equal(stockFuture.underlyingInstrumentId,"EQ:NSE:"+isin);
  assert.notEqual(stockFuture.underlyingInstrumentId,future.underlyingInstrumentId);
 });
+
+
+test("FYERS index master aliases cover major NSE and BSE indices without cross-exchange IDs",()=>{
+ const parsed=parseFyersInstrumentMaster({
+  "NSE:NIFTY50-INDEX":{fyToken:"nse-50",symTicker:"NSE:NIFTY50-INDEX",exchange:10,segment:10,exInstType:10,exchangeName:"NSE",minLotSize:0,tickSize:0},
+  "NSE:NIFTYBANK-INDEX":{fyToken:"nse-bank",symTicker:"NSE:NIFTYBANK-INDEX",exchange:10,segment:10,exInstType:10,exchangeName:"NSE",minLotSize:0,tickSize:0},
+  "NSE:NIFTYNEXT50-INDEX":{fyToken:"nse-next",symTicker:"NSE:NIFTYNEXT50-INDEX",exchange:10,segment:10,exInstType:10,exchangeName:"NSE",minLotSize:0,tickSize:0},
+  "NSE:NIFTYMIDCAP50-INDEX":{fyToken:"nse-mid",symTicker:"NSE:NIFTYMIDCAP50-INDEX",exchange:10,segment:10,exInstType:10,exchangeName:"NSE",minLotSize:0,tickSize:0},
+  "BSE:SENSEX-INDEX":{fyToken:"bse-sensex",symTicker:"BSE:SENSEX-INDEX",exchange:12,segment:10,exInstType:10,exchangeName:"BSE",minLotSize:0,tickSize:0},
+  "BSE:BANKEX-INDEX":{fyToken:"bse-bankex",symTicker:"BSE:BANKEX-INDEX",exchange:12,segment:10,exInstType:10,exchangeName:"BSE",minLotSize:0,tickSize:0}
+ });
+ const normalized=parsed.map(row=>normalizeFyersInstrument(row));
+ const ids=new Set(normalized.map(x=>x.instrumentId));
+ assert.deepEqual(ids,new Set(["IDX:NSE:NIFTY50","IDX:NSE:NIFTYBANK","IDX:NSE:NIFTYNEXT50","IDX:NSE:NIFTYMIDCAP50","IDX:BSE:SENSEX","IDX:BSE:BANKEX"]));
+ assert.equal(normalized.find(x=>x.providerInstrumentKey==="nse-50").exchange,"NSE");
+ assert.equal(normalized.find(x=>x.providerInstrumentKey==="bse-sensex").exchange,"BSE");
+});
