@@ -56,8 +56,8 @@ function parseAngelOneInstrumentMaster(payload){
   const segment=text(row.exch_seg).toUpperCase();
   const exchange=segment.startsWith("NSE")||segment.startsWith("NCD")||["NFO","CDS"].includes(segment)?"NSE":segment.startsWith("BSE")||["BFO","BCD"].includes(segment)?"BSE":segment.startsWith("MCX")?"MCX":null;
   const canonicalSegments={
-   NSE_CM:"NSE_EQ",NFO:"NSE_FO",CDS:"NCD_FO",NCD_FO:"NCD_FO",
-   BSE_CM:"BSE_EQ",BFO:"BSE_FO",BCD:"BCD_FO",MCX_FO:"MCX_COM"
+   NSE_CM:"NSE_EQ",NSE:"NSE_EQ",NFO:"NSE_FO",CDS:"NCD_FO",NCD_FO:"NCD_FO",
+   BSE_CM:"BSE_EQ",BSE:"BSE_EQ",BFO:"BSE_FO",BCD:"BCD_FO",MCX_FO:"MCX_COM"
   };
   const record=commonRecord("angel_one",text(row.token),text(row.symbol),exchange,canonicalSegments[segment]||"",segment,text(row.instrumenttype)||"UNKNOWN",row);
   const lotSize=positiveNumber(row.lotsize);
