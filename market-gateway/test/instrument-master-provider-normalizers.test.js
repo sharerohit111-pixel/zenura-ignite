@@ -256,3 +256,43 @@ test("Upstox declared INDEX underlying cannot be mapped onto a similarly named e
  const normalized=normalizeUpstoxInstrument(future,{indexByProviderKey:rightIndex});
  assert.equal(normalized.underlyingInstrumentId,"IDX:NSE:NIFTY50");
 });
+
+test("cross-verifies shared NSE/BSE index aliases across Upstox, FYERS and Angel One normalizers",()=>{
+ const cases=[
+  {exchange:"NSE",name:"NIFTY 50",code:"NIFTY50"},
+  {exchange:"NSE",name:"NIFTY BANK",code:"NIFTYBANK"},
+  {exchange:"NSE",name:"NIFTY NEXT 50",code:"NIFTYNEXT50"},
+  {exchange:"NSE",name:"NIFTY MIDCAP 50",code:"NIFTYMIDCAP50"},
+  {exchange:"NSE",name:"NIFTY IT",code:"NIFTYIT"},
+  {exchange:"BSE",name:"S&P BSE SENSEX",code:"SENSEX"},
+  {exchange:"BSE",name:"S&P BSE BANKEX",code:"BANKEX"},
+  {exchange:"BSE",name:"S&P BSE MIDCAP",code:"BSEMIDCAP"},
+  {exchange:"BSE",name:"S&P BSE SMALLCAP",code:"BSESMALLCAP"},
+  {exchange:"BSE",name:"S&P BSE 100 LARGE CAP",code:"BSE100LARGECAP"}
+ ];
+ for(const item of cases){
+  const prefix=item.exchange;
+  const [upstoxRow]=parseUpstoxInstrumentMaster([{
+   segment:prefix+"_INDEX",name:item.name,exchange:prefix,instrument_type:"INDEX",
+   instrument_key:prefix+"_INDEX|fixture-"+item.code,trading_symbol:item.name
+  }]);
+  const [fyersRow]=parseFyersInstrumentMaster({
+   [prefix+":"+item.name]:{
+    fyToken:"fixture-"+item.code,symTicker:prefix+":"+item.name,
+    exchangeName:prefix,segment:10,exInstType:10,minLotSize:0,tickSize:0
+   }
+  });
+  const [angelRow]=parseAngelOneInstrumentMaster([{
+   token:"fixture-"+item.code,symbol:item.name,name:item.name,expiry:"",
+   strike:"-1.000000",lotsize:"1",instrumenttype:"AMXIDX",
+   exch_seg:prefix,tick_size:"0.000000"
+  }]);
+  const normalized=[
+   normalizeUpstoxInstrument(upstoxRow),
+   normalizeFyersInstrument(fyersRow),
+   normalizeAngelOneInstrument(angelRow)
+  ];
+  assert.deepEqual(normalized.map(row=>row.instrumentId),
+   Array(3).fill("IDX:"+prefix+":"+item.code),item.name);
+ }
+});
