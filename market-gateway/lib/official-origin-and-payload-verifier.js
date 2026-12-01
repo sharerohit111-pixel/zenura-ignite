@@ -7,7 +7,6 @@ const { PROVIDER_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provide
 
 const ALLOWED_HOSTS = new Set(["assets.upstox.com", "public.fyers.in", "margincalculator.angelone.in"]);
 const DEFAULT_MINIMUM_RECORDS = 100;
-const AUTHORITY_ID = "official-origin-and-payload-policy-v1";
 
 function reject(message) {
   throw Object.assign(new Error(message), { code: "instrument_master_origin_payload_rejected", status: 409 });
@@ -18,7 +17,7 @@ function createOfficialOriginAndPayloadVerifier({ minimumRecords = DEFAULT_MINIM
     throw new TypeError("Minimum instrument-master record count is invalid.");
   }
 
-  return async function verifySourceArtifact({
+  return async function inspectSourceArtifact({
     providerId, artifactBytes, sourceUrl, sha256, httpStatus,
   } = {}) {
     if (!["upstox", "fyers", "angel_one"].includes(providerId) ||
@@ -64,12 +63,18 @@ function createOfficialOriginAndPayloadVerifier({ minimumRecords = DEFAULT_MINIM
       reject("Instrument-master payload contains fewer than the minimum sane record count.");
     }
 
+    // This proves source-location policy, byte integrity and payload shape only.
+    // It deliberately does NOT authenticate the publisher. Never return the
+    // `verified: true` contract consumed by createInstrumentMasterArtifactAttestor.
     return Object.freeze({
-      verified: true,
-      authorityId: AUTHORITY_ID,
-      publicationReference: url.href + "#sha256=" + digest,
-      verificationMethod: "official-origin-and-payload",
+      verified: false,
+      sourceValidated: true,
+      publisherAuthenticated: false,
+      sourceReference: url.href,
+      artifactSha256: digest,
+      verificationMethod: "official-origin-payload-integrity-only",
       recordCount: parsed.length,
+      reason: "No independently trusted publisher signature or signed digest was verified.",
     });
   };
 }
@@ -77,6 +82,5 @@ function createOfficialOriginAndPayloadVerifier({ minimumRecords = DEFAULT_MINIM
 module.exports = {
   ALLOWED_HOSTS,
   DEFAULT_MINIMUM_RECORDS,
-  AUTHORITY_ID,
   createOfficialOriginAndPayloadVerifier,
 };
