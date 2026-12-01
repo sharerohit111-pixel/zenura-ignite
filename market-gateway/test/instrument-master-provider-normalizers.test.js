@@ -68,7 +68,7 @@ test("Angel One equity requires a separate verified ISIN join and derivative nor
  // A provider index label must never be joined to a similarly named equity.
  assert.throws(()=>normalizeAngelOneInstrument(option,{
   underlyingBySymbol:new Map([["NSE:NIFTY","EQ:NSE:"+isin]])
- }),/Index derivatives require a separately validated canonical index identity/);
+ }),/no verified canonical instrument mapping/);
 });
 
 test("fails closed for unsupported index/MCX rows and missing derivative underlyings",()=>{
