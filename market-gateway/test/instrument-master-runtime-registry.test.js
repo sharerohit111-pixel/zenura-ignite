@@ -169,3 +169,38 @@ test("unified resolver exposes Angel One token mapping only for its canonical id
  assert.equal(resolver.getStatus().providerCounts.angelone,1);
  assert.equal(resolver.resolveNative({providerId:"angel_one",exchange:"NSE",nativeValue:"angel_one-key"}).instrumentId,"EQ:NSE:INE0ABC01016");
 });
+
+
+test("runtime resolver crosswalks native index identifiers from all providers without token substitution",()=>{
+ const sources={
+  upstox:"https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz",
+  fyers:"https://public.fyers.in/sym_details/NSE_CM_sym_master.json",
+  angel_one:"https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json"
+ };
+ const native={
+  upstox:{key:"NSE_INDEX|Nifty 50",symbol:"NIFTY 50"},
+  fyers:{key:"NSE:NIFTY50-INDEX",symbol:"NSE:NIFTY50-INDEX"},
+  angel_one:{key:"99926000",symbol:"NIFTY 50"}
+ };
+ const masters=Object.entries(sources).map(([providerId,sourceUrl])=>{
+  const base=snapshot(providerId,sourceUrl);
+  const prior=base.instruments[0];
+  const instrument=Object.freeze({
+   ...prior,segment:"NSE_INDEX",instrumentType:"INDEX",indexCode:"NIFTY50",
+   providerInstrumentKey:native[providerId].key,providerSymbol:native[providerId].symbol,
+   symbol:"NIFTY 50",instrumentId:"IDX:NSE:NIFTY50",isin:undefined,
+   tickSizePaise:null,lotSize:null
+  });
+  return Object.freeze({...base,instruments:Object.freeze([instrument])});
+ });
+ const registry=buildRegistrySnapshots(masters[0],masters[1],masters[2]);
+ const resolver=createUnifiedInstrumentResolver({registry,now:()=>NOW});
+ for(const [providerId,expected] of Object.entries(native)){
+  const mapping=resolver.resolve({providerId,instrumentId:"IDX:NSE:NIFTY50",exchange:"NSE"});
+  assert.equal(mapping.instrumentId,"IDX:NSE:NIFTY50");
+  assert.equal(resolver.resolveNative({providerId,exchange:"NSE",nativeValue:expected.key}).instrumentId,"IDX:NSE:NIFTY50");
+  if(providerId==="fyers") assert.equal(mapping.symbol,expected.symbol);
+ }
+ assert.equal(resolver.getStatus().instrumentCount,3);
+ assert.throws(()=>resolver.resolve({providerId:"angelone",instrumentId:"IDX:NSE:NIFTY50",exchange:"BSE"}),/No attested native mapping/);
+});
