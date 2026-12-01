@@ -44,6 +44,19 @@ test("normalizes FYERS equity and F&O using exchange-specific token maps",()=>{
  assert.match(normalized.instrumentId,/^OPT:NSE:NSE_FO:EQ:NSE:INE002A01018:2026-12-31:CE:150000$/);
 });
 
+test("Angel One index derivatives join only to attested canonical index identities",()=>{
+ const indices=[{instrumentType:"INDEX",exchange:"NSE",indexCode:"NIFTY50",instrumentId:"IDX:NSE:NIFTY50",symbol:"NIFTY 50",providerSymbol:"NIFTY 50"},{instrumentType:"INDEX",exchange:"BSE",indexCode:"SENSEX",instrumentId:"IDX:BSE:SENSEX",symbol:"SENSEX",providerSymbol:"SENSEX"}];
+ const equities=[{instrumentType:"EQUITY",exchange:"NSE",isin:"INE009A01021",instrumentId:"EQ:NSE:INE009A01021",symbol:"NIFTY",providerSymbol:"NIFTY"}];
+ const refs=buildAngelOneReferenceIndexes(equities,indices);
+ assert.equal(refs.indexBySymbol.get("NSE:NIFTY50"),"IDX:NSE:NIFTY50");
+ assert.equal(refs.indexBySymbol.get("BSE:SENSEX"),"IDX:BSE:SENSEX");
+ assert.equal(refs.underlyingBySymbol.get("NSE:NIFTY"),"EQ:NSE:INE009A01021");
+ const row={providerId:"angel_one",segment:"NSE_FO",exchange:"NSE",instrumentType:"OPTIDX",providerSymbol:"NIFTY26JAN25000CE",providerInstrumentKey:"token-idx",name:"NIFTY",underlyingSymbol:"NIFTY 50",tickSize:0.05,lotSize:25,expiry:"27JAN2027",strikePrice:25000,optionType:"CE",raw:{trading_symbol:"NIFTY26JAN25000CE"}};
+ const result=normalizeAngelOneInstrument(row,refs);
+ assert.equal(result.underlyingInstrumentId,"IDX:NSE:NIFTY50");
+ assert.throws(()=>normalizeAngelOneInstrument({...row,underlyingSymbol:"NIFTY UNKNOWN"},refs),/no verified canonical instrument mapping/);
+});
+
 test("Angel One equity requires a separate verified ISIN join and derivative normalization uses that canonical join",()=>{
  const [equity]=parseAngelOneInstrumentMaster([
   {token:"2885",symbol:"RELIANCE-EQ",name:"RELIANCE",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"",exch_seg:"nse_cm",tick_size:"5.000000"}
