@@ -364,8 +364,11 @@ for(const capability of ["quote","depth","candles"]){
       let payload;
       if(capability==="quote")payload=await client.getQuote(providerId==="angelone"?{...args,exchangeTokens:args.exchangeTokens}:args);
       else if(capability==="depth"){
-        if(providerId!=="fyers")return res.status(501).json({error:"Depth endpoint is not available for this broker adapter yet.",providerId});
-        payload=await client.getDepth(args);
+        // Angel One FULL quote responses include bid/ask depth; FYERS exposes
+        // its dedicated depth endpoint.
+        payload=providerId==="angelone"
+          ?await client.getQuote({...args,mode:"FULL"})
+          :await client.getDepth(args);
       }else payload=await client.getCandles(args);
       res.set("Cache-Control","private, no-store").json({providerId,capability,receivedAtMs:Date.now(),data:payload});
     }catch(error){sendError(res,error,"Broker market data request failed.");}
