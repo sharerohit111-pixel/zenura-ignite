@@ -21,6 +21,12 @@ function validDate(value, label) {
       new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value) fail(label + " must be a real YYYY-MM-DD date.");
   return value;
 }
+function canonicalIndexInstrumentId({ exchange, indexCode } = {}) {
+  if (!["NSE", "BSE"].includes(exchange)) fail("Index identity requires NSE or BSE exchange scope.");
+  const code = requiredText(indexCode, "Canonical index code", 32).toUpperCase();
+  if (!/^[A-Z][A-Z0-9]{1,23}$/.test(code)) fail("Canonical index code format is invalid.");
+  return "IDX:" + exchange + ":" + code;
+}
 function canonicalInstrumentId(record) {
   const exchange = record.exchange;
   if (record.instrumentType === "EQUITY") {
@@ -168,4 +174,4 @@ function buildProviderSymbolMap(masters) {
   return Object.freeze([...mappings.values()].sort((a, b) =>
     (a.providerId + a.exchange + a.providerInstrumentKey).localeCompare(b.providerId + b.exchange + b.providerInstrumentKey)));
 }
-module.exports = { normalizeInstrumentRecord, canonicalInstrumentId, buildInstrumentMaster, buildProviderSymbolMap };
+module.exports = { normalizeInstrumentRecord, canonicalInstrumentId, canonicalIndexInstrumentId, buildInstrumentMaster, buildProviderSymbolMap };
