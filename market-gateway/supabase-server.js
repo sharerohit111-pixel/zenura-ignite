@@ -8,7 +8,7 @@ const crypto=require("node:crypto");
 const path=require("node:path");
 const {createClient}=require("@supabase/supabase-js");
 const {createSupabaseRuntime,readBearerToken}=require("./lib/supabase-runtime");
-const {downloadInstrumentMaster}=require("./lib/instrument-master-download");
+const {downloadApprovedUpstoxInstrumentMasterArtifact,attestDownloadedInstrumentMasterArtifact}=require("./lib/instrument-master-download");
 const {validateUpstoxFeedUrl}=require("./lib/upstox-feed-url");
 const {WATCHLIST_NAMES,normalizeWatchlists,mergeWatchlistUpdate}=require("./lib/watchlists");
 const {isUuid,makeOrderId,makeOrderFingerprint}=require("./lib/order-idempotency");
@@ -238,11 +238,24 @@ const refreshInstrumentCache=createSingleFlight(async()=>{
   if(instrumentRefreshLastAttemptAt&&now-instrumentRefreshLastAttemptAt<30000)
     throw new Error("Upstox instrument master refresh is cooling down after a recent attempt.");
   instrumentRefreshLastAttemptAt=now;
-  const response=await fetchProvider(INSTRUMENTS_URL,{headers:{Accept:"application/gzip"}});
-  if(!response.ok)throw new Error("Upstox instrument master download failed: "+response.status);
-  const parsed=await downloadInstrumentMaster(response);
+  // Use the same exact-source, DNS-pinned, redirect-denying transport and
+  // fail-closed artifact attestation boundary as the unified registry. This
+  // legacy cache must never fall back to ordinary fetch() or parse raw bytes.
+  const artifact=await downloadApprovedUpstoxInstrumentMasterArtifact(INSTRUMENTS_URL);
+  const capturedAt=Date.now();
+  const verified=await attestDownloadedInstrumentMasterArtifact({
+    artifact,
+    attestor:createInstrumentMasterArtifactAttestor({
+      verifySourceArtifact:createOfficialOriginAndPayloadVerifier(),
+    }),
+    providerId:"upstox",
+    sourceVersion:"runtime-cache-"+capturedAt,
+    sourceDate:new Date(capturedAt).toISOString().slice(0,10),
+    ingestionId:"legacy-cache:"+capturedAt,
+  });
+  const parsed=verified.artifact.payload;
   if(!Array.isArray(parsed)||!parsed.length||!parsed.every(x=>x&&typeof x.instrument_key==="string"&&typeof x.segment==="string"))
-    throw new Error("Unexpected Upstox instrument master format");
+    throw new Error("Unexpected attested Upstox instrument master format");
   instrumentCache=parsed;instrumentCacheUpdatedAt=Date.now();return instrumentCache.length;
 });
 async function ensureInstrumentCacheAvailable(){
