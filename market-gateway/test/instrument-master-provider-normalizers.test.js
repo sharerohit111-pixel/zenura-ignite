@@ -49,13 +49,13 @@ test("Angel One equity requires a separate verified ISIN join and derivative nor
   {token:"2885",symbol:"RELIANCE-EQ",name:"RELIANCE",expiry:"",strike:"-1.000000",lotsize:"1",instrumenttype:"",exch_seg:"nse_cm",tick_size:"5.000000"}
  ]);
  assert.throws(()=>normalizeAngelOneInstrument(equity),/separately verified exchange ISIN mapping/);
- const canonicalEquityId="EQ:NSE:"+isin;
  const [option]=parseAngelOneInstrumentMaster([
   {token:"99999",symbol:"NIFTY01DEC2620850CE",name:"NIFTY",expiry:"01DEC2026",strike:"2085000.000000",lotsize:"65",instrumenttype:"OPTIDX",exch_seg:"nfo",tick_size:"5.000000"}
  ]);
- const normalized=normalizeAngelOneInstrument(option,{underlyingBySymbol:new Map([["NSE:NIFTY",canonicalEquityId]])});
- assert.equal(normalized.instrumentId,"OPT:NSE:NSE_FO:"+canonicalEquityId+":2026-12-01:CE:2085000");
- assert.equal(normalized.tickSizePaise,5);
+ // A provider index label must never be joined to a similarly named equity.
+ assert.throws(()=>normalizeAngelOneInstrument(option,{
+  underlyingBySymbol:new Map([["NSE:NIFTY","EQ:NSE:"+isin]])
+ }),/Index derivatives require a separately validated canonical index identity/);
 });
 
 test("fails closed for unsupported index/MCX rows and missing derivative underlyings",()=>{
@@ -63,6 +63,12 @@ test("fails closed for unsupported index/MCX rows and missing derivative underly
   {segment:"NSE_INDEX",name:"NIFTY 50",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty 50",exchange_token:"99926000",trading_symbol:"Nifty 50"}
  ]);
  assert.throws(()=>normalizeUpstoxInstrument(index),/outside the supported/);
+ const [indexFuture]=parseUpstoxInstrumentMaster([
+  {segment:"NSE_FO",name:"NIFTY",exchange:"NSE",instrument_type:"FUTIDX",instrument_key:"NSE_FO|NIFTY26DECFUT",lot_size:65,tick_size:5,trading_symbol:"NIFTY FUT 31 DEC 26",expiry:expiryMs,underlying_key:"NSE_INDEX|Nifty 50",underlying_symbol:"NIFTY"}
+ ]);
+ assert.throws(()=>normalizeUpstoxInstrument(indexFuture,{
+  underlyingByProviderKey:new Map([["NSE_INDEX|Nifty 50","EQ:NSE:"+isin]])
+ }),/Index futures require a separately validated canonical index identity/);
  const [future]=parseUpstoxInstrumentMaster([
   {segment:"MCX_FO",name:"GOLD",exchange:"MCX",instrument_type:"FUT",instrument_key:"MCX_FO|123",lot_size:1,tick_size:1,exchange_token:"123",trading_symbol:"GOLD FUT",expiry:expiryMs,underlying_key:"MCX_EQ|GOLD"}
  ]);
