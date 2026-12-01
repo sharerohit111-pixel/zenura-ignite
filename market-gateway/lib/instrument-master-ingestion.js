@@ -11,6 +11,7 @@ const {
   normalizeUpstoxInstrumentMaster,
   normalizeFyersInstrument,
   buildProviderUnderlyingIndex,
+  buildProviderIndexIndex,
   buildAngelOneReferenceIndexes,
   normalizeAngelOneInstrument,
 } = require("./instrument-master-provider-normalizers");
@@ -181,15 +182,17 @@ async function ingestCapturedFyersInstrumentMasterArtifacts({
   if (canonicalEquities.length === 0) {
     fail("Attested FYERS cash masters contain no supported ISIN-backed NSE/BSE equities.");
   }
+  const canonicalIndices = cashResults.flatMap(result => result.instruments).filter(item => item.instrumentType === "INDEX");
   const underlyingByProviderKey = buildProviderUnderlyingIndex(canonicalEquities);
+  const indexByProviderKey = buildProviderIndexIndex(canonicalIndices);
 
   const derivativeResults = await Promise.all([
     ingestOne("nseDerivatives", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => row.segment === "NSE_FO" && underlyingByProviderKey.has(row.underlyingProviderKey))
-      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey }))),
+      .filter(row => row.segment === "NSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)))
+      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey,indexByProviderKey }))),
     ingestOne("bseDerivatives", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => row.segment === "BSE_FO" && underlyingByProviderKey.has(row.underlyingProviderKey))
-      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey }))),
+      .filter(row => row.segment === "BSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)))
+      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey,indexByProviderKey }))),
   ]);
 
   const instruments = [
