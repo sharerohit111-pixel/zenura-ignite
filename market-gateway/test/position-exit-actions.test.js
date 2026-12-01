@@ -24,6 +24,19 @@ test("Live Positions wires authenticated simulated exits for Equity, Options and
   assert.match(stocks, /reserved shares are protected from other sells and revalidated at execution/);
 });
 
+test("position exit ticket supports editable partial MARKET and LIMIT orders", () => {
+  const stocks = fs.readFileSync(path.join(root, "markets/stocks/stocks.js"), "utf8");
+  assert.match(stocks, /ensurePositionExitDialog/);
+  assert.match(stocks, /position-exit-quantity/);
+  assert.match(stocks, /position-exit-type/);
+  assert.match(stocks, /orderType==='LIMIT'/);
+  assert.match(stocks, /limit_price_paise/);
+  assert.match(stocks, /quantity%lotSize!==0/);
+  for (const asset of ["EQUITY", "OPTIONS", "FUTURES"]) {
+    assert.ok(stocks.includes("asset:'" + asset + "'"), "missing exit ticket adapter " + asset);
+  }
+});
+
 test("pending LIMIT order workspaces retain their existing cancellation actions", () => {
   const equity = fs.readFileSync(path.join(root, "markets/stocks/order-workspace.js"), "utf8");
   const futures = fs.readFileSync(path.join(root, "markets/stocks/futures-limit-workspace.js"), "utf8");
