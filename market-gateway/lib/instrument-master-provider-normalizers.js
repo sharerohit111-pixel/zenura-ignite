@@ -83,21 +83,30 @@ function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map()}={}){
  return normalizeInstrumentRecord(input,{providerId:provider,exchange:row.exchange});
 }
 
-function normalizeFyersInstrument(row,{underlyingByProviderKey=new Map()}={}){
+function normalizeFyersInstrument(row,{underlyingByProviderKey=new Map(),indexByProviderKey=new Map()}={}){
  const provider="fyers";
  if(!row||row.providerId!==provider) fail(provider,"Parsed FYERS instrument row is required.");
- const equity=["NSE_EQ","BSE_EQ"].includes(row.segment);
+ const indexRow=["NSE_INDEX","BSE_INDEX"].includes(row.segment)&&row.instrumentType==="10";
  const derivative=["NSE_FO","BSE_FO"].includes(row.segment);
  let instrumentType;
- if(equity) instrumentType="EQUITY";
- else if(derivative&&["CE","PE"].includes(row.optionType)) instrumentType="OPTION";
- else if(derivative&&row.optionType==="XX") instrumentType="FUTURE";
- else fail(provider,"FYERS instrument type or segment is outside the supported NSE/BSE equity and F&O identity model.");
+ if(indexRow) instrumentType="INDEX";
+ else if(["NSE_EQ","BSE_EQ"].includes(row.segment)&&row.instrumentType==="0") instrumentType="EQUITY";
+ else if(derivative&&["11","14"].includes(row.instrumentType)&&["CE","PE","XX"].includes(row.optionType)) instrumentType=row.optionType==="XX"?"FUTURE":"OPTION";
+ else if(derivative&&["13","15"].includes(row.instrumentType)&&["CE","PE","XX"].includes(row.optionType)) instrumentType=row.optionType==="XX"?"FUTURE":"OPTION";
+ else fail(provider,"FYERS instrument type or segment is outside the supported NSE/BSE equity, index and F&O identity model.");
  if(row.tradeStatus===0) fail(provider,"Inactive FYERS instrument cannot enter the active canonical master.");
+ if(instrumentType==="INDEX"){
+  const indexCode=normalizeSymbolAlias(row.providerSymbol).replace(/INDEX$/,"");
+  if(!/^[A-Z][A-Z0-9]{1,23}$/.test(indexCode)) fail(provider,"FYERS index ticker has no stable canonical index code.");
+  const input=buildCanonicalInput(row,provider,{instrumentType,tickSizePaise:null});
+  input.indexCode=indexCode;input.lotSize=null;
+  return normalizeInstrumentRecord(input,{providerId:provider,exchange:row.exchange});
+ }
  const tickSizePaise=paise(row.tickSize,"FYERS tickSize",provider);
  let underlyingInstrumentId,expiryDate,strikePricePaise;
  if(instrumentType!=="EQUITY"){
-  underlyingInstrumentId=underlyingId(underlyingByProviderKey,row.underlyingProviderKey,provider);
+  const indexDerivative=["11","14"].includes(row.instrumentType);
+  underlyingInstrumentId=underlyingId(indexDerivative?indexByProviderKey:underlyingByProviderKey,row.underlyingProviderKey,provider);
   expiryDate=isoFromEpoch(row.expiryTimestamp,"seconds",provider);
   if(instrumentType==="OPTION") strikePricePaise=paise(row.strikePrice,"FYERS strikePrice",provider);
  }
@@ -219,6 +228,19 @@ function normalizeUpstoxInstrumentMaster(rows){
  return Object.freeze(result);
 }
 
+function buildProviderIndexIndex(canonicalIndices){
+ if(!Array.isArray(canonicalIndices))throw new TypeError("Canonical index records must be an array.");
+ const result=new Map();
+ for(const item of canonicalIndices){
+  if(!item||item.instrumentType!=="INDEX"||typeof item.instrumentId!=="string"||
+     typeof item.providerInstrumentKey!=="string"||!item.providerInstrumentKey.trim())continue;
+  const prior=result.get(item.providerInstrumentKey);
+  if(prior&&prior!==item.instrumentId)throw new Error("Provider index underlying key collision detected.");
+  result.set(item.providerInstrumentKey,item.instrumentId);
+ }
+ return result;
+}
+
 function buildProviderUnderlyingIndex(canonicalEquities){
  if(!Array.isArray(canonicalEquities)) throw new TypeError("Canonical equity records must be an array.");
  const result=new Map();
@@ -239,5 +261,5 @@ function buildProviderUnderlyingIndex(canonicalEquities){
 
 module.exports={
  normalizeUpstoxInstrument,normalizeAngelOneInstrument,normalizeFyersInstrument,
- normalizeUpstoxInstrumentMaster,buildProviderUnderlyingIndex,buildAngelOneReferenceIndexes,normalizeSymbolAlias
+ normalizeUpstoxInstrumentMaster,buildProviderUnderlyingIndex,buildProviderIndexIndex,buildAngelOneReferenceIndexes,normalizeSymbolAlias
 };
