@@ -128,3 +128,30 @@ test("concurrent refresh requests share one in-flight provider-master ingestion"
   assert.equal(upstoxCalls, 1);
   assert.equal(fyersCalls, 1);
 });
+
+
+test("optional Angel One snapshot joins the registry without changing core requirements",()=>{
+ const upstox=snapshot("upstox","https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz");
+ const fyers=snapshot("fyers","https://public.fyers.in/sym_details/NSE_CM_sym_master.json");
+ const angel=snapshot("angel_one","https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json");
+ const registry=buildRegistrySnapshots(upstox,fyers,angel);
+ assert.equal(registry.length,3);
+ assert.deepEqual(registry.map(item=>item.providerId).sort(),["angel_one","fyers","upstox"]);
+});
+
+test("optional Angel One refresh failure does not block the atomic Upstox/FYERS core registry",async()=>{
+ const upstox=snapshot("upstox","https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz");
+ const fyers=snapshot("fyers","https://public.fyers.in/sym_details/NSE_CM_sym_master.json");
+ const registry=createInstrumentMasterRuntimeRegistry({
+  now:()=>NOW,attestor:{attest:async()=>({})},
+  upstoxLoader:async()=>upstox,fyersLoader:async()=>fyers,
+  angelOneLoader:async()=>{throw Object.assign(new Error("optional source unavailable"),{code:"angel_one_source_unavailable"});}
+ });
+ const status=await registry.refresh();
+ assert.equal(status.ready,true);
+ assert.equal(status.snapshotCount,2);
+ assert.equal(status.angelOneLastErrorCode,"angel_one_source_unavailable");
+ assert.equal(registry.getResolver().resolve({
+  providerId:"upstox",instrumentId:"EQ:NSE:INE0ABC01016",exchange:"NSE"
+ }).instrumentKey,"upstox-key");
+});
