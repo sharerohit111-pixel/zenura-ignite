@@ -72,3 +72,14 @@ Official API v3 symbol-master documentation and the exact segment URLs are recor
 - Do not treat HTTPS, a successful download, ETag, Last-Modified or a locally computed SHA-256 as publisher authentication.
 - Any future fetcher must use provider-specific exact host/path configuration, manual redirect validation and destination-IP protections described in `INSTRUMENT-MASTER-DOWNLOAD-URL-SECURITY-AUDIT.md`.
 - This document records source/schema evidence only. It does not authorize credentials, data redistribution, production deployment, live provider-feed activation, scheduled workers, production migrations or real broker orders.
+
+
+## 2026-12-01 implementation correction — source checks are not publisher authentication
+
+The runtime helper `official-origin-and-payload-verifier.js` now reports only:
+- `sourceValidated: true` after exact-source URL, HTTP status, local SHA-256 consistency, payload parsing and schema/record-count checks;
+- `publisherAuthenticated: false` and `verified: false` because no independently trusted publisher signature or signed digest was verified.
+
+It no longer returns an `authorityId` or publisher `publicationReference`. The helper's result is intentionally rejected by `createInstrumentMasterArtifactAttestor`, whose trusted-verifier contract requires an independently authenticated publisher result. This prevents an unsigned public HTTPS file from being promoted to a publisher-authenticated instrument master merely because its URL and JSON shape are expected.
+
+Consequently, the default runtime registry must remain unavailable until a real publisher verifier is supplied. This is deliberate fail-closed behavior, not a missing bypass. The origin/payload test suite now includes a regression proving that the source inspector cannot satisfy the publisher attestor. No production data path is activated by this change.
