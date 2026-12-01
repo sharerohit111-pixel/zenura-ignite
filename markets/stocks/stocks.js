@@ -791,7 +791,71 @@
   });
   chartStatus?.parentElement?.insertBefore(brokerSource,chartStatus);
   brokerSource.addEventListener('change',()=>{if(selected)loadCandles();});
-  let activeTimeframe='1m',chartRequest=0;
+  let activeTimeframe='1m',chartRequest=0,brokerSocket=null,brokerPingTimer=null,brokerStreamGeneration=0;
+  function closeBrokerStream(){
+    brokerStreamGeneration++;
+    if(brokerPingTimer){clearInterval(brokerPingTimer);brokerPingTimer=null;}
+    if(brokerSocket){const socket=brokerSocket;brokerSocket=null;try{socket.close(1000,'Instrument/provider changed');}catch(_){}}
+  }
+  async function startBrokerStream(item,provider,connector,uid){
+    const generation=++brokerStreamGeneration;
+    const canonical=item.canonicalInstrumentId;
+    if(!canonical||!['NSE','BSE'].includes(item.exchange)){
+      setFeedStatus('Verified mapping unavailable','This instrument has no attested '+provider+' native mapping. Choose another instrument or provider.');
+      return;
+    }
+    setFeedStatus('Authorizing '+(provider==='fyers'?'FYERS':'Angel One'),'Requesting a private, user-scoped market-feed ticket…');
+    const token=await connector.getIdToken();
+    if(generation!==brokerStreamGeneration||connector.getUserId()!==uid||selected?.instrument_key!==item.instrument_key)return;
+    const ticketResponse=await fetch(gateway+'/market-feed/tickets',{
+      method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},
+      body:JSON.stringify({providerId:provider,instruments:[canonical]}),cache:'no-store'
+    });
+    const ticketPayload=await ticketResponse.json().catch(()=>({}));
+    if(!ticketResponse.ok)throw new Error(ticketPayload.error||'Broker market-feed authorization failed ('+ticketResponse.status+').');
+    if(generation!==brokerStreamGeneration||connector.getUserId()!==uid||selected?.instrument_key!==item.instrument_key)return;
+    const wsUrl=gateway.replace(/^http:/,'ws:').replace(/^https:/,'wss:')+(ticketPayload.websocketPath||'/market-feed/ws');
+    const socket=new WebSocket(wsUrl,['s-trade.v1','ticket.'+ticketPayload.ticket]);
+    brokerSocket=socket;
+    socket.addEventListener('open',()=>{
+      if(generation!==brokerStreamGeneration)return;
+      setFeedStatus('Waiting for '+(provider==='fyers'?'FYERS':'Angel One')+' ticks','Private broker websocket connected; waiting for the first verified market event.');
+      brokerPingTimer=setInterval(()=>{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'ping'}));},25000);
+    });
+    socket.addEventListener('message',event=>{
+      if(generation!==brokerStreamGeneration||connector.getUserId()!==uid||selected?.instrument_key!==item.instrument_key)return;
+      let message;try{message=JSON.parse(event.data);}catch(_){return;}
+      if(message.type==='status'&&message.connected){setFeedStatus('Live feed connected',(provider==='fyers'?'FYERS':'Angel One')+' private websocket is active. Waiting for a fresh quote.');return;}
+      if(message.type!=='market'||message.provider!==provider)return;
+      const quote=message.data;
+      if(!quote||quote.instrumentId!==canonical||quote.providerId!==provider||!Number.isSafeInteger(quote.lastPricePaise)||quote.lastPricePaise<=0||!Number.isFinite(quote.exchangeTimestampMs)||quote.exchangeTimestampMs>Date.now()||Date.now()-quote.exchangeTimestampMs>15000)return;
+      const livePrice=quote.lastPricePaise/100;
+      lastQuoteText='₹'+livePrice.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+      price.textContent=lastQuoteText;
+      window.ZenuraProfessionalChart?.updateQuote({ltp:livePrice,tradeTimeMs:quote.lastTradeTimestampMs||quote.exchangeTimestampMs});
+      if(staleTimer)clearTimeout(staleTimer);
+      staleTimer=setTimeout(()=>{
+        if(generation===brokerStreamGeneration&&selected?.instrument_key===item.instrument_key){
+          price.textContent='STALE · '+lastQuoteText;
+          setFeedStatus('Live quote is stale','No fresh '+(provider==='fyers'?'FYERS':'Angel One')+' tick received for 15 seconds. Do not use this price for paper orders.');
+          scheduleReconnect(item,uid);
+        }
+      },15000);
+      setFeedStatus('Live quote connected','Verified '+(provider==='fyers'?'FYERS':'Angel One')+' ticks are updating the chart.');
+    });
+    socket.addEventListener('error',()=>{
+      if(generation===brokerStreamGeneration){setFeedStatus('Live feed error','Broker websocket could not maintain a connection. Retrying…');}
+    });
+    socket.addEventListener('close',()=>{
+      if(generation!==brokerStreamGeneration)return;
+      if(brokerPingTimer){clearInterval(brokerPingTimer);brokerPingTimer=null;}
+      if(brokerSocket===socket)brokerSocket=null;
+      if(connector.getUserId()===uid&&selected?.instrument_key===item.instrument_key){
+        setFeedStatus('Live feed disconnected','Broker websocket closed. Reconnecting automatically…');
+        scheduleReconnect(item,uid);
+      }
+    });
+  }
   const frames={'1m':['minutes',1,7],'5m':['minutes',5,14],'15m':['minutes',15,30],'1h':['hours',1,90],'1D':['days',1,365]};
   function localDate(offset=0){
     const d=new Date();d.setDate(d.getDate()+offset);
@@ -845,10 +909,17 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     clearFeedTimers();
     if(streamAbort){streamAbort.abort();streamAbort=null;}
+    closeBrokerStream();
     selected=item;window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:item}}));if(!isReconnect)resetOptionChain('Underlying changed. Load the option chain for the selected instrument.');if(futuresMarginStatus)futuresMarginStatus.textContent=item.instrument_type==='FUT'?'Selected '+(item.trading_symbol||'futures contract')+'. Request a fresh broker margin preview.':'Select a verified futures contract from the Futures watchlist.';updateFuturesMarginButton();chartRequest++;lastQuoteText='';if(!isReconnect)reconnectAttempt=0;title.textContent=item.trading_symbol||item.name;symbol.textContent=item.instrument_key;price.textContent='—';
     setFeedStatus('Waiting for verified live quote','Connecting to Upstox V3 feed. Prices will appear only when received from the provider.');
     render(items);updatePaperButtons();renderSavedWatchlist();loadCandles();
     if(!gateway||!connector?.getIdToken||!uid){setFeedStatus('Market gateway not configured','Sign in and configure the deployed market gateway to start live quotes.');return;}
+    const provider=brokerSource.value;
+    if(provider!=='upstox'){
+      try{await startBrokerStream(item,provider,connector,uid);}
+      catch(error){if(connector.getUserId()===uid&&selected?.instrument_key===item.instrument_key){setFeedStatus('Broker feed unavailable',error.message||'Could not connect the selected broker feed.');scheduleReconnect(item,uid);}}
+      return;
+    }
     const controller=new AbortController();streamAbort=controller;
     let reader=null;
     try{
