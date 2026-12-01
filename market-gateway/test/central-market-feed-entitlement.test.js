@@ -3,8 +3,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createUserBrokerSessionEntitlementResolver } = require("../lib/central-market-feed");
+const { encryptUpstoxToken } = require("../lib/upstox-token-crypto");
 
 const NOW = 1_800_000_000_000;
+const ENCRYPTION_KEY = Buffer.alloc(32, 13).toString("base64");
+const validEnvelope = () => encryptUpstoxToken("valid-test-token", ENCRYPTION_KEY);
 
 function makeDb(row) {
   const filters = [];
@@ -37,7 +40,7 @@ for (const [providerId, brokerName] of [
       id: "connection-1",
       broker_name: brokerName,
       connection_status: "connected",
-      access_token_ciphertext: { v: 1, iv: "iv", tag: "tag", data: "ciphertext" },
+      access_token_ciphertext: validEnvelope(),
       token_expires_at: new Date(NOW + 60_000).toISOString(),
     });
     const resolve = createUserBrokerSessionEntitlementResolver({
@@ -62,7 +65,7 @@ for (const [providerId, brokerName] of [
 test("broker session entitlement rejects another user's connection", async () => {
   const db = makeDb({
     connection_status: "connected",
-    access_token_ciphertext: { v: 1, iv: "iv", tag: "tag", data: "ciphertext" },
+    access_token_ciphertext: validEnvelope(),
     token_expires_at: new Date(NOW + 60_000).toISOString(),
   });
   const resolve = createUserBrokerSessionEntitlementResolver({
@@ -78,7 +81,7 @@ test("broker session entitlement rejects another user's connection", async () =>
 test("broker session entitlement rejects expired or disabled sessions", async () => {
   const db = makeDb({
     connection_status: "connected",
-    access_token_ciphertext: { v: 1, iv: "iv", tag: "tag", data: "ciphertext" },
+    access_token_ciphertext: validEnvelope(),
     token_expires_at: new Date(NOW - 1).toISOString(),
   });
   const resolve = createUserBrokerSessionEntitlementResolver({
@@ -95,7 +98,7 @@ test("broker session entitlement rejects expired or disabled sessions", async ()
 test("broker session entitlement rejects malformed encrypted envelopes", async () => {
   const db = makeDb({
     connection_status: "connected",
-    access_token_ciphertext: { v: 1, iv: "", tag: "", data: "" },
+    access_token_ciphertext: { v: 1, iv: "iv", tag: "tag", data: "ciphertext" },
     token_expires_at: new Date(NOW + 60_000).toISOString(),
   });
   const resolve = createUserBrokerSessionEntitlementResolver({
@@ -106,4 +109,29 @@ test("broker session entitlement rejects malformed encrypted envelopes", async (
   assert.equal(await resolve({
     principal: { userId: "user-1" }, userId: "user-1", providerId: "fyers",
   }), null);
+});
+
+
+test("broker session entitlement rejects non-canonical base64 and invalid AES-GCM envelope lengths", async () => {
+  for (const envelope of [
+    { v: 1, iv: "iv", tag: "tag", data: "ciphertext" },
+    { v: 1, iv: Buffer.alloc(12).toString("base64"), tag: Buffer.alloc(16).toString("base64"), data: "!!!!" },
+    { v: 1, iv: Buffer.alloc(11).toString("base64"), tag: Buffer.alloc(16).toString("base64"), data: Buffer.from("x").toString("base64") },
+  ]) {
+    const db = makeDb({
+      connection_status: "connected",
+      access_token_ciphertext: envelope,
+      token_expires_at: new Date(NOW + 60_000).toISOString(),
+      // A malformed canonical value must not be rescued by a legacy alias.
+      encrypted_session: "legacy-ciphertext",
+    });
+    const resolve = createUserBrokerSessionEntitlementResolver({
+      serviceDb: db,
+      env: { ENABLE_USER_BROKER_FEEDS: "true" },
+      clock: () => NOW,
+    });
+    assert.equal(await resolve({
+      principal: { userId: "user-1" }, userId: "user-1", providerId: "fyers",
+    }), null);
+  }
 });
