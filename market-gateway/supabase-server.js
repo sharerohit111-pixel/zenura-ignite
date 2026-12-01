@@ -162,7 +162,9 @@ function brokerRestArgs(providerId,userId,req,mapping){
   const common={userId,resolution:String(q.resolution||""),from:String(q.from||""),to:String(q.to||"")};
   if(providerId==="fyers")return {...common,symbol:mapping.nativeInstrument.symbol};
   const token=mapping.nativeInstrument.symbolToken;
-  return {...common,mode:String(q.mode||"FULL"),exchangeTokens:{[exchange]:[token]},exchange,symbolToken:token};
+  const segment=mapping.nativeInstrument.exchangeSegment;
+  const angelExchange=segment==="NSE_FO"?"NFO":segment==="BSE_FO"?"BFO":exchange;
+  return {...common,mode:String(q.mode||"FULL"),exchangeTokens:{[angelExchange]:[token]},exchange:angelExchange,symbolToken:token};
 }
 
 function canonicalExchange(instrumentId){
