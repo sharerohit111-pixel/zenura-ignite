@@ -84,3 +84,16 @@ test("unknown, ambiguous and unsupported exchange aliases fail closed",()=>{
  assert.equal(canonicalIndexCode("NSE",null),null);
  assert.equal(canonicalIndexCode("NSE",42),null);
 });
+
+
+test("normalizes S&P BSE branded index names without crossing exchange namespaces",()=>{
+ for(const [alias,expected] of [
+  ["S&P BSE SENSEX","SENSEX"],
+  ["S&P BSE BANKEX","BANKEX"],
+  ["S&P BSE MIDCAP","BSEMIDCAP"],
+  ["S&P BSE SMALLCAP","BSESMALLCAP"],
+  ["S&P BSE 100 LARGE CAP","BSE100LARGECAP"],
+  ["S&P BSE 200 EQUAL WEIGHT","BSE200EQUALWEIGHT"]
+ ])assert.equal(canonicalIndexCode("BSE",alias),expected,alias);
+ assert.equal(canonicalIndexCode("NSE","S&P BSE SENSEX"),null);
+});
