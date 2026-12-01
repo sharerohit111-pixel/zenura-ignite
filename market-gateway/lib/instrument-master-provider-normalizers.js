@@ -79,7 +79,6 @@ function normalizeFyersInstrument(row,{underlyingByProviderKey=new Map()}={}){
  const equity=["NSE_EQ","BSE_EQ"].includes(row.segment);
  const derivative=["NSE_FO","BSE_FO"].includes(row.segment);
  let instrumentType;
- if(derivative&&/^(?:OPTIDX|FUTIDX)$/.test(row.instrumentType||"")) fail(provider,"Index derivatives require a separately validated canonical index identity and are not admitted by the equity-underlying model.");
  if(equity) instrumentType="EQUITY";
  else if(derivative&&["CE","PE"].includes(row.optionType)) instrumentType="OPTION";
  else if(derivative&&row.optionType==="XX") instrumentType="FUTURE";
@@ -138,6 +137,7 @@ function normalizeAngelOneInstrument(row,{underlyingBySymbol=new Map(),isinBySym
  const equity=["NSE_EQ","BSE_EQ"].includes(row.segment);
  const derivative=["NSE_FO","BSE_FO"].includes(row.segment);
  let instrumentType;
+ if(derivative&&/^(?:OPTIDX|FUTIDX)$/.test(row.instrumentType||"")) fail(provider,"Index derivatives require a separately validated canonical index identity and are not admitted by the equity-underlying model.");
  if(equity) instrumentType="EQUITY";
  else if(derivative&&/^OPT/.test(row.instrumentType)) instrumentType="OPTION";
  else if(derivative&&/^FUT/.test(row.instrumentType)) instrumentType="FUTURE";
