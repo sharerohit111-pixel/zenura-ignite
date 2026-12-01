@@ -790,7 +790,7 @@
     const option=document.createElement('option');option.value=value;option.textContent=label;brokerSource.append(option);
   });
   chartStatus?.parentElement?.insertBefore(brokerSource,chartStatus);
-  brokerSource.addEventListener('change',()=>{if(selected)loadCandles();});
+  brokerSource.addEventListener('change',()=>{if(selected)select(selected);});
   let activeTimeframe='1m',chartRequest=0,brokerSocket=null,brokerPingTimer=null,brokerStreamGeneration=0;
   function closeBrokerStream(){
     brokerStreamGeneration++;
