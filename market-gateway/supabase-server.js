@@ -140,24 +140,20 @@ let marketFeedProviderBridges=null;
 let instrumentMasterRefreshTimer=null;
 let httpServer=null;
 function fetchProvider(url,options={},timeoutMs=15000){return fetchProviderWithTimeout(fetch,url,options,timeoutMs);}
-const brokerRestClients=Object.freeze({
-  fyers:createFyersRestMarketDataClient({
-    serviceDb,encryptionKey:process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY,
-    clientId:process.env.FYERS_CLIENT_ID,fetchProvider,readProviderJson
-  }),
-  angelone:createAngelOneRestMarketDataClient({
-    serviceDb,encryptionKey:process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY,
-    apiKey:process.env.ANGEL_ONE_SMARTAPI_KEY,
-    clientLocalIp:process.env.ANGEL_ONE_CLIENT_LOCAL_IP,
-    clientPublicIp:process.env.ANGEL_ONE_CLIENT_PUBLIC_IP,
-    macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,
-    sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB",fetchProvider,readProviderJson
-  })
-});
+const brokerRestClients=new Map();
 function requireBrokerRestClient(providerId){
-  const client=brokerRestClients[providerId];
-  if(!client)throw Object.assign(new Error("Choose FYERS or Angel One for broker market data."),{status:400,code:"unsupported_broker_provider"});
-  return client;
+  if(!["fyers","angelone"].includes(providerId))
+    throw Object.assign(new Error("Choose FYERS or Angel One for broker market data."),{status:400,code:"unsupported_broker_provider"});
+  if(!brokerRestClients.has(providerId)){
+    const encryptionKey=process.env.BROKER_TOKEN_ENCRYPTION_KEY||ENC_KEY;
+    const client=providerId==="fyers"
+      ?createFyersRestMarketDataClient({serviceDb,encryptionKey,clientId:process.env.FYERS_CLIENT_ID,fetchProvider,readProviderJson})
+      :createAngelOneRestMarketDataClient({serviceDb,encryptionKey,apiKey:process.env.ANGEL_ONE_SMARTAPI_KEY,
+        clientLocalIp:process.env.ANGEL_ONE_CLIENT_LOCAL_IP,clientPublicIp:process.env.ANGEL_ONE_CLIENT_PUBLIC_IP,
+        macAddress:process.env.ANGEL_ONE_MAC_ADDRESS,sourceId:process.env.ANGEL_ONE_SOURCE_ID||"WEB",fetchProvider,readProviderJson});
+    brokerRestClients.set(providerId,client);
+  }
+  return brokerRestClients.get(providerId);
 }
 function brokerRestArgs(providerId,userId,req){
   const q=req.query||{};
