@@ -31,11 +31,11 @@ test("FYERS REST client calls documented quote, depth and candle endpoints with 
  await client.getQuote({userId:"user-1",symbol:"NSE:NIFTY50-INDEX"});
  await client.getDepth({userId:"user-1",symbol:"NSE:NIFTY50-INDEX"});
  await client.getCandles({userId:"user-1",symbol:"NSE:NIFTY50-INDEX",resolution:"5",from:"2026-12-01 09:15",to:"2026-12-01 15:30"});
- assert.match(calls[0].url,/\\/data\\/quotes\\?/);
+ assert.ok(calls[0].url.includes("/data/quotes?"));
  assert.equal(new URL(calls[0].url).searchParams.get("symbols"),"NSE:NIFTY50-INDEX");
- assert.match(calls[1].url,/\\/data\\/depth\\?/);
+ assert.ok(calls[1].url.includes("/data/depth?"));
  assert.equal(new URL(calls[1].url).searchParams.get("ohlcv_flag"),"1");
- assert.match(calls[2].url,/\\/data\\/history\\?/);
+ assert.ok(calls[2].url.includes("/data/history?"));
  assert.equal(new URL(calls[2].url).searchParams.get("resolution"),"5");
  for(const call of calls)assert.equal(call.options.headers.Authorization,"APP-ID:fyers-access");
 });
@@ -49,9 +49,9 @@ test("Angel One REST client calls SmartAPI quote and historical candle endpoints
  });
  await client.getQuote({userId:"user-1",exchange:"NSE",symbolToken:"99926000"});
  await client.getCandles({userId:"user-1",exchange:"NSE",symbolToken:"99926000",resolution:"5",from:"2026-12-01 09:15",to:"2026-12-01 15:30"});
- assert.match(calls[0].url,/market\\/v1\\/quote/);
+ assert.ok(calls[0].url.includes("/market/v1/quote/"));
  assert.deepEqual(JSON.parse(calls[0].options.body),{mode:"FULL",exchangeTokens:{NSE:["99926000"]}});
- assert.match(calls[1].url,/historical\\/v1\\/getCandleData/);
+ assert.ok(calls[1].url.includes("/historical/v1/getCandleData"));
  assert.equal(JSON.parse(calls[1].options.body).interval,"FIVE_MINUTE");
  assert.equal(calls[0].options.headers.Authorization,"Bearer jwt-user");
  assert.equal(calls[0].options.headers["x-feed-token"],"feed-user");
