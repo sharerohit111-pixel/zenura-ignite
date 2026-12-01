@@ -1,7 +1,7 @@
 "use strict";
 
 const WebSocket = require("ws");
-const { decryptUpstoxToken } = require("./upstox-token-crypto");
+const { decryptUpstoxToken, isEncryptedTokenEnvelope } = require("./upstox-token-crypto");
 
 function fail(provider, message, status = 502) {
   throw Object.assign(new Error(message), { status, code: provider + "_stream_failed" });
@@ -20,13 +20,8 @@ async function loadConnection({ serviceDb, userId, brokerName, now = () => Date.
     .eq("user_id", userId).eq("broker_name", brokerName).maybeSingle();
   if (error) throw Object.assign(new Error("Broker session lookup failed."), { status: 503 });
   const expiry = data?.token_expires_at ? Date.parse(data.token_expires_at) : 0;
-  const encryptedToken = data?.access_token_ciphertext;
-  const hasEncryptedTokenEnvelope = !!encryptedToken && typeof encryptedToken === "object" &&
-    !Array.isArray(encryptedToken) && encryptedToken.v === 1 &&
-    typeof encryptedToken.iv === "string" && typeof encryptedToken.tag === "string" &&
-    typeof encryptedToken.data === "string";
   if (data?.connection_status !== "connected" || !Number.isFinite(expiry) || expiry <= now() ||
-      !hasEncryptedTokenEnvelope) {
+      !isEncryptedTokenEnvelope(data?.access_token_ciphertext)) {
     fail(brokerName === "angel_one" ? "angelone" : "fyers", "The authenticated user's broker session is unavailable.", 403);
   }
   return data;
