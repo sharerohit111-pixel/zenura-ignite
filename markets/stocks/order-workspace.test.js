@@ -178,3 +178,30 @@ test("Paper Trading controls expose visible keyboard focus and touch-sized butto
   assert.match(css,/\.stocks-page select:focus-visible/);
   assert.match(css,/@media\(pointer:coarse\)\{\.stocks-page button\{min-height:44px\}\}/);
 });
+
+
+test("Cash Equity ticket consumes the canonical selected instrument event",()=>{
+  assert.match(source,/window\.addEventListener\('zenura:instrument-selected', event =>/);
+  assert.match(source,/canonicalSelectedInstrument = item && typeof item === 'object' \? item : null/);
+  assert.match(source,/\['NSE_EQ','BSE_EQ'\]\.includes\(segment\)/);
+  assert.match(source,/\['EQ','EQUITY'\]\.includes\(type\)/);
+  assert.match(source,/instrumentKey:item\.instrument_key/);
+  assert.match(fs.readFileSync(path.join(__dirname,"stocks.js"),"utf8"),/new CustomEvent\('zenura:instrument-selected',\{detail:\{instrument:item\}\}\)/);
+});
+
+test("Paper MARKET reference price accepts only a fresh, timestamp-verified quote",()=>{
+  const stocks=fs.readFileSync(path.join(__dirname,"stocks.js"),"utf8");
+  assert.match(source,/node\.dataset\.quoteState !== 'fresh'/);
+  assert.match(source,/age > 15000/);
+  assert.match(source,/age < -5000/);
+  assert.match(source,/match\(\/\^\\s\*\(\?:₹\|INR\\s\*\)\(\\d\+\(\?:\\.\\d\+\)\?\)\\s\*\$\/i\)/);
+  assert.match(source,/attributeFilter:\['data-quote-state','data-quote-timestamp'\]/);
+  assert.match(stocks,/price\.dataset\.quoteState='fresh'/);
+  assert.match(stocks,/price\.dataset\.quoteState='stale'/);
+  assert.match(stocks,/price\.dataset\.quoteState='missing'/);
+});
+
+test("Upstox quote response is resolved by the exact instrument key without weakening identity checks",()=>{
+  const server=fs.readFileSync(path.join(root,"market-gateway/supabase-server.js"),"utf8");
+  assert.match(server,/payload\?\.data\?\.\[instrumentKey\]\|\|Object\.values\(payload\?\.data\|\|\{\}\)\.find\(x=>x&&x\.instrument_token===instrumentKey\)/);
+});
