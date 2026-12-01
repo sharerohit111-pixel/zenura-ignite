@@ -45,6 +45,14 @@ The repository now has an exact Angel One source URL entry, provider-specific pa
 
 The live JSON endpoint could not be retrieved by the web review in this pass. The compatibility tests are based on the official documented sample and the documented segment variants; they are not a substitute for a captured current production artifact review.
 
+## Angel One index instruments — deliberately not canonicalized yet
+
+The SmartAPI WebSocket documentation identifies exchange types for cash and F&O feeds, but that transport-level exchange type is not itself a stable canonical underlying identity. The scrip-master examples show index option rows (for example, NIFTY contracts) whose `name` field is an index label rather than an ISIN-backed cash-equity identity.
+
+The current canonical model deliberately requires derivatives to point to an existing canonical equity instrument. It therefore cannot safely represent NIFTY, BANKNIFTY or other index underlyings as equity. Do not map an index contract to a similarly named equity, synthesize an ISIN, or infer an index identity from a token. Index F&O remains excluded until a separate exchange-scoped index identity (`IDX:<exchange>:<stable-index-code>`) is designed and validated against independent official index-master references from the required providers, with collision, expiry, strike, option-type and cross-provider parity tests.
+
+This is an intentional fail-closed limitation, not a claim that Angel One does not publish index contracts.
+
 ## FYERS
 
 Official API v3 symbol-master documentation and the exact segment URLs are recorded in `INSTRUMENT-MASTER-PROVIDER-SOURCE-VERIFICATION-2026-11-29.md`. FYERS ingestion remains independently attested and its source terms/rights must be reviewed before any production distribution.
