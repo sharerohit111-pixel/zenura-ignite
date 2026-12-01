@@ -203,11 +203,11 @@ function normalizeAngelOneInstrument(row,{underlyingBySymbol=new Map(),isinBySym
   underlyingInstrumentId=indexDerivative
    ?underlyingId(indexBySymbol,underlyingAlias,provider)
    :underlyingId(underlyingBySymbol,underlyingAlias,provider);
+  if(indexDerivative&&!underlyingInstrumentId.startsWith("IDX:"))fail(provider,"Angel One index derivative cannot resolve to an equity identity.");
+  if(!indexDerivative&&underlyingInstrumentId.startsWith("IDX:"))fail(provider,"Angel One stock derivative cannot resolve to an index identity.");
   expiryDate=isoFromAngelExpiry(row.expiry,provider);
   if(instrumentType==="OPTION") strikePricePaise=paise(row.strikePrice,"Angel One strike",provider);
  }
- if(indexDerivative&&!underlyingInstrumentId.startsWith("IDX:"))fail(provider,"Angel One index derivative cannot resolve to an equity identity.");
- if(!indexDerivative&&underlyingInstrumentId.startsWith("IDX:"))fail(provider,"Angel One stock derivative cannot resolve to an index identity.");
  const input=buildCanonicalInput(row,provider,{instrumentType,tickSizePaise,underlyingInstrumentId,expiryDate,strikePricePaise});
  if(instrumentType==="EQUITY") input.isin=isin;
  return normalizeInstrumentRecord(input,{providerId:provider,exchange:row.exchange});
