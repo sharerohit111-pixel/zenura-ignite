@@ -95,6 +95,41 @@ function normalizeFyersInstrument(row,{underlyingByProviderKey=new Map()}={}){
  }),{providerId:provider,exchange:row.exchange});
 }
 
+function normalizeSymbolAlias(value){
+ const raw=String(value||"").trim().toUpperCase();
+ if(!raw)return "";
+ return raw.replace(/^(?:NSE|BSE):/,"").replace(/-EQ$/,"").replace(/[^A-Z0-9]/g,"");
+}
+
+/**
+ * Build strict Angel One joins only from separately attested canonical cash
+ * equities. Conflicting aliases are removed rather than guessed.
+ */
+function buildAngelOneReferenceIndexes(canonicalEquities){
+ if(!Array.isArray(canonicalEquities))throw new TypeError("Attested canonical equity references are required.");
+ const candidates=new Map();
+ for(const item of canonicalEquities){
+  if(!item||item.instrumentType!=="EQUITY"||!["NSE","BSE"].includes(item.exchange)||
+     typeof item.isin!=="string"||typeof item.instrumentId!=="string"||
+     item.instrumentId!=="EQ:"+item.exchange+":"+item.isin)continue;
+  for(const value of [item.symbol,item.providerSymbol]){
+   const alias=normalizeSymbolAlias(value);
+   if(!alias)continue;
+   const key=item.exchange+":"+alias;
+   if(!candidates.has(key))candidates.set(key,new Set());
+   candidates.get(key).add(item.instrumentId);
+  }
+ }
+ const isinBySymbol=new Map(),underlyingBySymbol=new Map(),ambiguousAliases=[];
+ for(const [key,ids] of candidates){
+  if(ids.size!==1){ambiguousAliases.push(key);continue;}
+  const id=[...ids][0],isin=id.split(":").at(-1);
+  isinBySymbol.set(key,isin);
+  underlyingBySymbol.set(key,id);
+ }
+ return Object.freeze({isinBySymbol,underlyingBySymbol,ambiguousAliases:Object.freeze(ambiguousAliases)});
+}
+
 function normalizeAngelOneInstrument(row,{underlyingBySymbol=new Map(),isinBySymbol=new Map()}={}){
  const provider="angel_one";
  if(!row||row.providerId!==provider) fail(provider,"Parsed Angel One instrument row is required.");
@@ -106,14 +141,16 @@ function normalizeAngelOneInstrument(row,{underlyingBySymbol=new Map(),isinBySym
  else if(derivative&&/^FUT/.test(row.instrumentType)) instrumentType="FUTURE";
  else fail(provider,"Angel One instrument type or segment is outside the supported NSE/BSE equity and F&O identity model.");
  const symbol=symbolOf(row);
- const isin=isinBySymbol instanceof Map?isinBySymbol.get(row.exchange+":"+symbol):isinBySymbol?.[row.exchange+":"+symbol];
+ const alias=row.exchange+":"+normalizeSymbolAlias(symbol);
+ const isin=isinBySymbol instanceof Map?isinBySymbol.get(alias):isinBySymbol?.[alias];
  if(instrumentType==="EQUITY"&&(!isin||typeof isin!=="string"))
   fail(provider,"Angel One scrip master does not supply ISIN; a separately verified exchange ISIN mapping is required.");
  const tickSizePaise=paise(row.tickSize,"Angel One tick_size",provider);
  let underlyingInstrumentId,expiryDate,strikePricePaise;
  if(instrumentType!=="EQUITY"){
   const key=row.underlyingSymbol||row.name||symbol;
-  underlyingInstrumentId=underlyingId(underlyingBySymbol,row.exchange+":"+key,provider);
+  const underlyingAlias=row.exchange+":"+normalizeSymbolAlias(key);
+  underlyingInstrumentId=underlyingId(underlyingBySymbol,underlyingAlias,provider);
   expiryDate=isoFromAngelExpiry(row.expiry,provider);
   if(instrumentType==="OPTION") strikePricePaise=paise(row.strikePrice,"Angel One strike",provider);
  }
@@ -173,5 +210,5 @@ function buildProviderUnderlyingIndex(canonicalEquities){
 
 module.exports={
  normalizeUpstoxInstrument,normalizeAngelOneInstrument,normalizeFyersInstrument,
- normalizeUpstoxInstrumentMaster,buildProviderUnderlyingIndex
+ normalizeUpstoxInstrumentMaster,buildProviderUnderlyingIndex,buildAngelOneReferenceIndexes,normalizeSymbolAlias
 };
