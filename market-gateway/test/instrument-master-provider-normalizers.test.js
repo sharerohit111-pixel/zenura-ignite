@@ -186,14 +186,16 @@ test("Upstox complete master resolves index futures and options only through exc
   {segment:"NSE_INDEX",name:"NIFTY 50",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty 50",trading_symbol:"NIFTY 50"},
   {segment:"NSE_INDEX",name:"NIFTY BANK",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty Bank",trading_symbol:"NIFTY BANK"},
   {segment:"BSE_INDEX",name:"SENSEX",exchange:"BSE",instrument_type:"INDEX",instrument_key:"BSE_INDEX|SENSEX",trading_symbol:"SENSEX"},
-  {segment:"NSE_FO",name:"NIFTY 50",exchange:"NSE",instrument_type:"FUTIDX",instrument_key:"NSE_FO|NIFTY-FUT",lot_size:25,tick_size:5,trading_symbol:"NIFTY FUT",expiry:expiryMs,underlying_key:"NSE_INDEX|Nifty 50"},
-  {segment:"NSE_FO",name:"NIFTY BANK",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|BANK-OPT",lot_size:15,tick_size:5,trading_symbol:"BANKNIFTY CE",expiry:expiryMs,strike_price:50000,underlying_key:"NSE_INDEX|Nifty Bank"},
-  {segment:"BSE_FO",name:"SENSEX",exchange:"BSE",instrument_type:"FUTIDX",instrument_key:"BSE_FO|SENSEX-FUT",lot_size:10,tick_size:5,trading_symbol:"SENSEX FUT",expiry:expiryMs,underlying_key:"BSE_INDEX|SENSEX"}
+  {segment:"BSE_INDEX",name:"AUTO",exchange:"BSE",instrument_type:"INDEX",instrument_key:"BSE_INDEX|AUTO",trading_symbol:"AUTO"},
+  {segment:"NSE_FO",name:"NIFTY 50",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|NIFTY-FUT",lot_size:25,tick_size:5,trading_symbol:"NIFTY FUT",expiry:expiryMs,underlying_key:"NSE_INDEX|Nifty 50",underlying_type:"INDEX"},
+  {segment:"NSE_FO",name:"NIFTY BANK",exchange:"NSE",instrument_type:"CE",instrument_key:"NSE_FO|BANK-OPT",lot_size:15,tick_size:5,trading_symbol:"BANKNIFTY CE",expiry:expiryMs,strike_price:50000,underlying_key:"NSE_INDEX|Nifty Bank",underlying_type:"INDEX"},
+  {segment:"BSE_FO",name:"SENSEX",exchange:"BSE",instrument_type:"FUT",instrument_key:"BSE_FO|SENSEX-FUT",lot_size:10,tick_size:5,trading_symbol:"SENSEX FUT",expiry:expiryMs,underlying_key:"BSE_INDEX|SENSEX",underlying_type:"INDEX"}
  ]);
  const normalized=normalizeUpstoxInstrumentMaster(rows);
- assert.deepEqual(normalized.filter(x=>x.instrumentType==="INDEX").map(x=>x.instrumentId).sort(),["IDX:BSE:SENSEX","IDX:NSE:NIFTY50","IDX:NSE:NIFTYBANK"]);
+ assert.deepEqual(normalized.filter(x=>x.instrumentType==="INDEX").map(x=>x.instrumentId).sort(),["IDX:BSE:BSEAUTO","IDX:BSE:SENSEX","IDX:NSE:NIFTY50","IDX:NSE:NIFTYBANK"]);
  const derivatives=normalized.filter(x=>x.instrumentType==="FUTURE"||x.instrumentType==="OPTION");
  assert.ok(derivatives.every(x=>x.underlyingInstrumentId.startsWith("IDX:")));
+ assert.equal(normalized.find(x=>x.symbol==="AUTO").instrumentId,"IDX:BSE:BSEAUTO");
  assert.ok(derivatives.some(x=>x.instrumentId.startsWith("OPT:NSE:NSE_FO:IDX:NSE:NIFTYBANK:")));
  assert.ok(derivatives.some(x=>x.instrumentId.startsWith("FUT:BSE:BSE_FO:IDX:BSE:SENSEX:")));
 });
@@ -242,4 +244,15 @@ test("FYERS index master aliases cover major NSE and BSE indices without cross-e
  assert.deepEqual(ids,new Set(["IDX:NSE:NIFTY50","IDX:NSE:NIFTYBANK","IDX:NSE:NIFTYNEXT50","IDX:NSE:NIFTYMIDCAP50","IDX:BSE:SENSEX","IDX:BSE:BANKEX"]));
  assert.equal(normalized.find(x=>x.providerInstrumentKey==="nse-50").exchange,"NSE");
  assert.equal(normalized.find(x=>x.providerInstrumentKey==="bse-sensex").exchange,"BSE");
+});
+
+
+test("Upstox declared INDEX underlying cannot be mapped onto a similarly named equity",()=>{
+ const [index]=parseUpstoxInstrumentMaster([{segment:"NSE_INDEX",name:"NIFTY 50",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty 50",trading_symbol:"NIFTY 50"}]);
+ const [future]=parseUpstoxInstrumentMaster([{segment:"NSE_FO",name:"NIFTY",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|NIFTY-FUT",lot_size:25,tick_size:5,trading_symbol:"NIFTY FUT",expiry:expiryMs,underlying_key:"NSE_INDEX|Nifty 50",underlying_type:"INDEX"}]);
+ const wrongEquity=new Map([["NSE_INDEX|Nifty 50","EQ:NSE:"+isin]]);
+ assert.throws(()=>normalizeUpstoxInstrument(future,{underlyingByProviderKey:wrongEquity}),/no verified canonical instrument mapping/);
+ const rightIndex=new Map([[index.providerInstrumentKey,normalizeUpstoxInstrument(index).instrumentId]]);
+ const normalized=normalizeUpstoxInstrument(future,{indexByProviderKey:rightIndex});
+ assert.equal(normalized.underlyingInstrumentId,"IDX:NSE:NIFTY50");
 });
