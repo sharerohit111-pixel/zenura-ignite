@@ -251,7 +251,7 @@ test("Upstox declared INDEX underlying cannot be mapped onto a similarly named e
  const [index]=parseUpstoxInstrumentMaster([{segment:"NSE_INDEX",name:"NIFTY 50",exchange:"NSE",instrument_type:"INDEX",instrument_key:"NSE_INDEX|Nifty 50",trading_symbol:"NIFTY 50"}]);
  const [future]=parseUpstoxInstrumentMaster([{segment:"NSE_FO",name:"NIFTY",exchange:"NSE",instrument_type:"FUT",instrument_key:"NSE_FO|NIFTY-FUT",lot_size:25,tick_size:5,trading_symbol:"NIFTY FUT",expiry:expiryMs,underlying_key:"NSE_INDEX|Nifty 50",underlying_type:"INDEX"}]);
  const wrongEquity=new Map([["NSE_INDEX|Nifty 50","EQ:NSE:"+isin]]);
- assert.throws(()=>normalizeUpstoxInstrument(future,{underlyingByProviderKey:wrongEquity}),/no verified canonical instrument mapping/);
+ assert.throws(()=>normalizeUpstoxInstrument(future,{underlyingByProviderKey:wrongEquity}),/declared INDEX underlying resolved to a non-index identity/);
  const rightIndex=new Map([[index.providerInstrumentKey,normalizeUpstoxInstrument(index).instrumentId]]);
  const normalized=normalizeUpstoxInstrument(future,{indexByProviderKey:rightIndex});
  assert.equal(normalized.underlyingInstrumentId,"IDX:NSE:NIFTY50");
