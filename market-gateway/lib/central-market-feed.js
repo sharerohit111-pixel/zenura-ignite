@@ -40,8 +40,11 @@ function createUserBrokerSessionEntitlementResolver({ serviceDb, env = process.e
       data.access_token_ciphertext, data.token_ciphertext,
       data.encrypted_access_token, data.encrypted_session,
       data.session_ciphertext,
-    ].some((value) => value && (typeof value === "string" ||
-      (typeof value === "object" && Object.keys(value).length > 0)));
+    ].some((value) => typeof value === "string" ? value.trim().length > 0 :
+      !!value && typeof value === "object" && !Array.isArray(value) &&
+      value.v === 1 && typeof value.iv === "string" && value.iv.length > 0 &&
+      typeof value.tag === "string" && value.tag.length > 0 &&
+      typeof value.data === "string" && value.data.length > 0);
     if (status !== "connected" || !Number.isFinite(expiryMs) ||
         expiryMs <= clock() || !hasEncryptedSession) return null;
 
