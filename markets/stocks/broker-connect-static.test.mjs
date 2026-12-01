@@ -8,6 +8,7 @@ const referrals = readFileSync("markets/stocks/broker-referrals.js", "utf8");
 const connector = readFileSync("markets/stocks/connect.js", "utf8");
 const stocks = readFileSync("markets/stocks/stocks.js", "utf8");
 const chartEngine = readFileSync("markets/stocks/chart-engine.js", "utf8");
+const serviceWorker = readFileSync("markets/service-worker.js", "utf8");
 
 test("broker modal markup and scripts are present in safe load order", () => {
   assert.match(html, /id="broker-connect-overlay"/);
@@ -103,8 +104,9 @@ test("same-user auth refresh preserves the selected chart and paper-order worksp
 });
 
 test("deployed chart and stock scripts use cache-busted asset URLs", () => {
-  assert.match(html, /chart-engine\.js\?v=20261130-auth-refresh-2/);
-  assert.match(html, /stocks\.js\?v=20261130-auth-refresh-2/);
+  assert.match(html, /chart-engine\.js\?v=20261201-pr391-cache-refresh-1/);
+  assert.match(html, /stocks\.js\?v=20261201-pr391-cache-refresh-1/);
+  assert.match(serviceWorker, /const CACHE_NAME="zenura-markets-shell-v5";/);
 });
 
 
