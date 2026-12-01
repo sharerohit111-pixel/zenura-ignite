@@ -90,3 +90,20 @@ test("broker session entitlement rejects expired or disabled sessions", async ()
     principal: { userId: "user-1" }, userId: "user-1", providerId: "fyers",
   }), null);
 });
+
+
+test("broker session entitlement rejects malformed encrypted envelopes", async () => {
+  const db = makeDb({
+    connection_status: "connected",
+    access_token_ciphertext: { v: 1, iv: "", tag: "", data: "" },
+    token_expires_at: new Date(NOW + 60_000).toISOString(),
+  });
+  const resolve = createUserBrokerSessionEntitlementResolver({
+    serviceDb: db,
+    env: { ENABLE_USER_BROKER_FEEDS: "true" },
+    clock: () => NOW,
+  });
+  assert.equal(await resolve({
+    principal: { userId: "user-1" }, userId: "user-1", providerId: "fyers",
+  }), null);
+});
