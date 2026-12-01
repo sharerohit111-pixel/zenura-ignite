@@ -182,3 +182,15 @@ test("canonical index identity is exchange-scoped and independent of equity ISIN
   assert.throws(() => canonicalIndexInstrumentId({ exchange: "NSE", indexCode: "NIFTY 50" }));
   assert.throws(() => canonicalIndexInstrumentId({ exchange: "NSE", indexCode: "" }));
 });
+
+
+test("rejects derivatives whose canonical underlying belongs to another exchange",()=>{
+  assert.throws(()=>normalizeInstrumentRecord(future({
+    segment:"BSE_FO",
+    underlyingInstrumentId:"EQ:NSE:INE123456789"
+  }),{providerId:"upstox",exchange:"BSE"}),/same exchange/);
+  assert.throws(()=>normalizeInstrumentRecord(future({
+    segment:"NSE_FO",
+    underlyingInstrumentId:"IDX:BSE:SENSEX"
+  }),{providerId:"upstox",exchange:"NSE"}),/same exchange/);
+});
