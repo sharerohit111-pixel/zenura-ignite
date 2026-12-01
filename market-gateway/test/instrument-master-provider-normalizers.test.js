@@ -110,7 +110,7 @@ test("fails closed for unsupported index/MCX rows and missing derivative underly
  ]);
  assert.throws(()=>normalizeUpstoxInstrument(future),/outside the supported/);
  const [option]=parseFyersInstrumentMaster({
-  "NSE:RELIANCE26DEC1500CE":{fyToken:"1010002",symTicker:"NSE:RELIANCE26DEC1500CE",exchange:10,segment:11,exInstType:2,minLotSize:250,tickSize:0.05,expiryDate:expirySeconds,strikePrice:1500,optType:"CE",tradeStatus:1,exchangeName:"NSE",underFyTok:"missing"}
+  "NSE:RELIANCE26DEC1500CE":{fyToken:"1010002",symTicker:"NSE:RELIANCE26DEC1500CE",exchange:10,segment:11,exInstType:15,minLotSize:250,tickSize:0.05,expiryDate:expirySeconds,strikePrice:1500,optType:"CE",tradeStatus:1,exchangeName:"NSE",underFyTok:"missing"}
  });
  assert.throws(()=>normalizeFyersInstrument(option),/no verified canonical instrument mapping/);
 });
