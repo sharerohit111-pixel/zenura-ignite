@@ -697,7 +697,7 @@ app.post("/paper/orders",async(req,res)=>{
     }
     await ensureInstrumentCacheAvailable();
     const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&isCashEquityInstrument(x));
-    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE cash-equity instrument from the official instrument master."});
+    if(!instrument)return res.status(400).json({error:"Select an available NSE/BSE cash-equity instrument from the official instrument master."});
     const orderId=makeOrderId(user.id,idempotencyKey);
     const requestFingerprint=makeOrderFingerprint({instrumentKey,side,quantity,orderType,product,...(orderType==="LIMIT"?{limitPricePaise}:{})});
     if(orderType==="LIMIT"){
@@ -775,7 +775,7 @@ app.post("/paper/protective-orders",async(req,res)=>{
       return res.status(400).json({error:"Invalid equity protective order details."});
     await ensureInstrumentCacheAvailable();
     const instrument=instrumentCache.find(item=>item.instrument_key===instrumentKey&&isCashEquityInstrument(item));
-    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE cash equity instrument."});
+    if(!instrument)return res.status(400).json({error:"Select an available NSE/BSE cash-equity instrument."});
     const {data,error}=await userDb.rpc("create_paper_equity_protective_order",{
       p_order_id:orderId,p_user_id:user.id,p_instrument_key:instrumentKey,p_product:product,
       p_trigger_type:triggerType,p_trigger_price_paise:triggerPricePaise,p_quantity:quantity
@@ -860,7 +860,7 @@ app.post("/paper/derivative/margin-preview",async(req,res)=>{
     const {user,userDb}=await auth(req),{instrumentKey,lots,side,product}=parseMarginPreviewInput(req.body);
     await ensureInstrumentCacheAvailable();
     const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&x.instrument_type==="FUT"&&["NSE_FO","BSE_FO"].includes(x.segment));
-    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE futures contract from the official instrument master."});
+    if(!instrument)return res.status(400).json({error:"Select an available NSE/BSE futures contract from the official instrument master."});
     // Reject invalid instruments before consuming provider credentials; rate-limit
     // authenticated previews before any broker/network request.
     const rate=await serviceDb.rpc("consume_paper_margin_preview_slot",{p_user_id:user.id,p_now_ms:Date.now(),p_min_interval_ms:5000});
@@ -1049,7 +1049,7 @@ app.post("/paper/derivative/orders",async(req,res)=>{
     if(!["BUY","SELL"].includes(side))return res.status(400).json({error:"Only BUY and SELL to close existing long CE/PE positions are supported."});
     await ensureInstrumentCacheAvailable();
     const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&["CE","PE"].includes(x.instrument_type)&&["NSE_FO","BSE_FO"].includes(x.segment));
-    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE CE/PE contract from the official instrument master."});
+    if(!instrument)return res.status(400).json({error:"Select an available NSE/BSE CE/PE contract from the official instrument master."});
     // Resolve contract identity and idempotency before requiring a live quote.
     const metadata=validateDerivativeContract(instrument,{lots,pricePaise:normalizeTickSizePaise(instrument.tick_size),now:Date.now()});
     const orderId=makeOrderId(user.id,idempotencyKey),fingerprint=makeOrderFingerprint({instrumentKey,side,quantity:metadata.quantity});
@@ -1171,7 +1171,7 @@ app.post("/paper/futures/orders",async(req,res)=>{
     if(!["BUY","SELL"].includes(side)||product===null)return res.status(400).json({error:"Choose BUY/SELL and a valid Intraday/Delivery futures product."});
     await ensureInstrumentCacheAvailable();
     const instrument=instrumentCache.find(x=>x.instrument_key===instrumentKey&&x.instrument_type==="FUT"&&["NSE_FO","BSE_FO"].includes(x.segment));
-    if(!instrument)return res.status(400).json({error:"Select a verified NSE/BSE futures contract from the official instrument master."});
+    if(!instrument)return res.status(400).json({error:"Select an available NSE/BSE futures contract from the official instrument master."});
     // Resolve the immutable contract metadata first. A retry of an already-filled
     // order must return its original receipt even if the provider quote/token is
     // temporarily unavailable; never re-execute it at a new market price.
