@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const {decryptUpstoxToken,encryptUpstoxToken} = require("../lib/upstox-token-crypto");
+const {decryptUpstoxToken,encryptUpstoxToken,isEncryptedTokenEnvelope} = require("../lib/upstox-token-crypto");
 
 function encrypt(value, key) {
   const iv = crypto.randomBytes(12);
@@ -57,4 +57,18 @@ test("encrypts new Upstox tokens with a fresh AES-256-GCM envelope", () => {
   assert.equal(decryptUpstoxToken(second, keyValue), token);
   assert.throws(() => encryptUpstoxToken("", keyValue));
   assert.throws(() => encryptUpstoxToken("bad\ncontrol", keyValue));
+});
+
+test("encrypted envelope predicate accepts only canonical AES-GCM field encodings and lengths", () => {
+  const key = crypto.randomBytes(32);
+  const valid = encrypt("canonical-envelope", key);
+  assert.equal(isEncryptedTokenEnvelope(valid), true);
+  for (const invalid of [
+    null, [], "plaintext", { ...valid, v: 2 },
+    { ...valid, iv: "bad" },
+    { ...valid, iv: Buffer.alloc(11).toString("base64") },
+    { ...valid, tag: Buffer.alloc(15).toString("base64") },
+    { ...valid, data: "!!!!" },
+    { ...valid, data: Buffer.alloc(0).toString("base64") },
+  ]) assert.equal(isEncryptedTokenEnvelope(invalid), false);
 });
