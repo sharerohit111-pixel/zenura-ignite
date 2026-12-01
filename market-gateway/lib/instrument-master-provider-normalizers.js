@@ -79,6 +79,11 @@ function normalizeUpstoxInstrument(row,{underlyingByProviderKey=new Map(),indexB
   if(!underlyingInstrumentId) fail(provider,"Derivative underlying has no verified canonical instrument mapping.");
   if(row.instrumentType==="FUTIDX"&&!underlyingInstrumentId.startsWith("IDX:")) fail(provider,"Index futures require a separately validated canonical index identity; an equity identity is not accepted.");
   if(row.instrumentType==="FUTSTK"&&!underlyingInstrumentId.startsWith("EQ:")) fail(provider,"Upstox stock future must resolve to a canonical equity identity.");
+  const declaredUnderlyingType=String(row.underlyingType||"").toUpperCase();
+  if(declaredUnderlyingType==="INDEX"&&!underlyingInstrumentId.startsWith("IDX:")) fail(provider,"Upstox declared INDEX underlying resolved to a non-index identity.");
+  if(declaredUnderlyingType==="EQUITY"&&!underlyingInstrumentId.startsWith("EQ:")) fail(provider,"Upstox declared EQUITY underlying resolved to a non-equity identity.");
+  if(declaredUnderlyingType&& !["INDEX","EQUITY","COM","CUR","IRD"].includes(declaredUnderlyingType)) fail(provider,"Upstox derivative has an unsupported declared underlying_type.");
+  if(declaredUnderlyingType==="COM"||declaredUnderlyingType==="CUR"||declaredUnderlyingType==="IRD") fail(provider,"Upstox non-equity/index derivative underlying is outside this NSE/BSE identity model.");
   expiryDate=isoFromEpoch(row.expiryMs,"milliseconds",provider);
   if(instrumentType==="OPTION") strikePricePaise=paise(row.strikePrice,"Upstox strike_price",provider);
  }
