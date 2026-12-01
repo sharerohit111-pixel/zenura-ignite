@@ -8,6 +8,7 @@ const crypto=require("node:crypto");
 const path=require("node:path");
 const {createClient}=require("@supabase/supabase-js");
 const {createSupabaseRuntime,readBearerToken}=require("./lib/supabase-runtime");
+const {isAllowedBrowserOrigin}=require("./lib/netlify-origin-policy");
 const {downloadInstrumentMaster}=require("./lib/instrument-master-download");
 const {validateUpstoxFeedUrl}=require("./lib/upstox-feed-url");
 const {WATCHLIST_NAMES,normalizeWatchlists,mergeWatchlistUpdate}=require("./lib/watchlists");
@@ -90,13 +91,7 @@ const ALLOWED_ORIGINS=[...new Set([
   ...(process.env.ADDITIONAL_ALLOWED_ORIGINS||"").split(","),
   ...(process.env.S_TRADE_PREVIEW_ORIGINS||"").split(",")
 ].map(x=>x.trim()).filter(Boolean))];
-function isAllowedBrowserOrigin(origin){
-  if(typeof origin!=="string")return false;
-  if(ALLOWED_ORIGINS.includes(origin))return true;
-  // Permit only this app's numbered Netlify Deploy Previews. CORS is not
-  // authentication: every API route still requires the user's Supabase JWT.
-  return /^https:\/\/deploy-preview-\d+--zenura-ignite-s-trade\.netlify\.app$/.test(origin);
-}
+function isBrowserOriginAllowed(origin){return isAllowedBrowserOrigin(origin,ALLOWED_ORIGINS);}
 const INSTRUMENTS_URL="https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz";
 const runtime=createSupabaseRuntime({
   supabaseUrl:SUPABASE_URL,publishableKey:SUPABASE_PUBLISHABLE_KEY,
@@ -106,7 +101,7 @@ const serviceDb=runtime.serviceDb;
 const app=express();
 app.use(express.json({limit:"32kb"}));
 app.use((req,res,next)=>{
-  const origin=req.get("origin"),allowed=isAllowedBrowserOrigin(origin);
+  const origin=req.get("origin"),allowed=isBrowserOriginAllowed(origin);
   if(origin)res.set("Vary","Origin");
   if(allowed){
     res.set("Access-Control-Allow-Origin",origin);
