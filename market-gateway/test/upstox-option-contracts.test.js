@@ -22,7 +22,7 @@ test("normalizes BANKNIFTY display aliases without matching another underlying",
 
 test("normalizes provider expiry timestamps to exchange-local calendar date",()=>{
   assert.equal(normalizeExpiryDate("2026-12-29"),"2026-12-29");
-  assert.equal(normalizeExpiryDate(Date.UTC(2026,11,29)),"2026-12-29");
+  assert.equal(normalizeExpiryDate(Date.UTC(2026,11,29)),"2026-12-29");\n  assert.equal(normalizeExpiryDate(Date.parse("2026-12-28T18:30:00Z")),"2026-12-29");
   assert.equal(normalizeExpiryDate("not-a-date"),"");
 });
 
