@@ -1,11 +1,11 @@
 export const DEFAULT_DIGITAL_PRODUCTS = [
  {
   id:"zenura-ignite",
-  name:"ZENURA IGNITE",
+  name:"ZENUORA IGNITE",
   subtitle:"Paper Trading & Paper Investing",
   category:"Flagship Product",
   description:"A virtual trading and investing practice platform designed to help users learn market workflows, test strategies and follow portfolio performance without using real money.",
-  details:"Explore the ZENURA IGNITE Paper Trading and Paper Investing workspace. The feature gallery is grouped by actual app areas: trading terminal and public market data, paper orders, virtual portfolio, investing workspace, and analytics and chart controls. This is a learning and simulation platform, not a real-money brokerage.",
+  details:"Explore the ZENUORA IGNITE Paper Trading and Paper Investing workspace. The feature gallery is grouped by actual app areas: trading terminal and public market data, paper orders, virtual portfolio, investing workspace, and analytics and chart controls. This is a learning and simulation platform, not a real-money brokerage.",
   imageUrl:"./assets/product-samples/zenura-ignite-app.svg",
   gallery:[
    "./assets/product-samples/zenura-terminal.svg",

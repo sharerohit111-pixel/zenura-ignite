@@ -53,7 +53,7 @@ if (link && nav && isFirebaseConfigured()) {
     link.textContent = "Sign Out";
     link.dataset.en = "Sign Out";
     link.dataset.hi = "साइन आउट";
-    link.setAttribute("aria-label", "Sign out of your ZENURA IGNITE account");
+    link.setAttribute("aria-label", "Sign out of your ZENUORA IGNITE account");
     link.onclick = async event => {
       event.preventDefault();
       if (link.getAttribute("aria-busy") === "true") return;

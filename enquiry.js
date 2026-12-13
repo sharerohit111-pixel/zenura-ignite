@@ -20,7 +20,7 @@ if (form) {
     if (button) { button.disabled = true; button.textContent = "Submitting…"; }
 
     const openEmailDraft = () => {
-      const subject = encodeURIComponent("Project enquiry — ZENURA IGNITE TECHNOLOGIES");
+      const subject = encodeURIComponent("Project enquiry — ZENUORA IGNITE TECHNOLOGIES");
       const body = encodeURIComponent(
         "Name: " + enquiry.name + "\nEmail or phone: " + enquiry.reply +
         "\nService: " + enquiry.projectType + "\nEstimated budget: " +
@@ -44,7 +44,7 @@ if (form) {
       form.reset();
       alert("Thank you! Your enquiry has been submitted successfully.");
     } catch (error) {
-      console.error("ZENURA enquiry submission failed:", error);
+      console.error("ZENUORA enquiry submission failed:", error);
       alert("Online saving is not available right now. Your filled enquiry will open in your email app so you can send it.");
       openEmailDraft();
     } finally {

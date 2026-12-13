@@ -33,6 +33,8 @@ jobs:
                   page = browser.new_page(viewport={"width": width, "height": height})
                   page.route("**/*", lambda route: route.continue_() if route.request.url.startswith("http://127.0.0.1:8765/") else route.abort())
                   page.goto("http://127.0.0.1:8765/index.html")
+                  assert "ZENUORA IGNITE TECHNOLOGIES" in page.title()
+                  assert "ZENUORA" in page.locator("header .brand").inner_text()
                   assert page.locator(".corp-hero-prices").inner_text().find("₹6,999") >= 0
                   assert page.locator("main #services").count() == 0
                   assert page.locator("main #products").count() == 0
@@ -41,6 +43,7 @@ jobs:
                       page.locator(".quick-nav").get_by_role("link",name=name,exact=True).click()
                       expect(page).to_have_url("http://127.0.0.1:8765/"+target)
                       expect(page.locator("main #"+section)).to_be_visible()
+                      assert "ZENUORA IGNITE TECHNOLOGIES" in page.title()
                       page.go_back()
                       expect(page).to_have_url("http://127.0.0.1:8765/index.html")
                   for target, section in [("about.html","about"),("approach.html","work"),("engagement.html","engagement"),("maintenance.html","maintenance"),("our-products.html","solutions")]:

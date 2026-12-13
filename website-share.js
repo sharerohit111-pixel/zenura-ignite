@@ -24,8 +24,8 @@
   };
   button.addEventListener('click', async () => {
     const shareData = {
-      title: 'ZENURA IGNITE TECHNOLOGIES',
-      text: 'Explore websites, mobile apps and custom software by ZENURA IGNITE.',
+      title: 'ZENUORA IGNITE TECHNOLOGIES',
+      text: 'Explore websites, mobile apps and custom software by ZENUORA IGNITE.',
       url: window.location.href
     };
     button.disabled = true;

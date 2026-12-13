@@ -1,4 +1,4 @@
-/* ZENURA IGNITE — central, extensible website language system */
+/* ZENUORA IGNITE — central, extensible website language system */
 (function () {
   'use strict';
   const STORAGE_KEY = 'zenura-site-language-v2';
@@ -11,10 +11,10 @@
     'Digital ideas, engineered with purpose.':'उद्देश्य के साथ तैयार किए गए डिजिटल समाधान।',
     'Modern Design':'आधुनिक डिज़ाइन','Made to stand out':'अलग पहचान बनाने के लिए','Smart Solutions':'स्मार्ट समाधान','Built around your needs':'आपकी ज़रूरतों के अनुसार',
     'Responsive Build':'हर स्क्रीन के लिए','Mobile to desktop':'मोबाइल से डेस्कटॉप तक','Reliable Support':'विश्वसनीय सहायता','Beyond the launch':'लॉन्च के बाद भी',
-    '01 / THE ZENURA VISION':'01 / ज़ेनुरा का विज़न','02 / WHAT WE DO':'02 / हमारी सेवाएँ','03 / OUR APPROACH':'03 / हमारा तरीका',
+    '01 / THE ZENUORA VISION':'01 / ज़ेनुओरा का विज़न','02 / WHAT WE DO':'02 / हमारी सेवाएँ','03 / OUR APPROACH':'03 / हमारा तरीका',
     '04 / PORTFOLIO':'04 / पोर्टफोलियो','05 / SIMPLE ENGAGEMENT':'05 / आसान शुरुआत','04 / LET\'S BUILD SOMETHING':'06 / आइए कुछ नया बनाएँ',
     'Technology with':'तकनीक में','a spark.':'नई ऊर्जा।',
-    'ZENURA IGNITE TECHNOLOGIES turns ambitious ideas into thoughtful digital products. We bring design, technology and purpose together to help businesses move forward.':'ZENURA IGNITE TECHNOLOGIES नए विचारों को उपयोगी डिजिटल उत्पादों में बदलता है। हम डिज़ाइन, तकनीक और उद्देश्य को जोड़कर व्यवसायों को आगे बढ़ने में मदद करते हैं।',
+    'ZENUORA IGNITE TECHNOLOGIES turns ambitious ideas into thoughtful digital products. We bring design, technology and purpose together to help businesses move forward.':'ZENUORA IGNITE TECHNOLOGIES नए विचारों को उपयोगी डिजिटल उत्पादों में बदलता है। हम डिज़ाइन, तकनीक और उद्देश्य को जोड़कर व्यवसायों को आगे बढ़ने में मदद करते हैं।',
     'Built for the':'अगले कदम के लिए','next step.':'तैयार।','Digital products that look sharp, work smoothly and help your idea grow.':'ऐसे डिजिटल उत्पाद जो शानदार दिखें, सहजता से काम करें और आपके विचार को आगे बढ़ाएँ।',
     'Website Development':'वेबसाइट विकास','Fast, responsive and memorable websites for your brand.':'आपके ब्रांड के लिए तेज़, उत्तरदायी और यादगार वेबसाइटें।',
     'Mobile App Development':'मोबाइल ऐप विकास','Intuitive mobile experiences for Android and iOS.':'Android और iOS के लिए सरल मोबाइल अनुभव।',
@@ -24,7 +24,7 @@
     'Ideas made':'विचारों को','tangible.':'साकार रूप।',
     'Explore the kinds of digital experiences we can create for your business. These are concept showcases, not claimed client projects.':'देखें कि हम आपके व्यवसाय के लिए किस तरह के डिजिटल अनुभव बना सकते हैं। ये केवल कॉन्सेप्ट नमूने हैं, वास्तविक क्लाइंट प्रोजेक्ट नहीं।',
     'YOUR BRAND':'आपका ब्रांड','Commerce':'व्यापार','reimagined.':'नए अंदाज़ में।','SHOP • DISCOVER • GROW':'खरीदें • खोजें • आगे बढ़ें',
-    'ZENURA APP':'ज़ेनुरा ऐप','Everything':'सब कुछ','in one place.':'एक ही जगह।','INSIGHT / 01':'जानकारी / 01','Make data':'डेटा को','work for you.':'अपने काम में लाएँ।',
+    'ZENUORA APP':'ज़ेनुओरा ऐप','Everything':'सब कुछ','in one place.':'एक ही जगह।','INSIGHT / 01':'जानकारी / 01','Make data':'डेटा को','work for you.':'अपने काम में लाएँ।',
     '01 / CONCEPT SHOWCASE':'01 / कॉन्सेप्ट नमूना','02 / CONCEPT SHOWCASE':'02 / कॉन्सेप्ट नमूना','03 / CONCEPT SHOWCASE':'03 / कॉन्सेप्ट नमूना',
     'E-commerce Experience':'ई-कॉमर्स अनुभव','A clean storefront concept built for product discovery and conversion.':'उत्पाद खोज और बिक्री को ध्यान में रखकर बनाया गया स्टोरफ्रंट कॉन्सेप्ट।',
     'Mobile App Interface':'मोबाइल ऐप इंटरफेस','A focused mobile experience with simple navigation and useful features.':'सरल नेविगेशन और उपयोगी सुविधाओं वाला मोबाइल अनुभव।',
