@@ -57,3 +57,7 @@ html.zenura-light-mode body.corporate-site .product-link[data-live-demo]{color:#
 
 /* Real E-CART screenshots, portrait aspect ratio. */
 body.corporate-site .ecart-real-art{height:260px;min-height:260px;max-height:260px;flex:0 0 260px;padding:10px;display:grid;place-items:center;background:#142238!important}body.corporate-site .ecart-real-art>:not(.ecart-real-home){display:none}body.corporate-site .ecart-real-art:after{display:none}body.corporate-site .ecart-real-home{height:100%;width:100%;object-fit:contain;position:absolute;inset:0;padding:8px}body.corporate-site [data-static-product="zenuora-ecart"] [hidden]{display:none!important}.ecart-real-note{font-size:11px!important;color:var(--corp-muted)!important}.ecart-screenshot-gallery{margin:10px 0;border:1px solid var(--corp-line);border-radius:8px;padding:10px}.ecart-screenshot-gallery summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--corp-accent)}.ecart-screenshot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.ecart-screenshot-grid figure{margin:0;min-width:0}.ecart-screenshot-grid img{display:block;width:100%;height:auto;border-radius:6px}.ecart-screenshot-grid figcaption{font-size:10px;color:var(--corp-muted);padding-top:4px}
+
+/* Honor native hidden state even when legacy sidebar rules force display:flex. */
+body.corporate-site>nav#nav .sidebar-content>a[hidden]{display:none!important}
+body.corporate-site .product-art.ecart-real-art{height:260px;min-height:260px;max-height:260px;flex-basis:260px}
