@@ -2,10 +2,10 @@ name: Corporate website browser smoke tests
 on:
   push:
     branches: [main, 'upgrade/corporate-portfolio-*']
-    paths: ['index.html', 'our-products.html', 'corporate-site.css', 'ecart-screenshots.js', 'assets/product-samples/**', '.github/workflows/corporate-browser.yml']
+    paths: ['*.html', 'corporate-site.css', 'corporate-navigation.js', 'solutions-catalogue.js', 'commercial-models.js', 'assets/product-samples/**', '.github/workflows/corporate-browser.yml']
   pull_request:
     branches: [main]
-    paths: ['index.html', 'our-products.html', 'corporate-site.css', 'ecart-screenshots.js', 'assets/product-samples/**', '.github/workflows/corporate-browser.yml']
+    paths: ['*.html', 'corporate-site.css', 'corporate-navigation.js', 'solutions-catalogue.js', 'commercial-models.js', 'assets/product-samples/**', '.github/workflows/corporate-browser.yml']
 permissions:
   contents: read
 jobs:
@@ -33,6 +33,21 @@ jobs:
                   page = browser.new_page(viewport={"width": width, "height": height})
                   page.route("**/*", lambda route: route.continue_() if route.request.url.startswith("http://127.0.0.1:8765/") else route.abort())
                   page.goto("http://127.0.0.1:8765/index.html")
+                  assert page.locator(".corp-hero-prices").inner_text().find("₹6,999") >= 0
+                  assert page.locator("main #services").count() == 0
+                  assert page.locator("main #products").count() == 0
+                  for name, target, section in [("Services","services.html","services"),("Products","products.html","products"),("Portfolio","portfolio.html","portfolio"),("Pricing","pricing.html","pricing"),("Contact","contact.html","contact")]:
+                      page.goto("http://127.0.0.1:8765/index.html")
+                      page.locator(".quick-nav").get_by_role("link",name=name,exact=True).click()
+                      expect(page).to_have_url("http://127.0.0.1:8765/"+target)
+                      expect(page.locator("main #"+section)).to_be_visible()
+                      page.go_back()
+                      expect(page).to_have_url("http://127.0.0.1:8765/index.html")
+                  for target, section in [("about.html","about"),("approach.html","work"),("engagement.html","engagement"),("maintenance.html","maintenance"),("our-products.html","solutions")]:
+                      page.goto("http://127.0.0.1:8765/"+target)
+                      expect(page.locator("main #"+section)).to_be_visible()
+                  page.goto("http://127.0.0.1:8765/index.html#products")
+                  expect(page).to_have_url("http://127.0.0.1:8765/products.html")
                   card = page.locator('[data-static-product="zenuora-ecart"]')
                   expect(card.locator(".ecart-direct-gallery")).to_be_visible()
                   assert card.locator("details").count() == 0
@@ -42,8 +57,8 @@ jobs:
                       assert img.evaluate("(im) => im.complete && im.naturalWidth > 0 && im.naturalHeight > 0")
                   assert card.locator(".ecart-screenshot-grid img").count() == 3
                   assert card.locator("[data-live-demo]").get_attribute("href") == "https://zenuora-ecart-demo.sharerohit111.workers.dev/"
-                  assert page.locator(".corp-hero-prices").inner_text().find("₹6,999") >= 0
-                  assert page.locator("#products").bounding_box()["y"] < page.locator("#services").bounding_box()["y"]
+                  assert page.locator("main #services").count() == 0
+                  assert page.locator('[data-static-product="mega-kirana"]').count() == 0
                   page.evaluate("window.scrollTo(0,0)")
                   page.locator("#menu").click()
                   expect(page.locator("#nav")).to_have_class("open")
@@ -53,6 +68,10 @@ jobs:
                   expect(page.locator("#solutions")).to_be_visible()
                   page.locator("#menu").click()
                   expect(page.locator("#admin-nav-link")).to_be_hidden()
+                  page.locator("#sidebar-close").click()
+                  page.goto("http://127.0.0.1:8765/contact.html?interest=Test%20enquiry&type=Custom%20Software")
+                  expect(page.locator("textarea[name=message]")).to_have_value("Test enquiry")
+                  expect(page.locator("select[name=projectType]")).to_have_value("Custom Software")
                   page.close()
                   print(f"PASS: {width}x{height} — portfolio, three directly visible image loads, gallery, link, prices, navigation and catalogue")
               browser.close()
