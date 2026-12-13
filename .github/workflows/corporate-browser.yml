@@ -34,15 +34,13 @@ jobs:
                   page.route("**/*", lambda route: route.continue_() if route.request.url.startswith("http://127.0.0.1:8765/") else route.abort())
                   page.goto("http://127.0.0.1:8765/index.html")
                   card = page.locator('[data-static-product="zenuora-ecart"]')
-                  expect(card.locator(".ecart-real-home")).to_be_visible()
-                  expect(card.locator(".ecart-real-note")).to_be_visible()
-                  expect(card.locator(".corp-media-note")).to_be_hidden()
-                  expect(card.locator(".ecart-screenshot-gallery")).to_be_visible()
-                  card.locator("summary").click()
+                  expect(card.locator(".ecart-direct-gallery")).to_be_visible()
+                  assert card.locator("details").count() == 0
+                  assert card.locator('img[src*="ecart-home.webp"]').count() == 0
                   for img in card.locator(".ecart-screenshot-grid img").all():
                       expect(img).to_be_visible()
                       assert img.evaluate("(im) => im.complete && im.naturalWidth > 0 && im.naturalHeight > 0")
-                  assert card.locator(".ecart-screenshot-grid img").count() == 4
+                  assert card.locator(".ecart-screenshot-grid img").count() == 3
                   assert card.locator("[data-live-demo]").get_attribute("href") == "https://zenuora-ecart-demo.sharerohit111.workers.dev/"
                   assert page.locator(".corp-hero-prices").inner_text().find("₹6,999") >= 0
                   assert page.locator("#products").bounding_box()["y"] < page.locator("#services").bounding_box()["y"]
@@ -56,6 +54,6 @@ jobs:
                   page.locator("#menu").click()
                   expect(page.locator("#admin-nav-link")).to_be_hidden()
                   page.close()
-                  print(f"PASS: {width}x{height} — portfolio, four image loads, gallery, link, prices, navigation and catalogue")
+                  print(f"PASS: {width}x{height} — portfolio, three directly visible image loads, gallery, link, prices, navigation and catalogue")
               browser.close()
           PY

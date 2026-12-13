@@ -61,3 +61,12 @@ body.corporate-site .ecart-real-art{height:260px;min-height:260px;max-height:260
 /* Honor native hidden state even when legacy sidebar rules force display:flex. */
 body.corporate-site>nav#nav .sidebar-content>a[hidden]{display:none!important}
 body.corporate-site .product-art.ecart-real-art{height:260px;min-height:260px;max-height:260px;flex-basis:260px}
+
+/* All three approved E-CART screenshots are visible without opening a drawer. */
+body.corporate-site .ecart-direct-gallery{margin:0;padding:12px;border:0;border-bottom:1px solid var(--corp-line);border-radius:0;background:#142238}
+body.corporate-site .ecart-direct-gallery .ecart-screenshot-grid{margin:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+body.corporate-site .ecart-direct-gallery figure:first-child{grid-column:1/-1}
+body.corporate-site .ecart-direct-gallery a{display:block;border:1px solid #7186a1;border-radius:7px;overflow:hidden;background:#f5f7ff}
+body.corporate-site .ecart-direct-gallery img{width:100%;height:auto;object-fit:contain;max-height:340px;margin:auto}
+body.corporate-site .ecart-direct-gallery figcaption{color:#e3eaf4;text-align:center;font-size:11px;line-height:1.4;padding:5px 2px 0}
+body.corporate-site .ecart-direct-gallery figure:not(:first-child) img{max-height:245px}
