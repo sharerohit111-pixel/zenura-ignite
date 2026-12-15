@@ -27,7 +27,7 @@ BEGIN
     'abababab-abab-4bab-8bab-abababababab',repeat('a',64),
     'abababab-0000-4000-8000-000000000001',repeat('b',64),
     'NSE_FO|SHORT_CE_TEST','SHORT_CE_TEST','NSE','NSE_FO','CE',
-    current_date+5,25000,25,2,'SELL',10000,200000,1000,v_now,v_now
+    current_date+5,25000,25,2,'SELL',10000,200000,1000,v_now,v_now,'D'
   );
   IF (v_result->>'cash_paise')::bigint<>100499000
      OR (v_result->>'reserved_margin_paise')::bigint<>200000
@@ -41,7 +41,7 @@ BEGIN
     'abababab-abab-4bab-8bab-abababababab',repeat('a',64),
     'abababab-0000-4000-8000-000000000001',repeat('b',64),
     'NSE_FO|SHORT_CE_TEST','SHORT_CE_TEST','NSE','NSE_FO','CE',
-    current_date+5,25000,25,2,'SELL',10000,200000,1000,v_now,v_now
+    current_date+5,25000,25,2,'SELL',10000,200000,1000,v_now,v_now,'D'
   );
   IF (v_result->>'idempotent_replay')::boolean IS NOT TRUE
      OR (v_result->>'cash_paise')::bigint<>100499000 THEN
@@ -56,7 +56,7 @@ BEGIN
       'abababab-abab-4bab-8bab-abababababab',repeat('a',64),
       'abababab-0000-4000-8000-000000000001',repeat('c',64),
       'NSE_FO|SHORT_CE_TEST','SHORT_CE_TEST','NSE','NSE_FO','CE',
-      current_date+5,25000,25,2,'SELL',10000,200000,1000,v_now,v_now
+      current_date+5,25000,25,2,'SELL',10000,200000,1000,v_now,v_now,'D'
     );
   EXCEPTION WHEN SQLSTATE '23505' THEN v_rejected:=true;
   END;
@@ -68,7 +68,7 @@ BEGIN
     'abababab-abab-4bab-8bab-abababababab',repeat('d',64),
     'abababab-0000-4000-8000-000000000002',repeat('e',64),
     'NSE_FO|SHORT_CE_TEST','SHORT_CE_TEST','NSE','NSE_FO','CE',
-    current_date+5,25000,25,1,'BUY',8000,0,500,v_now,v_now
+    current_date+5,25000,25,1,'BUY',8000,0,500,v_now,v_now,'D'
   );
   SELECT short_quantity,reserved_margin_paise,average_entry_price_paise,entry_charges_paise,realized_pnl_paise
     INTO v_qty,v_margin,v_avg,v_entry_charges,v_order_realized
@@ -95,7 +95,7 @@ BEGIN
       'abababab-abab-4bab-8bab-abababababab',repeat('f',64),
       'abababab-0000-4000-8000-000000000003',repeat('1',64),
       'NSE_FO|SHORT_CE_TEST','SHORT_CE_TEST','NSE','NSE_FO','CE',
-      current_date+5,25000,25,2,'BUY',9000,0,500,v_now,v_now
+      current_date+5,25000,25,2,'BUY',9000,0,500,v_now,v_now,'D'
     );
   EXCEPTION WHEN SQLSTATE '23514' THEN v_rejected:=true;
   END;
@@ -114,7 +114,7 @@ BEGIN
     'abababab-abab-4bab-8bab-abababababab',repeat('2',64),
     'abababab-0000-4000-8000-000000000004',repeat('3',64),
     'NSE_FO|SHORT_CE_TEST','SHORT_CE_TEST','NSE','NSE_FO','CE',
-    current_date+5,25000,25,1,'BUY',9000,0,500,v_now,v_now
+    current_date+5,25000,25,1,'BUY',9000,0,500,v_now,v_now,'D'
   );
   IF EXISTS(SELECT 1 FROM public.paper_short_option_positions
        WHERE user_id='abababab-abab-4bab-8bab-abababababab'
@@ -136,7 +136,7 @@ BEGIN
       'abababab-abab-4bab-8bab-abababababab',repeat('4',64),
       'abababab-0000-4000-8000-000000000005',repeat('5',64),
       'NSE_FO|SHORT_MARGIN_FAIL','SHORT_MARGIN_FAIL','NSE','NSE_FO','PE',
-      current_date+5,25000,25,1,'SELL',10000,0,1000,v_now,v_now
+      current_date+5,25000,25,1,'SELL',10000,0,1000,v_now,v_now,'D'
     );
   EXCEPTION WHEN SQLSTATE '22023' THEN v_rejected:=true;
   END;
@@ -164,6 +164,74 @@ BEGIN
      OR v_order_realized<>73000 OR v_order_charges<>2000 THEN
     RAISE EXCEPTION 'Short option sub-ledger reconciliation failed: account margin %, position margin %, account P&L %, order P&L %, cash %, charges %',
       v_account_margin,v_position_margin,v_account_realized,v_order_realized,v_cash,v_order_charges;
+  END IF;
+
+  -- Reopen the same CE contract as Intraday after the Delivery position was fully closed.
+  v_now:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  v_result:=public.execute_paper_short_option_market_order(
+    'abababab-abab-4bab-8bab-abababababab',repeat('6',64),
+    'abababab-0000-4000-8000-000000000006',repeat('7',64),
+    'NSE_FO|SHORT_CE_TEST','SHORT_CE_TEST','NSE','NSE_FO','CE',
+    current_date+5,25000,25,1,'SELL',10000,150000,100,v_now,v_now,'I'
+  );
+  IF (v_result#>>'{order,product}')<>'I'
+     OR (SELECT product FROM public.paper_short_option_positions
+          WHERE user_id='abababab-abab-4bab-8bab-abababababab'
+            AND instrument_key='NSE_FO|SHORT_CE_TEST')<>'I'
+     OR (SELECT product FROM public.paper_short_option_orders WHERE order_id=repeat('6',64))<>'I' THEN
+    RAISE EXCEPTION 'Intraday product was not persisted on the short position and order';
+  END IF;
+
+  -- A different product cannot add to or close the active Intraday position.
+  v_rejected:=false;
+  v_now:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  BEGIN
+    PERFORM public.execute_paper_short_option_market_order(
+      'abababab-abab-4bab-8bab-abababababab',repeat('8',64),
+      'abababab-0000-4000-8000-000000000007',repeat('9',64),
+      'NSE_FO|SHORT_CE_TEST','SHORT_CE_TEST','NSE','NSE_FO','CE',
+      current_date+5,25000,25,1,'BUY',9000,0,100,v_now,v_now,'D'
+    );
+  EXCEPTION WHEN SQLSTATE '23514' THEN v_rejected:=true;
+  END;
+  IF NOT v_rejected
+     OR EXISTS(SELECT 1 FROM public.paper_short_option_orders WHERE order_id=repeat('8',64))
+     OR (SELECT product FROM public.paper_short_option_positions
+          WHERE user_id='abababab-abab-4bab-8bab-abababababab'
+            AND instrument_key='NSE_FO|SHORT_CE_TEST')<>'I' THEN
+    RAISE EXCEPTION 'A Delivery close was accepted against an Intraday short position';
+  END IF;
+
+  -- Historical Delivery retry remains replayable and must not relabel the newer Intraday position.
+  v_now:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  v_result:=public.execute_paper_short_option_market_order(
+    'abababab-abab-4bab-8bab-abababababab',repeat('a',64),
+    'abababab-0000-4000-8000-000000000001',repeat('b',64),
+    'NSE_FO|SHORT_CE_TEST','SHORT_CE_TEST','NSE','NSE_FO','CE',
+    current_date+5,25000,25,2,'SELL',10000,200000,1000,v_now,v_now,'D'
+  );
+  IF (v_result->>'idempotent_replay')::boolean IS NOT TRUE
+     OR (v_result#>>'{order,product}')<>'D'
+     OR (SELECT product FROM public.paper_short_option_positions
+          WHERE user_id='abababab-abab-4bab-8bab-abababababab'
+            AND instrument_key='NSE_FO|SHORT_CE_TEST')<>'I' THEN
+    RAISE EXCEPTION 'Historical Delivery replay changed or blocked the newer Intraday position';
+  END IF;
+
+  -- Close the Intraday position with the matching product.
+  v_now:=floor(extract(epoch from clock_timestamp())*1000)::bigint;
+  v_result:=public.execute_paper_short_option_market_order(
+    'abababab-abab-4bab-8bab-abababababab',repeat('c',64),
+    'abababab-0000-4000-8000-000000000008',repeat('d',64),
+    'NSE_FO|SHORT_CE_TEST','SHORT_CE_TEST','NSE','NSE_FO','CE',
+    current_date+5,25000,25,1,'BUY',9000,0,100,v_now,v_now,'I'
+  );
+  IF (v_result#>>'{order,product}')<>'I'
+     OR EXISTS(SELECT 1 FROM public.paper_short_option_positions
+          WHERE user_id='abababab-abab-4bab-8bab-abababababab'
+            AND instrument_key='NSE_FO|SHORT_CE_TEST')
+     OR (SELECT product FROM public.paper_short_option_orders WHERE order_id=repeat('c',64))<>'I' THEN
+    RAISE EXCEPTION 'Matching Intraday BUY-to-close did not settle the position';
   END IF;
 END;
 $short_option_accounting$;

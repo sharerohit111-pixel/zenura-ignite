@@ -123,7 +123,7 @@
   }
   async function loadContracts(){
     if(!selectedUnderlying)return;
-    const request=++contractSeq,key=selectedUnderlying.instrument_key;
+    const request=++contractSeq,key=selectedUnderlying.instrument_key,preferredExpiry=expiry.value;
     try{
       const params=new URLSearchParams({instrument_key:key});
       const data=await api("/option-contracts?"+params.toString());
@@ -136,14 +136,17 @@
       });
       expiry.disabled=!data.expiries?.length;refresh.disabled=!data.expiries?.length;
       if(!data.expiries?.length){
+        // Keep retry available even when the provider temporarily returns no contracts.
+        refresh.disabled=false;
         const option=document.createElement("option");option.value="";option.textContent="No expiry available for this underlying";expiry.append(option);
         clearChain("No upcoming option contracts were returned for this underlying.");
-        setStatus("No option expiry is available for this instrument. Choose a main index or an F&O-eligible stock.","error");return;
+        setFeed("UNAVAILABLE","error");
+        setStatus("Upstox returned no active CE/PE contracts for "+(selectedUnderlying?.trading_symbol||selectedUnderlying?.name||key)+". Retry contract refresh or choose another expiry.","error");return;
       }
-      expiry.value=data.expiries[0];
+      expiry.value=data.expiries.includes(preferredExpiry)?preferredExpiry:data.expiries[0];
       setStatus(contracts.length+" verified CE/PE contracts · "+data.expiries.length+" expiry dates available.");
       await loadChain();
-    }catch(error){if(request===contractSeq&&selectedUnderlying?.instrument_key===key){clearChain(error.message);setStatus(error.message,"error");setFeed("UNAVAILABLE","error");}}
+    }catch(error){if(request===contractSeq&&selectedUnderlying?.instrument_key===key){refresh.disabled=false;clearChain(error.message);setStatus(error.message,"error");setFeed("UNAVAILABLE","error");}}
   }
   function optionFields(contract){
     return {market:contract?.market_data||{},greeks:contract?.option_greeks||{}};
@@ -236,6 +239,7 @@
     $("oc-quick-lot").textContent=number(contract.lot_size,0);
     $("oc-order-status").textContent="Selected verified "+type+" contract. BUY opens a virtual long position; SELL can close existing long quantity.";
     $("oc-buy").disabled=false;$("oc-sell").disabled=false;
+    $("oc-short-buy").disabled=false;$("oc-short-sell").disabled=false;
     renderChain();
     panel.scrollIntoView({behavior:"smooth",block:"nearest"});
   }
@@ -288,7 +292,7 @@
     const idempotencyKey=pending?.idempotencyKey||window.crypto.randomUUID();
     if(!window.confirm(side+" "+lots+" lot(s) of "+(contract.trading_symbol||contract.instrument_key)+" as a PAPER MARKET order? No real broker order will be sent."))return;
     if(!pending){try{sessionStorage.setItem(pendingStorageKey,JSON.stringify({fingerprint,idempotencyKey}));}catch(_){$("oc-order-status").textContent="Session storage unavailable. No order was sent.";return;}}
-    orderBusy=true;$("oc-buy").disabled=true;$("oc-sell").disabled=true;$("oc-order-status").textContent="Checking fresh Upstox quote and processing simulated order…";
+    orderBusy=true;["oc-buy","oc-sell","oc-short-buy","oc-short-sell"].forEach(id=>$(id).disabled=true);$("oc-order-status").textContent="Checking fresh Upstox quote and processing simulated order…";
     try{
       const auth=await authHeaders();
       const response=await fetch(gateway+"/paper/derivative/orders",{method:"POST",headers:{...auth.headers,"Content-Type":"application/json"},body:JSON.stringify({instrument_key:selectedOption.key,side,lots,idempotency_key:idempotencyKey})});
@@ -300,17 +304,76 @@
       $("oc-order-status").dataset.state="success";
       $("oc-order-status").textContent="SIMULATED "+side+" FILLED · "+(data.tradingSymbol||contract.trading_symbol)+" · "+number(data.quantity,0)+" units · "+money(data.executionPricePaise/100)+" · Paper only.";
     }catch(error){$("oc-order-status").dataset.state="error";$("oc-order-status").textContent=error.message||"Paper order failed.";}
-    finally{orderBusy=false;$("oc-buy").disabled=!selectedOption;$("oc-sell").disabled=!selectedOption;}
+    finally{orderBusy=false;["oc-buy","oc-sell","oc-short-buy","oc-short-sell"].forEach(id=>$(id).disabled=!selectedOption);}
+  }
+  async function submitShortMarketOrder(side){
+    if(orderBusy||!selectedOption)return;
+    if(!authReady()){setStatus("Sign in and connect Upstox before submitting a Short Options order.","error");return;}
+    if(!["BUY","SELL"].includes(side))return;
+    const lots=Number($("oc-order-lots").value),contract=selectedOption.contract,uid=connector().getUserId();
+    const product=$("oc-short-product").value==="I"?"I":"D";
+    if(!Number.isSafeInteger(lots)||lots<1||lots>10000){$("oc-order-status").textContent="Enter a whole number of lots from 1 to 10,000.";return;}
+    if(!window.crypto?.randomUUID){$("oc-order-status").textContent="Secure order ID generation is unavailable. No order was sent.";return;}
+    const fingerprint=[uid,"SHORT",selectedOption.key,side,lots,product].join("|");
+    const shortPendingKey=pendingStorageKey+":short:"+uid;
+    const legacyShortPendingKey=pendingStorageKey+":short";
+    let pending=null;
+    try{
+      const scoped=sessionStorage.getItem(shortPendingKey);
+      if(scoped)pending=JSON.parse(scoped);
+      else{
+        const legacy=sessionStorage.getItem(legacyShortPendingKey);
+        const legacyPending=legacy?JSON.parse(legacy):null;
+        if(legacyPending?.fingerprint?.startsWith(uid+"|")){
+          pending=legacyPending;
+          sessionStorage.setItem(shortPendingKey,JSON.stringify(pending));
+          sessionStorage.removeItem(legacyShortPendingKey);
+        }
+      }
+    }catch(_){}
+    if(pending&&pending.fingerprint!==fingerprint){$("oc-order-status").textContent="A previous Short Options response is uncertain. Retry that same contract, side, lots and product first.";return;}
+    const idempotencyKey=pending?.idempotencyKey||window.crypto.randomUUID();
+    const action=side==="SELL"?"SELL TO OPEN SHORT":"BUY TO CLOSE SHORT";
+    if(!window.confirm(action+" · "+lots+" lot(s) of "+(contract.trading_symbol||contract.instrument_key)+" as a PAPER MARKET order? BUY only closes an existing short; SELL opens/increases a short. No real broker order will be sent."))return;
+    if(!pending){try{sessionStorage.setItem(shortPendingKey,JSON.stringify({fingerprint,idempotencyKey}));}catch(_){$("oc-order-status").textContent="Session storage unavailable. No order was sent.";return;}}
+    orderBusy=true;
+    ["oc-buy","oc-sell","oc-short-buy","oc-short-sell"].forEach(id=>$(id).disabled=true);
+    $("oc-order-status").dataset.state="info";
+    $("oc-order-status").textContent="Verifying fresh Upstox quote"+(side==="SELL"?" and opening margin":"")+" before simulated Short Options settlement…";
+    try{
+      const auth=await authHeaders();
+      const response=await fetch(gateway+"/paper/derivative/short-market-orders",{
+        method:"POST",
+        headers:{...auth.headers,"Content-Type":"application/json"},
+        body:JSON.stringify({instrument_key:selectedOption.key,side,lots,product,idempotency_key:idempotencyKey})
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok){if(response.status>=400&&response.status<500)sessionStorage.removeItem(shortPendingKey);throw new Error(data.error||"Short Options MARKET order rejected.");}
+      if(connector().getUserId()!==uid)throw new Error("Account changed while order was processing.");
+      if(typeof data.orderId!=="string"||!Number.isSafeInteger(data.quantity)||data.quantity<1||!Number.isSafeInteger(data.executionPricePaise)||data.executionPricePaise<1)
+        throw new Error("Short Options receipt could not be verified. Retry the same request to check its result.");
+      sessionStorage.removeItem(shortPendingKey);
+      window.dispatchEvent(new Event("zenura:paper-order-settled"));
+      $("oc-order-status").dataset.state="success";
+      $("oc-order-status").textContent="PAPER SHORT "+side+" "+(side==="SELL"?"OPENED":"CLOSED")+" · "+(data.tradingSymbol||contract.trading_symbol)+" · "+number(data.quantity,0)+" units · "+money(data.executionPricePaise/100)+" · "+(data.idempotentReplay?"Confirmed prior fill":"FILLED")+" · Margin "+money((side==="SELL"?(data.marginAddedPaise||0):(data.marginReleasedPaise||0))/100)+" · Simulation only.";
+    }catch(error){$("oc-order-status").dataset.state="error";$("oc-order-status").textContent=error.message||"Short Options MARKET order failed.";}
+    finally{
+      orderBusy=false;
+      $("oc-buy").disabled=!selectedOption;$("oc-sell").disabled=!selectedOption;
+      $("oc-short-buy").disabled=!selectedOption;$("oc-short-sell").disabled=!selectedOption;
+    }
   }
   searchButton.addEventListener("click",()=>searchUnderlying(query.value));
   query.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();searchUnderlying(query.value);}});
   root.querySelectorAll("[data-oc-symbol]").forEach(button=>button.addEventListener("click",()=>{query.value=button.dataset.ocSymbol;searchUnderlying(query.value);}));
   expiry.addEventListener("change",()=>{selectedOption=null;$("oc-quick-actions").hidden=true;loadChain();});
   range.addEventListener("change",renderChain);display.addEventListener("change",renderChain);
-  refresh.addEventListener("click",()=>loadChain());
+  refresh.addEventListener("click",()=>{if(selectedUnderlying)loadContracts();});
   $("oc-quick-close").addEventListener("click",()=>{$("oc-quick-actions").hidden=true;selectedOption=null;renderChain();});
   $("oc-buy").addEventListener("click",()=>submitPaperOrder("BUY"));
   $("oc-sell").addEventListener("click",()=>submitPaperOrder("SELL"));
+  $("oc-short-buy").addEventListener("click",()=>submitShortMarketOrder("BUY"));
+  $("oc-short-sell").addEventListener("click",()=>submitShortMarketOrder("SELL"));
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&selectedUnderlying&&expiry.value)loadChain({silent:true});});
   startAutoRefresh();
   if(!gateway)setStatus("Market gateway URL is not configured.","error");

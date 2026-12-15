@@ -22,7 +22,7 @@ function nextDailyRefreshAt(nowMs) {
   return nowMs < today0830Utc ? today0830Utc : today0830Utc + 86400000;
 }
 
-function buildRegistrySnapshots(upstox, fyers) {
+function buildRegistrySnapshots(upstox, fyers, angelOne = null) {
   const snapshots = [];
   const addGroups = (snapshot) => {
     const groups = new Map();
@@ -49,6 +49,7 @@ function buildRegistrySnapshots(upstox, fyers) {
   };
   addGroups(upstox);
   addGroups(fyers);
+  if (angelOne) addGroups(angelOne);
   if (!snapshots.some(x => x.providerId === "upstox") ||
       !snapshots.some(x => x.providerId === "fyers")) {
     throw Object.assign(new Error("Both Upstox and FYERS attested masters are required for an atomic runtime registry refresh."), {
@@ -64,6 +65,7 @@ function createInstrumentMasterRuntimeRegistry({
   attestor,
   upstoxLoader = downloadAndIngestUpstoxInstrumentMaster,
   fyersLoader = downloadAndIngestFyersInstrumentMasters,
+  angelOneLoader = null,
 } = {}) {
   if (typeof now !== "function" || typeof upstoxLoader !== "function" ||
       typeof fyersLoader !== "function") throw new TypeError("Instrument registry dependencies are invalid.");
@@ -75,6 +77,7 @@ function createInstrumentMasterRuntimeRegistry({
   let resolver = null;
   let updatedAtMs = null;
   let lastErrorCode = null;
+  let angelOneLastErrorCode = null;
   let refreshing = null;
 
   async function refresh() {
@@ -95,7 +98,21 @@ function createInstrumentMasterRuntimeRegistry({
           ingestionId: ingestionId + ":fyers", lookupAll, now,
         }),
       ]);
-      const nextRegistry = buildRegistrySnapshots(upstox, fyers);
+      let angelOne = null;
+      angelOneLastErrorCode = null;
+      if (typeof angelOneLoader === "function") {
+        try {
+          angelOne = await angelOneLoader({
+            attestor: sourceAttestor, sourceVersion, sourceDate,
+            ingestionId: ingestionId + ":angel_one", lookupAll, now,
+            referenceSnapshots: [upstox, fyers],
+          });
+        } catch (error) {
+          // Angel One is optional: never block the required core providers.
+          angelOneLastErrorCode = error?.code || "angel_one_optional_refresh_failed";
+        }
+      }
+      const nextRegistry = buildRegistrySnapshots(upstox, fyers, angelOne);
       const nextResolver = createUnifiedInstrumentResolver({ registry: nextRegistry, now });
       // Swap the whole registry atomically; a failed provider refresh never
       // replaces the last-known-good snapshot with a partial provider master.
@@ -125,6 +142,7 @@ function createInstrumentMasterRuntimeRegistry({
       snapshotCount: registry.length,
       resolver: resolver ? resolver.getStatus() : null,
       lastErrorCode,
+      angelOneLastErrorCode,
     });
   }
 

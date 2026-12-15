@@ -1,6 +1,7 @@
 "use strict";
 
 const { normalizeMarketDataSnapshot } = require("./market-data-provider-contract");
+const { isEncryptedTokenEnvelope } = require("./upstox-token-crypto");
 
 const MAX_INSTRUMENTS = 500;
 const BROKER_CONNECTION_NAMES = Object.freeze({
@@ -33,11 +34,16 @@ function createUserBrokerSessionEntitlementResolver({ serviceDb, env = process.e
     const expiry = data.token_expires_at ?? data.expires_at ?? data.expiresAtMs;
     const expiryMs = typeof expiry === "number" ? expiry :
       (typeof expiry === "string" ? Date.parse(expiry) : NaN);
-    const hasEncryptedSession = [
-      data.token_ciphertext, data.encrypted_access_token,
-      data.encrypted_session, data.session_ciphertext,
-    ].some((value) => value && (typeof value === "string" ||
-      (typeof value === "object" && Object.keys(value).length > 0)));
+    // Broker OAuth/session routers persist the encrypted credential in
+    // access_token_ciphertext. Accept that canonical column as well as the
+    // legacy aliases used by older connection records.
+    const hasCanonicalCiphertext = data.access_token_ciphertext !== undefined && data.access_token_ciphertext !== null;
+    const hasEncryptedSession = hasCanonicalCiphertext
+      ? isEncryptedTokenEnvelope(data.access_token_ciphertext)
+      : [
+        data.token_ciphertext, data.encrypted_access_token,
+        data.encrypted_session, data.session_ciphertext,
+      ].some((value) => typeof value === "string" ? value.trim().length > 0 : isEncryptedTokenEnvelope(value));
     if (status !== "connected" || !Number.isFinite(expiryMs) ||
         expiryMs <= clock() || !hasEncryptedSession) return null;
 

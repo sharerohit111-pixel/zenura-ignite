@@ -3,16 +3,20 @@
 const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster } = require("./instrument-master-download");
 const {
   downloadApprovedUpstoxInstrumentMasterArtifact,
+  downloadApprovedAngelOneInstrumentMasterArtifact,
   downloadApprovedFyersInstrumentMasterArtifact,
 } = require("./instrument-master-download");
-const { parseUpstoxInstrumentMaster } = require("./instrument-master-provider-parsers");
+const { parseUpstoxInstrumentMaster, parseAngelOneInstrumentMaster } = require("./instrument-master-provider-parsers");
 const {
   normalizeUpstoxInstrumentMaster,
   normalizeFyersInstrument,
   buildProviderUnderlyingIndex,
+  buildProviderIndexIndex,
+  buildAngelOneReferenceIndexes,
+  normalizeAngelOneInstrument,
 } = require("./instrument-master-provider-normalizers");
 const { parseFyersInstrumentMaster } = require("./instrument-master-provider-parsers");
-const { FYERS_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
+const { FYERS_INSTRUMENT_MASTER_URLS, ANGEL_ONE_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
 
 const FYERS_SUPPORTED_MASTER_SOURCES = Object.freeze({
   nseEquity: "https://public.fyers.in/sym_details/NSE_CM_sym_master.json",
@@ -168,25 +172,28 @@ async function ingestCapturedFyersInstrumentMasterArtifacts({
 
   const cashResults = await Promise.all([
     ingestOne("nseEquity", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => row.segment === "NSE_EQ" && row.isin && row.instrumentType === "0")
+      .filter(row => (row.segment === "NSE_EQ" && row.isin && row.instrumentType === "0") || (row.segment === "NSE_INDEX" && row.instrumentType === "10"))
       .map(row => normalizeFyersInstrument(row))),
     ingestOne("bseEquity", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => row.segment === "BSE_EQ" && row.isin && row.instrumentType === "0")
+      .filter(row => (row.segment === "BSE_EQ" && row.isin && row.instrumentType === "0") || (row.segment === "BSE_INDEX" && row.instrumentType === "10"))
       .map(row => normalizeFyersInstrument(row))),
   ]);
-  const canonicalEquities = cashResults.flatMap(result => result.instruments);
-  if (canonicalEquities.length === 0) {
-    fail("Attested FYERS cash masters contain no supported ISIN-backed NSE/BSE equities.");
+  const cashInstruments = cashResults.flatMap(result => result.instruments);
+  const canonicalEquities = cashInstruments.filter(item => item.instrumentType === "EQUITY");
+  const canonicalIndices = cashInstruments.filter(item => item.instrumentType === "INDEX");
+  if (canonicalEquities.length === 0 && canonicalIndices.length === 0) {
+    fail("Attested FYERS cash masters contain no supported NSE/BSE equity or index references.");
   }
   const underlyingByProviderKey = buildProviderUnderlyingIndex(canonicalEquities);
+  const indexByProviderKey = buildProviderIndexIndex(canonicalIndices);
 
   const derivativeResults = await Promise.all([
     ingestOne("nseDerivatives", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => row.segment === "NSE_FO" && underlyingByProviderKey.has(row.underlyingProviderKey))
-      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey }))),
+      .filter(row => row.segment === "NSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)))
+      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey,indexByProviderKey }))),
     ingestOne("bseDerivatives", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => row.segment === "BSE_FO" && underlyingByProviderKey.has(row.underlyingProviderKey))
-      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey }))),
+      .filter(row => row.segment === "BSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)))
+      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey,indexByProviderKey }))),
   ]);
 
   const instruments = [
@@ -241,8 +248,62 @@ async function downloadAndIngestFyersInstrumentMasters({
   });
 }
 
+
+/**
+ * Angel One has no ISIN in its scrip master. Its rows are therefore joined
+ * only against separately attested Upstox/FYERS cash equities. Ambiguous
+ * aliases and derivatives without a unique equity underlying are excluded.
+ */
+async function ingestCapturedAngelOneInstrumentMasterArtifact({
+ artifact,attestor,sourceVersion,sourceDate,ingestionId,referenceSnapshots,now=()=>Date.now(),
+}={}){
+ if(!Array.isArray(referenceSnapshots)||referenceSnapshots.length===0)
+  fail("Angel One ingestion requires separately attested canonical reference snapshots.");
+ const references=referenceSnapshots.flatMap(snapshot=>
+  snapshot?.instruments?.filter(item=>item?.instrumentType==="EQUITY")||[]);
+ const indexReferences=referenceSnapshots.flatMap(snapshot=>
+  snapshot?.instruments?.filter(item=>item?.instrumentType==="INDEX")||[]);
+ if(references.length===0&&indexReferences.length===0)fail("Angel One ingestion has no attested canonical equity or index references.");
+ const indexes=buildAngelOneReferenceIndexes(references,indexReferences);
+ return ingestCapturedInstrumentMasterArtifact({
+  artifact,attestor,providerId:"angel_one",sourceVersion,sourceDate,ingestionId,now,
+  normalizeInstruments:payload=>{
+   const parsed=parseAngelOneInstrumentMaster(payload);
+   const supported=parsed.filter(row=>["NSE_EQ","BSE_EQ","NSE_INDEX","BSE_INDEX","NSE_FO","BSE_FO"].includes(row.segment));
+   const normalized=[];
+   for(const row of supported){
+    try{
+     if(row.segment.endsWith("_EQ")||row.segment.endsWith("_INDEX"))normalized.push(normalizeAngelOneInstrument(row,indexes));
+     else{
+      normalized.push(normalizeAngelOneInstrument(row,indexes));
+     }
+    }catch(error){
+     if(error?.code==="instrument_master_provider_normalization_rejected")continue;
+     throw error;
+    }
+   }
+   return normalized;
+  },
+ });
+}
+
+async function downloadAndIngestAngelOneInstrumentMaster({
+ attestor,sourceVersion,sourceDate,ingestionId,referenceSnapshots,lookupAll,now=()=>Date.now(),
+ maxCompressedBytes,maxDecompressedBytes,timeoutMs,dnsTimeoutMs,
+}={}){
+ const sourceUrl=ANGEL_ONE_INSTRUMENT_MASTER_URLS[0];
+ const artifact=await downloadApprovedAngelOneInstrumentMasterArtifact(sourceUrl,{
+  lookupAll,now,maxCompressedBytes,maxDecompressedBytes,timeoutMs,dnsTimeoutMs
+ });
+ return ingestCapturedAngelOneInstrumentMasterArtifact({
+  artifact,attestor,sourceVersion,sourceDate,ingestionId,referenceSnapshots,now
+ });
+}
+
 module.exports = {
   ingestCapturedInstrumentMasterArtifact,
+  ingestCapturedAngelOneInstrumentMasterArtifact,
+  downloadAndIngestAngelOneInstrumentMaster,
   downloadAndIngestUpstoxInstrumentMaster,
   ingestCapturedFyersInstrumentMasterArtifacts,
   downloadAndIngestFyersInstrumentMasters,

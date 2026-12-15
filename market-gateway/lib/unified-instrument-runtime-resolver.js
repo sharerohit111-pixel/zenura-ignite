@@ -82,12 +82,20 @@ function createUnifiedInstrumentResolver({ registry, now = () => Date.now(), max
       providerId: providerId === "angel_one" ? "angelone" : providerId,
       providerMasterId: mapping.providerId,
       exchange: mapping.exchange,
+      segment: mapping.segment,
       instrumentId: mapping.instrumentId,
       [nativeField]: nativeValue,
       nativeInstrument: Object.freeze({
         [nativeField]: nativeValue,
         symbol: mapping.providerSymbol,
         providerInstrumentKey: mapping.providerInstrumentKey,
+        exchangeSegment: mapping.segment,
+        exchangeType: providerId === "angel_one"
+          ? (mapping.segment === "NSE_EQ" || mapping.segment === "NSE_INDEX" ? 1
+            : mapping.segment === "NSE_FO" ? 2
+            : mapping.segment === "BSE_EQ" || mapping.segment === "BSE_INDEX" ? 3
+            : mapping.segment === "BSE_FO" ? 4 : null)
+          : null,
       }),
       sourceSha256: mapping.sourceSha256,
       sourceDate: mapping.sourceDate,

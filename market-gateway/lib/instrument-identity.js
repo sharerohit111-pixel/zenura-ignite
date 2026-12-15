@@ -1,11 +1,13 @@
 "use strict";
 
+const { canonicalIndexCode } = require("./canonical-index-code");
+
 const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{10}$/;
 const PROVIDER_RE = /^[a-z][a-z0-9_-]{1,39}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SEGMENTS = Object.freeze({
-  NSE: new Set(["NSE_EQ", "NSE_FO"]),
-  BSE: new Set(["BSE_EQ", "BSE_FO"]),
+  NSE: new Set(["NSE_EQ", "NSE_FO", "NSE_INDEX"]),
+  BSE: new Set(["BSE_EQ", "BSE_FO", "BSE_INDEX"]),
 });
 
 function fail(message, code = "invalid_instrument_master") {
@@ -23,6 +25,11 @@ function validDate(value, label) {
 }
 function canonicalInstrumentId(record) {
   const exchange = record.exchange;
+  if (record.instrumentType === "INDEX") {
+    const code = canonicalIndexCode(exchange, record.indexCode);
+    if (!code || code !== record.indexCode || record.segment !== exchange + "_INDEX") fail("Index requires a verified exchange-scoped canonical index code.");
+    return "IDX:" + exchange + ":" + code;
+  }
   if (record.instrumentType === "EQUITY") {
     if (!ISIN_RE.test(record.isin || "")) fail("Equity instrument requires a valid ISIN.");
     return "EQ:" + exchange + ":" + record.isin;
@@ -45,19 +52,25 @@ function normalizeInstrumentRecord(input, { providerId, exchange } = {}) {
   const segment = requiredText(input.segment, "Instrument segment", 24).toUpperCase();
   if (!SEGMENTS[exchange].has(segment)) fail("Instrument segment does not belong to the declared exchange.");
   const instrumentType = requiredText(input.instrumentType, "Instrument type", 16).toUpperCase();
-  if (!["EQUITY", "FUTURE", "OPTION"].includes(instrumentType)) fail("Instrument type is unsupported.");
+  if (!["EQUITY", "FUTURE", "OPTION", "INDEX"].includes(instrumentType)) fail("Instrument type is unsupported.");
+  const expectedSegment = exchange + (instrumentType === "INDEX" ? "_INDEX" : instrumentType === "EQUITY" ? "_EQ" : "_FO");
+  if (segment !== expectedSegment) fail("Instrument type does not match its exchange segment.");
   const providerInstrumentKey = requiredText(input.providerInstrumentKey, "Provider instrument key", 160);
   const providerSymbol = requiredText(input.providerSymbol, "Provider symbol", 120);
   const symbol = requiredText(input.symbol, "Canonical trading symbol", 120).toUpperCase();
   const tickSizePaise = input.tickSizePaise;
   const lotSize = input.lotSize;
-  if (!Number.isSafeInteger(tickSizePaise) || tickSizePaise <= 0 ||
+  if (instrumentType === "INDEX") {
+    if (tickSizePaise !== null || lotSize !== null) fail("Index references must not carry tradable tick or lot sizes.");
+  } else if (!Number.isSafeInteger(tickSizePaise) || tickSizePaise <= 0 ||
       !Number.isSafeInteger(lotSize) || lotSize <= 0) fail("Tick size and lot size must be positive safe integers.");
   const normalized = {
     exchange, segment, instrumentType, symbol, providerId,
     providerInstrumentKey, providerSymbol, tickSizePaise, lotSize,
   };
-  if (instrumentType === "EQUITY") {
+  if (instrumentType === "INDEX") {
+    normalized.indexCode = requiredText(input.indexCode, "Canonical index code", 120);
+  } else if (instrumentType === "EQUITY") {
     normalized.isin = requiredText(input.isin, "Equity ISIN", 12).toUpperCase();
     if (!ISIN_RE.test(normalized.isin)) fail("Equity ISIN format is invalid.");
   } else {
@@ -147,6 +160,7 @@ function buildProviderSymbolMap(masters) {
       const mapping = Object.freeze({
         providerId: item.providerId,
         exchange: item.exchange,
+        segment: item.segment,
         providerInstrumentKey: item.providerInstrumentKey,
         providerSymbol: item.providerSymbol,
         instrumentId: item.instrumentId,

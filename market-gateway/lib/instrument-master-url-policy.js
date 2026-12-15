@@ -37,7 +37,11 @@ async function fetchApprovedInstrumentMaster(fetchImpl, sourceUrl, {
   try {
     response = await fetchImpl(url.href, {
       redirect:"error", signal:timeoutSignal(timeoutMs),
-      headers:{ Accept:"application/json, application/gzip, application/octet-stream" }
+      headers:{
+        Accept:"application/json, application/gzip, application/octet-stream",
+        "User-Agent":"ZENURA-IGNITE-Market-Master/1.0",
+        "Cache-Control":"no-cache"
+      }
     });
   } catch (error) {
     if (error?.name === "TimeoutError" || error?.name === "AbortError" || error?.code === "instrument_master_ssrf_blocked" || error?.code === "instrument_master_dns_timeout") throw error;

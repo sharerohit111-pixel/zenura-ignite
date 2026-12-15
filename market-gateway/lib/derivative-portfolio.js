@@ -17,8 +17,10 @@ function calculateDerivativePortfolio({positions,quotes,marginSnapshots=[],now=D
  const seen=new Set();let marketValuePaise=0,unrealizedPnlPaise=0,reservedMarginPaise=0;
  const valued=[];
  for(const p of positions){
-  if(!p||typeof p.instrumentKey!=="string"||seen.has(p.instrumentKey)||!["FUT","CE","PE"].includes(p.instrumentType)||!Number.isSafeInteger(p.netQuantity)||p.netQuantity===0||Math.abs(p.netQuantity)>1000000||!Number.isSafeInteger(p.averagePricePaise)||p.averagePricePaise<1)fail("Derivative position is malformed or duplicated.");
-  seen.add(p.instrumentKey);
+  const positionKind=p?.asset==="SHORT_OPTIONS"?"SHORT_OPTIONS":"REGULAR";
+  const positionIdentity=typeof p?.instrumentKey==="string"?p.instrumentKey+"|"+positionKind:null;
+  if(!p||typeof p.instrumentKey!=="string"||seen.has(positionIdentity)||!["FUT","CE","PE"].includes(p.instrumentType)||!Number.isSafeInteger(p.netQuantity)||p.netQuantity===0||Math.abs(p.netQuantity)>1000000||!Number.isSafeInteger(p.averagePricePaise)||p.averagePricePaise<1)fail("Derivative position is malformed or duplicated.");
+  seen.add(positionIdentity);
   const q=quoteByKey.get(p.instrumentKey);if(!q)fail("A fresh quote is required for every open derivative position.");
   const signedValue=q.pricePaise*p.netQuantity;
   const costBasisPaise=p.costBasisPaise===undefined
@@ -26,9 +28,11 @@ function calculateDerivativePortfolio({positions,quotes,marginSnapshots=[],now=D
   if(!Number.isSafeInteger(costBasisPaise)||costBasisPaise<0||
      (p.netQuantity>0&&costBasisPaise<1)||
      (p.netQuantity>0&&Math.round(costBasisPaise/p.netQuantity)!==p.averagePricePaise))fail("Derivative position cost basis is invalid or inconsistent with its average price.");
-  const pnl=p.netQuantity>0&&["CE","PE"].includes(p.instrumentType)
+  const entryChargesPaise=p.netQuantity<0?(p.entryChargesPaise??0):0;
+  if(!Number.isSafeInteger(entryChargesPaise)||entryChargesPaise<0)fail("Short option entry charges are invalid.");
+  const pnl=(p.netQuantity>0&&["CE","PE"].includes(p.instrumentType)
    ?signedValue-costBasisPaise
-   :(q.pricePaise-p.averagePricePaise)*p.netQuantity;
+   :(q.pricePaise-p.averagePricePaise)*p.netQuantity)-entryChargesPaise;
   if(!Number.isSafeInteger(signedValue)||!Number.isSafeInteger(pnl))fail("Derivative portfolio valuation exceeds safe calculation limits.");
   let requiredMargin=0,marginAgeMs=null;
   if(p.instrumentType==="FUT"||p.netQuantity<0){
@@ -38,7 +42,7 @@ function calculateDerivativePortfolio({positions,quotes,marginSnapshots=[],now=D
   marketValuePaise+=p.instrumentType==="FUT"?0:signedValue;
   unrealizedPnlPaise+=pnl;reservedMarginPaise+=requiredMargin;
   if(!Number.isSafeInteger(marketValuePaise)||!Number.isSafeInteger(unrealizedPnlPaise)||!Number.isSafeInteger(reservedMarginPaise))fail("Derivative portfolio totals exceed safe calculation limits.");
-  valued.push({instrumentKey:p.instrumentKey,instrumentType:p.instrumentType,netQuantity:p.netQuantity,averagePricePaise:p.averagePricePaise,costBasisPaise,marketPricePaise:q.pricePaise,marketValuePaise:p.instrumentType==="FUT"?0:signedValue,unrealizedPnlPaise:pnl,requiredMarginPaise:requiredMargin,quoteAgeMs:now-q.observedAtMs,marginAgeMs});
+  valued.push({instrumentKey:p.instrumentKey,asset:p.asset??null,product:p.product??null,instrumentType:p.instrumentType,netQuantity:p.netQuantity,averagePricePaise:p.averagePricePaise,costBasisPaise,marketPricePaise:q.pricePaise,marketValuePaise:p.instrumentType==="FUT"?0:signedValue,unrealizedPnlPaise:pnl,entryChargesPaise,requiredMarginPaise:requiredMargin,quoteAgeMs:now-q.observedAtMs,marginAgeMs});
  }
  return {positions:valued,marketValuePaise,unrealizedPnlPaise,reservedMarginPaise,valuationStatus:"fresh",simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true};
 }
