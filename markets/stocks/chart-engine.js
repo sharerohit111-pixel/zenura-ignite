@@ -191,10 +191,12 @@
         if(!name||!Array.isArray(row.payload?.points))continue;
         chart.createOverlay({
           name,id:row.drawing_id,points:row.payload.points,styles:row.payload.styles||{},
-          extendData:row.payload.extendData||null,
+          extendData:row.payload.extendData||null,mode:magnet?"weak_magnet":"normal",lock:locked,
           onDrawEnd:event=>{persistOverlay(event.overlay).catch(()=>{});return true;},
+          onSelected:event=>{selectedDrawing=event.overlay?.id||null;return true;},
+          onDeselected:event=>{if(selectedDrawing===event.overlay?.id)selectedDrawing=null;return true;},
           onPressedMoveEnd:event=>{persistOverlay(event.overlay).catch(()=>{});return true;},
-          onRemoved:event=>{removePersistedOverlay(event.overlay).catch(()=>{});return true;}
+          onRemoved:event=>{if(selectedDrawing===event.overlay?.id)selectedDrawing=null;removePersistedOverlay(event.overlay).catch(()=>{});return true;}
         });
         overlayRows.set(row.drawing_id,row.drawing_id);
       }
@@ -308,11 +310,11 @@
         button=document.createElement("button");button.type="button";button.className="chart-pane-handle";button.textContent="···";
         button.setAttribute("aria-label","Drag to resize indicator pane");button.title="Drag up or down to resize indicator";
         let drag=null,frame=0;
-        const resize=height=>{if(chart!==owner)return;owner.setPaneOptions({id,height:Math.round(Math.max(48,Math.min(height,rect.height-80))),minHeight:48,dragEnabled:true});schedulePaneHandles();};
+        const resize=height=>{if(chart!==owner)return;const available=layer.getBoundingClientRect().height;owner.setPaneOptions({id,height:Math.round(Math.max(48,Math.min(height,available-80))),minHeight:48,dragEnabled:true});schedulePaneHandles();};
         button.addEventListener("pointerdown",event=>{
           if(chart!==owner||event.button!==0)return;
           event.preventDefault();event.stopPropagation();button.setPointerCapture(event.pointerId);
-          drag={pointer:event.pointerId,y:event.clientY,height:pane.getBoundingClientRect().height,next:null};
+          drag={pointer:event.pointerId,y:event.clientY,height:button._pane.getBoundingClientRect().height,next:null};
         });
         button.addEventListener("pointermove",event=>{
           if(!drag||drag.pointer!==event.pointerId)return;
@@ -321,7 +323,7 @@
         });
         const end=event=>{if(!drag||drag.pointer!==event.pointerId)return;if(frame){cancelAnimationFrame(frame);frame=0;}if(drag.next!=null)resize(drag.next);drag=null;if(button.hasPointerCapture(event.pointerId))button.releasePointerCapture(event.pointerId);};
         button.addEventListener("pointerup",end);button.addEventListener("pointercancel",end);
-        button.addEventListener("keydown",event=>{if(!["ArrowUp","ArrowDown"].includes(event.key))return;event.preventDefault();resize(pane.getBoundingClientRect().height+(event.key==="ArrowUp"?16:-16));});
+        button.addEventListener("keydown",event=>{if(!["ArrowUp","ArrowDown"].includes(event.key))return;event.preventDefault();resize(button._pane.getBoundingClientRect().height+(event.key==="ArrowUp"?16:-16));});
         layer.append(button);paneHandles.set(id,button);
       }
       if(button._pane!==pane){if(button._pane)paneObserver?.unobserve(button._pane);button._pane=pane;paneObserver?.observe(pane);}
@@ -350,7 +352,7 @@
       const button=document.querySelector('[data-chart-command="'+command+'"]');button?.setAttribute("aria-pressed",String(command==="magnet"?magnet:locked));
       return true;
     }
-    if(command==="delete"){if(selectedDrawing){chart.removeOverlay({id:selectedDrawing});selectedDrawing=null;return true;}return removeLastDrawing();}
+    if(command==="delete"){if(!selectedDrawing)return false;chart.removeOverlay({id:selectedDrawing});selectedDrawing=null;return true;}
     if(command==="undo")return undo();
     if(command==="redo")return redo();
     if(command==="measure"){const ok=addDrawing("zenuraMeasure");if(ok)markDrawing("measure");return ok;}
@@ -549,7 +551,7 @@
     if(resizeFrame){cancelAnimationFrame(resizeFrame);resizeFrame=0;}resizeSize="";
     if(container?.__zenuraResizeObserver)container.__zenuraResizeObserver.disconnect();
     if(chart&&root.klinecharts){try{root.klinecharts.dispose(container);}catch(_){}}
-    chart=null;container=null;context=null;barCallback=null;lastBar=null;
+    chart=null;container=null;context=null;barCallback=null;lastBar=null;markDrawing("cursor");
   }
   document.addEventListener("zenura-chart-theme-change",event=>setTheme(event.detail?.theme));
   window.addEventListener("zenura-market-auth-ready",event=>{if(!event.detail?.signedIn)destroy();});
