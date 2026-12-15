@@ -61,6 +61,7 @@ const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertUserBrokerFeedsEnabled,userBrokerFeedsEnabled}=require("./lib/user-broker-feed-gate");
 const {marketDataRightsApproval}=require("./lib/market-data-rights-gate");
 const {mountLicensedBBMarketRoutes}=require("./lib/bb-licensed-market-routes");
+const {createBBSharedFeed}=require("./lib/bb-shared-feed");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
 const {createRuntimeMarketFeedWebSocketTicketStore}=require("./lib/market-feed-websocket-ticket-store");
@@ -510,7 +511,8 @@ app.delete("/upstox/connection",async(req,res)=>{
   }catch(error){sendError(res,error,"Upstox disconnect failed.");}
 });
 
-mountLicensedBBMarketRoutes(app,{fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession:(exchange,nowMs)=>loadVerifiedExchangeSession(serviceDb,exchange,nowMs)});
+const bbSharedFeed=createBBSharedFeed({fetchProvider,readProviderJson,getFeedResponse:()=>FeedResponse});
+mountLicensedBBMarketRoutes(app,{fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession:(exchange,nowMs)=>loadVerifiedExchangeSession(serviceDb,exchange,nowMs),sharedFeed:bbSharedFeed});
 app.get("/instruments",async(req,res)=>{
   try{
     const {user}=await auth(req);
