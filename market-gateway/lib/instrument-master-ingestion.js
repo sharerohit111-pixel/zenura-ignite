@@ -1,6 +1,6 @@
 "use strict";
 
-const { attestDownloadedInstrumentMasterArtifact, parseInstrumentMaster } = require("./instrument-master-download");
+const { attestDownloadedInstrumentMasterArtifact } = require("./instrument-master-download");
 const {
   downloadApprovedUpstoxInstrumentMasterArtifact,
   downloadApprovedAngelOneInstrumentMasterArtifact,
@@ -46,9 +46,9 @@ async function ingestCapturedInstrumentMasterArtifact({
     artifact, attestor, providerId, sourceVersion, sourceDate, ingestionId,
   });
 
-  // Re-parse only after verification so mutable cached payload objects cannot
-  // diverge from the exact captured bytes whose digest and attestation passed.
-  const capturedPayload = parseInstrumentMaster(verified.artifact.artifactBytes);
+  // The private wrapper already parsed the exact verified snapshot after attestation.
+  // Consume that new local payload once rather than retaining two large JSON graphs.
+  const capturedPayload = verified.artifact.payload;
   const rows = Array.isArray(capturedPayload) ? capturedPayload : capturedPayload?.data;
   if ((!Array.isArray(rows) || rows.length === 0 || rows.length > 500000) &&
       typeof normalizeInstruments !== "function") {
