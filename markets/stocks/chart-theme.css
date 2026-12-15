@@ -172,7 +172,7 @@ body.chart-fullscreen-open :is(.chart-theme-toggle,.paper-language-toggle){visib
 .stocks-page[data-chart-theme="light"] #market-chart.zenura-pro-chart{background:#fff}
 
 /* Shared drawing rail and real chart pane handles in both display modes. */
-.chart-stage{display:grid;grid-template-columns:38px minmax(0,1fr);min-width:0;min-height:0;margin:12px 0 8px;border:1px solid var(--terminal-edge);border-radius:8px;overflow:hidden}
+.chart-stage{display:grid;grid-template-columns:38px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:430px;min-width:0;min-height:0;margin:12px 0 8px;border:1px solid var(--terminal-edge);border-radius:8px;overflow:hidden}
 .chart-left-tools{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;min-height:0;max-height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;border-right:1px solid var(--terminal-edge);background:var(--terminal-surface)}
 .chart-left-tools::-webkit-scrollbar{display:none}
 .chart-left-tools button{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;padding:5px;border:0;border-radius:5px;background:transparent;color:var(--terminal-text);cursor:pointer;touch-action:manipulation}
@@ -180,7 +180,7 @@ body.chart-fullscreen-open :is(.chart-theme-toggle,.paper-language-toggle){visib
 .chart-left-tools button:is(.active,[aria-pressed="true"]){background:#357de522;color:#3788ee}
 .chart-left-tools button:focus-visible{outline:2px solid #3788ee;outline-offset:-2px}
 .chart-plot-wrap{position:relative;min-width:0;min-height:0;overflow:hidden}
-.chart-stage #market-chart{box-sizing:border-box;margin:0!important;border:0!important;border-radius:0!important;width:100%!important;height:430px!important;min-height:0!important;touch-action:none}
+.chart-stage #market-chart{box-sizing:border-box;margin:0!important;border:0!important;border-radius:0!important;width:100%!important;height:100%!important;min-height:0!important;touch-action:none}
 .chart-stage #market-chart canvas{touch-action:none}
 .chart-pane-handles{position:absolute;inset:0;pointer-events:none;z-index:4}
 .chart-pane-handle{position:absolute;left:50%;transform:translate(-50%,-50%);width:50px;height:18px;border:1px solid var(--terminal-edge);border-radius:10px;background:var(--terminal-surface);color:var(--terminal-text);font-size:14px;line-height:12px;padding:0;cursor:ns-resize;touch-action:none;pointer-events:auto}
@@ -188,5 +188,5 @@ body.chart-fullscreen-open :is(.chart-theme-toggle,.paper-language-toggle){visib
 .chart-panel.chart-expanded .chart-stage{grid-area:plot;min-height:0;height:100%;margin:0;border:0;border-radius:0}
 .chart-panel.chart-expanded #market-chart{height:100%!important}
 .chart-panel.chart-expanded .chart-left-tools{height:100%;box-sizing:border-box}
-@media(max-width:600px){.chart-stage{grid-template-columns:34px minmax(0,1fr)}.chart-stage #market-chart{height:360px!important}.chart-left-tools button{width:29px;height:29px;flex-basis:29px;padding:4px}}
+@media(max-width:600px){.chart-stage{grid-template-columns:34px minmax(0,1fr);height:360px}.chart-left-tools button{width:29px;height:29px;flex-basis:29px;padding:4px}}
 @media(orientation:landscape) and (max-height:500px){.chart-panel.chart-expanded .chart-left-tools button{height:28px;flex-basis:28px}}
