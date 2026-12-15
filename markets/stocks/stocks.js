@@ -658,7 +658,8 @@
       const engine=window.ZenuraProfessionalChart;
       if(!engine)throw new Error('Professional chart engine is not available. Reload the page and retry.');
       await engine.mount({
-        container:chart,instrument,timeframe,gateway,
+        container:chart,instrument,timeframe,gateway,userId:uid,
+        onBars:count=>{if(request===chartRequest&&connector.getUserId()===uid&&selected?.instrument_key===instrument.instrument_key){chartStatus.textContent=count?"Professional chart · Upstox V3 · "+timeframe:"No verified candles for this interval";}},
         getAccessToken:()=>connector.getIdToken(),
         supabase:window.ZENURA_SUPABASE,
         onTimeframeChange:next=>{
@@ -673,7 +674,7 @@
         }
       });
       if(request!==chartRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrument.instrument_key)return;
-      chartStatus.textContent=chart.dataset.dataError?'Historical data unavailable · '+chart.dataset.dataError:'Professional chart · Upstox V3 · '+timeframe;
+      if(chart.dataset.dataError)chartStatus.textContent='Historical data unavailable · '+chart.dataset.dataError;
     }catch(error){
       if(request!==chartRequest||connector.getUserId()!==uid)return;
       chartStatus.textContent='Chart data unavailable · '+(error.message||'Could not load historical candles.');
@@ -693,9 +694,10 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     clearFeedTimers();
     if(streamAbort){streamAbort.abort();streamAbort=null;}
-    selected=item;window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:item}}));if(!isReconnect)resetOptionChain('Underlying changed. Load the option chain for the selected instrument.');if(futuresMarginStatus)futuresMarginStatus.textContent=item.instrument_type==='FUT'?'Selected '+(item.trading_symbol||'futures contract')+'. Request a fresh broker margin preview.':'Select a verified futures contract from the Futures watchlist.';updateFuturesMarginButton();chartRequest++;lastQuoteText='';if(!isReconnect)reconnectAttempt=0;title.textContent=item.trading_symbol||item.name;symbol.textContent=item.instrument_key;price.textContent='—';
+    const sameInstrument=selected?.instrument_key===item.instrument_key;
+    selected=item;if(!isReconnect||!sameInstrument)window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:item}}));if(!isReconnect)resetOptionChain('Underlying changed. Load the option chain for the selected instrument.');if(futuresMarginStatus)futuresMarginStatus.textContent=item.instrument_type==='FUT'?'Selected '+(item.trading_symbol||'futures contract')+'. Request a fresh broker margin preview.':'Select a verified futures contract from the Futures watchlist.';updateFuturesMarginButton();if(!isReconnect){chartRequest++;lastQuoteText='';reconnectAttempt=0;title.textContent=item.trading_symbol||item.name;symbol.textContent=item.instrument_key;price.textContent='—';}
     setFeedStatus('Waiting for verified live quote','Connecting to Upstox V3 feed. Prices will appear only when received from the provider.');
-    render(items);updatePaperButtons();renderSavedWatchlist();loadCandles();
+    if(!isReconnect){render(items);updatePaperButtons();renderSavedWatchlist();if(document.body.dataset.terminalPage==='watchlist')document.querySelector('[data-terminal-page="chart"]')?.click();loadCandles();}
     if(!gateway||!connector?.getIdToken||!uid){setFeedStatus('Market gateway not configured','Sign in and configure the deployed market gateway to start live quotes.');return;}
     const controller=new AbortController();streamAbort=controller;
     let reader=null;
@@ -758,6 +760,7 @@
   tabs.forEach(tab=>tab.addEventListener('click',()=>{
     clearFeedTimers();if(streamAbort){streamAbort.abort();streamAbort=null;}
     tabs.forEach(x=>x.classList.toggle('active',x===tab));activeList=tab.dataset.list;selected=null;window.dispatchEvent(new CustomEvent('zenura:instrument-selected',{detail:{instrument:null}}));resetOptionChain('Select an underlying instrument to load an option chain.');updateFuturesMarginButton();chartRequest++;
+    window.ZenuraProfessionalChart?.destroy?.();chart.textContent='';chartStatus.textContent='Select an instrument';
     title.textContent='No instrument selected';symbol.textContent='Choose an instrument';price.textContent='—';updatePaperButtons();renderSavedWatchlist();loadInstruments();
   }));
   search.addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(loadInstruments,250);});
@@ -800,10 +803,13 @@
     const nextUserId=event.detail?.signedIn&&connector?.isAuthenticated?.()?connector.getUserId():null;
     if(!nextUserId){activePrivateUserId=null;instrumentLoadSeq++;clearPrivateSession();loadInstruments();return;}
     if(activePrivateUserId&&activePrivateUserId!==nextUserId)clearPrivateSession();
+    const firstSession=activePrivateUserId!==nextUserId;
     activePrivateUserId=nextUserId;
-    loadInstruments();if(selected)loadCandles();loadPaperAccount();refreshPaperViews();loadSavedWatchlist();loadProtectiveOrders();
+    if(firstSession||!items.length)loadInstruments();if(firstSession){loadPaperAccount();refreshPaperViews();loadSavedWatchlist();loadProtectiveOrders();}
   });
   window.ZENURA_INDIAN_MARKET={mode:'indian-stocks',provider:'upstox',status:'gateway-configurable',activeList:()=>activeList,getSelectedInstrument:()=>selected,refresh:loadInstruments};
   loadInstruments();
   renderSavedWatchlist();
+  const warmChart=()=>window.ZenuraProfessionalChart?.prewarm?.().catch(()=>{});
+  if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(warmChart,{timeout:1800});else setTimeout(warmChart,400);
 })();
