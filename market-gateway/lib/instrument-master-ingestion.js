@@ -170,14 +170,14 @@ async function ingestCapturedFyersInstrumentMasterArtifacts({
     now,
   });
 
-  const cashResults = await Promise.all([
-    ingestOne("nseEquity", payload => parseFyersInstrumentMaster(payload)
+  const cashResults = [
+    await ingestOne("nseEquity", payload => parseFyersInstrumentMaster(payload)
       .filter(row => (row.segment === "NSE_EQ" && row.isin && row.instrumentType === "0") || (row.segment === "NSE_INDEX" && row.instrumentType === "10"))
       .map(row => normalizeFyersInstrument(row))),
-    ingestOne("bseEquity", payload => parseFyersInstrumentMaster(payload)
+    await ingestOne("bseEquity", payload => parseFyersInstrumentMaster(payload)
       .filter(row => (row.segment === "BSE_EQ" && row.isin && row.instrumentType === "0") || (row.segment === "BSE_INDEX" && row.instrumentType === "10"))
       .map(row => normalizeFyersInstrument(row))),
-  ]);
+  ];
   const cashInstruments = cashResults.flatMap(result => result.instruments);
   const canonicalEquities = cashInstruments.filter(item => item.instrumentType === "EQUITY");
   const canonicalIndices = cashInstruments.filter(item => item.instrumentType === "INDEX");
@@ -187,14 +187,14 @@ async function ingestCapturedFyersInstrumentMasterArtifacts({
   const underlyingByProviderKey = buildProviderUnderlyingIndex(canonicalEquities);
   const indexByProviderKey = buildProviderIndexIndex(canonicalIndices);
 
-  const derivativeResults = await Promise.all([
-    ingestOne("nseDerivatives", payload => parseFyersInstrumentMaster(payload)
+  const derivativeResults = [
+    await ingestOne("nseDerivatives", payload => parseFyersInstrumentMaster(payload)
       .filter(row => row.segment === "NSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)))
       .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey,indexByProviderKey }))),
-    ingestOne("bseDerivatives", payload => parseFyersInstrumentMaster(payload)
+    await ingestOne("bseDerivatives", payload => parseFyersInstrumentMaster(payload)
       .filter(row => row.segment === "BSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)))
       .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey,indexByProviderKey }))),
-  ]);
+  ];
 
   const instruments = [
     ...cashResults.flatMap(result => result.instruments),
@@ -237,12 +237,14 @@ async function downloadAndIngestFyersInstrumentMasters({
       throw new Error("FYERS source configuration is not present in the exact approved URL allowlist.");
     }
   }
-  const entries = await Promise.all(Object.entries(sources).map(async ([key, sourceUrl]) => {
+  // Limit simultaneous response buffering and verification work on the gateway.
+  const entries = [];
+  for (const [key, sourceUrl] of Object.entries(sources)) {
     const artifact = await downloadApprovedFyersInstrumentMasterArtifact(sourceUrl, {
       lookupAll, now, maxCompressedBytes, maxDecompressedBytes, timeoutMs, dnsTimeoutMs,
     });
-    return [key, artifact];
-  }));
+    entries.push([key, artifact]);
+  }
   return ingestCapturedFyersInstrumentMasterArtifacts({
     artifacts: Object.fromEntries(entries), attestor, sourceVersion, sourceDate, ingestionId, now,
   });
