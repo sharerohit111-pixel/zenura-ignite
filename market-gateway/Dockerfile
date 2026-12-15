@@ -15,7 +15,9 @@ RUN node --check supabase-server.js \
  && node --check lib/broker-rest-market-data-clients.js \
  && node --check lib/upstox-option-contracts.js \
  && node --check lib/canonical-index-code.js \
- && node --check lib/instrument-master-url-policy.js
+ && node --check lib/instrument-master-url-policy.js \
+ && node --check lib/bb-licensed-market-routes.js \
+ && node --test test/bb-shared-feed.test.js
 ENV NODE_ENV=production
 EXPOSE 8080
 USER node
