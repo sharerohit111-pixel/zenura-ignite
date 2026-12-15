@@ -233,26 +233,38 @@ function normalizeUpstoxInstrumentMaster(rows){
  const equities=equityRows.map(row=>normalizeUpstoxInstrument(row));
  const indices=indexRows.map(row=>normalizeUpstoxInstrument(row));
  if(equities.length===0&&indices.length===0) fail("upstox","Upstox master contains no supported NSE/BSE equity or index references.");
- const underlyingByProviderKey=new Map();
- for(let i=0;i<equityRows.length;i++){
-  const row=equityRows[i],canonical=equities[i];
-  for(const key of [row.providerInstrumentKey,row.providerSymbol]){
-   const prior=underlyingByProviderKey.get(key);
-   if(prior&&prior!==canonical.instrumentId) fail("upstox","Upstox underlying key collision detected.");
-   underlyingByProviderKey.set(key,canonical.instrumentId);
+ // Provider instrument keys are exchange-scoped. Trading symbols can repeat
+ // across NSE/BSE (and occasionally within an exchange). Never let a bare
+ // symbol collision abort the entire master or select a guessed underlying.
+ function scopedLookup(sourceRows,canonicalRows,exchange){
+  const native=new Map(),aliases=new Map(),ambiguous=new Set();
+  for(let i=0;i<sourceRows.length;i++){
+   const row=sourceRows[i],id=canonicalRows[i].instrumentId;
+   if(row.exchange!==exchange)continue;
+   const key=row.providerInstrumentKey,prior=native.get(key);
+   if(prior&&prior!==id)fail("upstox","Conflicting native instrument key in "+exchange+".");
+   native.set(key,id);
+   const alias=row.providerSymbol;
+   if(!alias||ambiguous.has(alias))continue;
+   const previous=aliases.get(alias);
+   if(previous&&previous!==id){aliases.delete(alias);ambiguous.add(alias);}
+   else aliases.set(alias,id);
   }
+  for(const [alias,id] of aliases)if(!native.has(alias))native.set(alias,id);
+  return native;
  }
- const indexByProviderKey=new Map();
- for(let i=0;i<indexRows.length;i++){
-  const row=indexRows[i],canonical=indices[i];
-  for(const key of [row.providerInstrumentKey,row.providerSymbol]){
-   const prior=indexByProviderKey.get(key);if(prior&&prior!==canonical.instrumentId)fail("upstox","Upstox index underlying key collision detected.");
-   indexByProviderKey.set(key,canonical.instrumentId);
-  }
- }
- const derivatives=derivativeRows
-  .filter(row=>underlyingByProviderKey.has(row.underlyingKey)||indexByProviderKey.has(row.underlyingKey))
-  .map(row=>normalizeUpstoxInstrument(row,{underlyingByProviderKey,indexByProviderKey}));
+ const byExchange=new Map(["NSE","BSE"].map(exchange=>[exchange,{
+  underlyingByProviderKey:scopedLookup(equityRows,equities,exchange),
+  indexByProviderKey:scopedLookup(indexRows,indices,exchange)
+ }]));
+ const derivatives=derivativeRows.flatMap(row=>{
+  const maps=byExchange.get(row.exchange);
+  if(!maps)return [];
+  const equity=maps.underlyingByProviderKey.get(row.underlyingKey);
+  const index=maps.indexByProviderKey.get(row.underlyingKey);
+  if(!equity&&!index||equity&&index&&equity!==index)return [];
+  return [normalizeUpstoxInstrument(row,maps)];
+ });
  const result=[...equities,...indices,...derivatives];
  const ids=new Set();
  for(const item of result){
