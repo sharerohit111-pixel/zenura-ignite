@@ -23,19 +23,40 @@
       b.append(n,d);b.addEventListener('click',()=>select(item));list.append(b);
     });
   }
-  async function loadInstruments(){
-    const request=++instrumentLoadSeq,requestedList=activeList,requestedQuery=search.value.trim();
-    if(!gateway){message('Market gateway URL is not configured yet. Deploy Cloud Run and set the market-gateway-url meta value.');return;}
-    message('Loading official Upstox instrument master…');
-    const params=new URLSearchParams({kind:requestedList,limit:'100'});
-    if(requestedQuery)params.set('q',requestedQuery);
+  const defaultQueries={indices:'NIFTY',equities:'RELIANCE',futures:'NIFTY',options:'NIFTY'};
+  let instrumentPage=0,instrumentTotalPages=1,instrumentQuery='';
+  const instrumentMore=document.createElement('button');
+  instrumentMore.type='button';instrumentMore.className='connect-button';instrumentMore.hidden=true;
+  list.insertAdjacentElement('afterend',instrumentMore);
+  instrumentMore.addEventListener('click',()=>loadInstruments({append:true}));
+  async function loadInstruments({append=false}={}){
+    const request=++instrumentLoadSeq,requestedList=activeList,typedQuery=search.value.trim();
+    const requestedQuery=typedQuery||defaultQueries[requestedList]||'NIFTY';
+    const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
+    const current=()=>request===instrumentLoadSeq&&requestedList===activeList&&requestedQuery===(search.value.trim()||defaultQueries[requestedList]||'NIFTY')&&connector?.getUserId?.()===uid;
+    if(!append){instrumentPage=0;instrumentQuery=requestedQuery;items=[];instrumentMore.hidden=true;}
+    else if(instrumentQuery!==requestedQuery||instrumentPage>=instrumentTotalPages)return;
+    const page=instrumentPage+1;
+    if(!gateway){message('Market gateway URL is not configured.');return;}
+    if(!uid||!connector?.getIdToken){message('Sign in to search verified Upstox instruments.');return;}
+    if(!append)message('Searching official Upstox instruments…');
+    instrumentMore.disabled=true;
     try{
-      const response=await fetch(gateway+'/instruments?'+params.toString(),{headers:{Accept:'application/json'}});
-      if(!response.ok)throw new Error('Instrument service unavailable ('+response.status+').');
-      const data=await response.json();
-      if(request!==instrumentLoadSeq||requestedList!==activeList||requestedQuery!==search.value.trim())return;
-      items=data.results||[];render(items);
-    }catch(error){if(request===instrumentLoadSeq&&requestedList===activeList&&requestedQuery===search.value.trim())message(error.message||'Could not load instruments.');}
+      const token=await connector.getIdToken();
+      if(!current())return;
+      if(!token)throw new Error('Sign in again to restore your market session.');
+      const params=new URLSearchParams({kind:requestedList,limit:'30',page:String(page),q:requestedQuery});
+      const response=await fetch(gateway+'/instruments?'+params.toString(),{headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store'});
+      const data=await response.json().catch(()=>({}));
+      if(!current())return;
+      if(!response.ok)throw new Error(data.error||'Instrument service unavailable ('+response.status+').');
+      const rows=Array.isArray(data.results)?data.results:[];
+      items=append?items.concat(rows):rows;
+      instrumentPage=page;instrumentTotalPages=Number(data.page?.total_pages)||1;
+      render(items);instrumentMore.hidden=instrumentPage>=instrumentTotalPages;
+      instrumentMore.textContent='LOAD MORE ('+instrumentPage+'/'+instrumentTotalPages+')';
+    }catch(error){if(current()){if(!append)message(error.message||'Could not load instruments.');instrumentMore.hidden=true;}}
+    finally{if(current())instrumentMore.disabled=false;}
   }
   const watchAdd=document.getElementById('watchlist-add'),watchStatus=document.getElementById('watchlist-status'),watchBody=document.getElementById('saved-watchlist'),watchSelect=document.getElementById('watchlist-select');
   let savedWatchlist=[],watchQuotes=new Map(),activeWatchlist=watchSelect.value,watchlistLoadSeq=0,watchQuoteSeq=0;
@@ -773,11 +794,14 @@
     resetOptionChain('Sign in to load a private option chain.');
     updatePaperButtons();updateFuturesMarginButton();protectiveWorkerEnabled=false;protectiveLoadSeq++;updateProtectiveButton();tableMessage(protectiveBody,8,"Sign in to view protective orders.");protectiveListStatus.textContent="Sign in required";protectiveStatus.textContent="Sign in to load protective execution status.";
   }
+  let activePrivateUserId=null;
   window.addEventListener('zenura-market-auth-ready',event=>{
-    // Never leave one account's private data visible while another account is loading.
-    clearPrivateSession();
-    if(!event.detail?.signedIn||!window.ZENURA_MARKET_CONNECTOR?.isAuthenticated?.())return;
-    loadInstruments();loadCandles();loadPaperAccount();refreshPaperViews();loadSavedWatchlist();loadProtectiveOrders();
+    const connector=window.ZENURA_MARKET_CONNECTOR;
+    const nextUserId=event.detail?.signedIn&&connector?.isAuthenticated?.()?connector.getUserId():null;
+    if(!nextUserId){activePrivateUserId=null;instrumentLoadSeq++;clearPrivateSession();loadInstruments();return;}
+    if(activePrivateUserId&&activePrivateUserId!==nextUserId)clearPrivateSession();
+    activePrivateUserId=nextUserId;
+    loadInstruments();if(selected)loadCandles();loadPaperAccount();refreshPaperViews();loadSavedWatchlist();loadProtectiveOrders();
   });
   window.ZENURA_INDIAN_MARKET={mode:'indian-stocks',provider:'upstox',status:'gateway-configurable',activeList:()=>activeList,getSelectedInstrument:()=>selected,refresh:loadInstruments};
   loadInstruments();
