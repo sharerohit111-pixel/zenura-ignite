@@ -250,7 +250,7 @@
     }
     if(cached)candleCache.delete(cacheKey);
     const token=await current.getAccessToken();
-    if(context!==current)return callback([],{forward:false,backward:false});
+    if(context!==current||current.abort.signal.aborted)return;
     const params=new URLSearchParams({
       instrument_key:current.instrument.instrument_key,unit:period.unit,
       interval:String(period.interval),to_date:to,from_date:from
@@ -261,7 +261,7 @@
     });
     if(!response.ok)throw new Error("Historical candles unavailable ("+response.status+").");
     const payload=await response.json();
-    if(context!==current)return callback([],{forward:false,backward:false});
+    if(context!==current||current.abort.signal.aborted)return;
     let bars=normalizeBars(payload.data?.candles||[]);
     if(type==="forward"&&timestamp)bars=bars.filter(bar=>bar.timestamp<timestamp);
     if(type==="backward"&&timestamp)bars=bars.filter(bar=>bar.timestamp>timestamp);
@@ -287,7 +287,7 @@
     const sameUser=previous?.userId===userId;
     const sameSymbol=sameUser&&previous.instrument.instrument_key===options.instrument.instrument_key;
     const samePeriod=sameSymbol&&previous.timeframe===options.timeframe;
-    if(chart&&container===options.container&&samePeriod){
+    if(chart&&container===options.container&&samePeriod&&!previous.failed){
       previous.onError=options.onError;previous.onBars=options.onBars;
       if(lastBar)previous.onBars?.(1);
       return chart;
@@ -298,7 +298,7 @@
     const current={...options,userId,supabase:options.supabase||root.ZENURA_SUPABASE,abort:new AbortController()};
     context=current;
     if(registeredLibrary!==lib){root.ZenuraChartIndicators?.register(lib);registerCustomOverlays(lib);registeredLibrary=lib;}
-    const isNew=!chart||container!==options.container;
+    const isNew=!chart||container!==options.container||Boolean(previous?.failed);
     if(isNew){
       if(chart){container?.__zenuraResizeObserver?.disconnect();try{lib.dispose(container);}catch(_){}}
       container=options.container;container.classList.add("zenura-pro-chart");container.textContent="";
@@ -326,7 +326,7 @@
         const owner=context;
         try{await loadBars(params);}catch(error){
           if(context!==owner||owner?.abort.signal.aborted)return;
-          params.callback([],false);owner?.onError?.(error);
+          if(owner)owner.failed=true;params.callback([],false);owner?.onError?.(error);
         }
       },
       subscribeBar:({callback})=>{barCallback=callback;},
