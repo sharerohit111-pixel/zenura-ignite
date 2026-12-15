@@ -22,12 +22,14 @@
     priceChannelLine:"CHANNEL",fibonacciLine:"FIBONACCI_RETRACEMENT",
     zenuraFibExtension:"FIBONACCI_EXTENSION",zenuraRectangle:"RECTANGLE",
     zenuraCircle:"CIRCLE",zenuraArrow:"ARROW",simpleAnnotation:"TEXT",
-    simpleTag:"TEXT",brush:"BRUSH",segment:"PRICE_RANGE",priceLine:"HORIZONTAL_LINE"
+    simpleTag:"TEXT",brush:"BRUSH",segment:"PRICE_RANGE",zenuraMeasure:"PRICE_RANGE",priceLine:"HORIZONTAL_LINE"
   };
   let libraryPromise=null,chart=null,container=null,context=null,barCallback=null,lastBar=null;
   let pendingQuote=null,framePending=false,activeTheme=(document.body?.dataset?.chartTheme||"dark"),activeChartType="CANDLE",suppressRemove=false;
   const overlayRows=new Map(),undoStack=[],redoStack=[],activeIndicators=new Set(),candleCache=new Map();
   let mountSeq=0,resizeFrame=0,resizeSize="",registeredLibrary=null;
+  let selectedDrawing=null,pendingDrawing=null,magnet=false,locked=false,handleFrame=0,paneObserver=null;
+  const paneHandles=new Map();
 
   function loadLibrary(){
     if(root.klinecharts)return Promise.resolve(root.klinecharts);
@@ -103,7 +105,7 @@
         upWickColor:"#22c99a",downWickColor:"#ff5c76"
       },tooltip:{showRule:"follow_cross",showType:"rect",title:{show:false},legend:{size:10,color:ink,marginLeft:3,marginRight:3,marginTop:2,marginBottom:2},rect:{position:"pointer",color:dark?"#162334":"#ffffff",borderColor:dark?"#34465b":"#dce3eb"}}},
       indicator:{tooltip:{showRule:"follow_cross",title:{showParams:false,size:10,color:ink},legend:{size:10,color:ink}}},
-      separator:{color:dark?"#26384e":"#dce4ed"},
+      separator:{size:5,color:dark?"#34465b":"#d7dfe7",fill:true,activeBackgroundColor:"#3788ee33"},
       crosshair:{horizontal:{line:{color:dark?"#9aabc0":"#64748b"}},vertical:{line:{color:dark?"#9aabc0":"#64748b"}}},
       xAxis:{axisLine:{color:dark?"#52647a":"#9aa9ba"},tickText:{color:ink,size:10}},
       yAxis:{axisLine:{color:dark?"#52647a":"#9aa9ba"},tickText:{color:ink,size:10}},
@@ -131,6 +133,13 @@
           {type:"line",attrs:{coordinates:[a,b]},styles:{color:"#4b9fff",size:1.8}},
           {type:"polygon",attrs:{coordinates:[b,left,right]},styles:{style:"fill",color:"#4b9fff"}}
         ];
+      }},
+      {name:"zenuraMeasure",totalStep:3,needDefaultPointFigure:true,createPointFigures:({coordinates,overlay})=>{
+        if(coordinates.length<2)return [];
+        const [a,b]=coordinates,[p,q]=overlay.points||[];
+        const delta=Number(q?.value)-Number(p?.value),percent=Number(p?.value)?delta/Number(p.value)*100:NaN;
+        const label=Number.isFinite(delta)?(delta>=0?"+":"")+delta.toFixed(2)+(Number.isFinite(percent)?" ("+percent.toFixed(2)+"%)":""):"";
+        return [{type:"line",attrs:{coordinates:[a,b]},styles:{color:"#3788ee",size:1.5}},{type:"text",attrs:{x:(a.x+b.x)/2,y:Math.min(a.y,b.y)-8,text:label,align:"center",baseline:"bottom"},styles:{color:"#3788ee",size:11}}];
       }},
       {name:"zenuraFibExtension",totalStep:3,createPointFigures:({coordinates,bounding})=>{
         if(coordinates.length<2)return [];
@@ -221,6 +230,7 @@
         catch(error){console.warn("Saved chart indicator could not be restored:",name,error);}
       }
     }
+    schedulePaneHandles();
   }
   async function savePreferences(){
     if(!context?.supabase||!context.instrument)return;
@@ -279,6 +289,73 @@
     activeTheme=theme==="light"?"light":"dark";
     if(chart)chart.setStyles(chartStyles(activeTheme,activeChartType));
   }
+  function schedulePaneHandles(){
+    if(handleFrame)return;
+    handleFrame=requestAnimationFrame(()=>{handleFrame=0;syncPaneHandles();});
+  }
+  function syncPaneHandles(){
+    const layer=document.getElementById("chart-pane-handles");
+    if(!layer||!chart||!container)return;
+    const owner=chart,rect=layer.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const ids=[...new Set((owner.getIndicators?.()||[]).map(x=>x.paneId).filter(id=>id&&id!=="candle_pane"))];
+    for(const [id,button] of paneHandles)if(!ids.includes(id)){if(button._pane) paneObserver?.unobserve(button._pane);button.remove();paneHandles.delete(id);}
+    for(const id of ids){
+      const pane=owner.getDom?.(id,"root");if(!pane)continue;
+      const pr=pane.getBoundingClientRect();
+      let button=paneHandles.get(id);
+      if(!button){
+        button=document.createElement("button");button.type="button";button.className="chart-pane-handle";button.textContent="···";
+        button.setAttribute("aria-label","Drag to resize indicator pane");button.title="Drag up or down to resize indicator";
+        let drag=null,frame=0;
+        const resize=height=>{if(chart!==owner)return;owner.setPaneOptions({id,height:Math.round(Math.max(48,Math.min(height,rect.height-80))),minHeight:48,dragEnabled:true});schedulePaneHandles();};
+        button.addEventListener("pointerdown",event=>{
+          if(chart!==owner||event.button!==0)return;
+          event.preventDefault();event.stopPropagation();button.setPointerCapture(event.pointerId);
+          drag={pointer:event.pointerId,y:event.clientY,height:pane.getBoundingClientRect().height,next:null};
+        });
+        button.addEventListener("pointermove",event=>{
+          if(!drag||drag.pointer!==event.pointerId)return;
+          event.preventDefault();drag.next=drag.height+drag.y-event.clientY;
+          if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(drag?.next!=null)resize(drag.next);});
+        });
+        const end=event=>{if(!drag||drag.pointer!==event.pointerId)return;if(frame){cancelAnimationFrame(frame);frame=0;}if(drag.next!=null)resize(drag.next);drag=null;if(button.hasPointerCapture(event.pointerId))button.releasePointerCapture(event.pointerId);};
+        button.addEventListener("pointerup",end);button.addEventListener("pointercancel",end);
+        button.addEventListener("keydown",event=>{if(!["ArrowUp","ArrowDown"].includes(event.key))return;event.preventDefault();resize(pane.getBoundingClientRect().height+(event.key==="ArrowUp"?16:-16));});
+        layer.append(button);paneHandles.set(id,button);
+      }
+      if(button._pane!==pane){if(button._pane)paneObserver?.unobserve(button._pane);button._pane=pane;paneObserver?.observe(pane);}
+      button.style.top=Math.round(pr.top-rect.top-2)+"px";
+      button.hidden=pr.height<=0||pr.top<rect.top+12||pr.top>rect.bottom-10;
+    }
+  }
+  function clearPaneHandles(){
+    if(handleFrame){cancelAnimationFrame(handleFrame);handleFrame=0;}
+    paneObserver?.disconnect();paneObserver=null;
+    for(const button of paneHandles.values())button.remove();paneHandles.clear();
+  }
+  function markDrawing(name){
+    document.querySelectorAll("[data-drawing],[data-chart-command=cursor],[data-chart-command=measure]").forEach(button=>{
+      const on=(button.dataset.drawing||button.dataset.chartCommand)===name;
+      button.classList.toggle("active",on);button.setAttribute("aria-pressed",String(on));
+    });
+  }
+  function cancelPending(){if(chart&&pendingDrawing){const id=pendingDrawing;pendingDrawing=null;chart.removeOverlay({id});}markDrawing("cursor");}
+  function toggleDrawingMode(command){
+    if(!chart)return false;
+    if(command==="cursor"){cancelPending();return true;}
+    if(command==="magnet"||command==="lock"){
+      if(command==="magnet")magnet=!magnet;else locked=!locked;
+      for(const item of chart.getOverlays?.()||[])chart.overrideOverlay({id:item.id,...(command==="magnet"?{mode:magnet?"weak_magnet":"normal"}:{lock:locked})});
+      const button=document.querySelector('[data-chart-command="'+command+'"]');button?.setAttribute("aria-pressed",String(command==="magnet"?magnet:locked));
+      return true;
+    }
+    if(command==="delete"){if(selectedDrawing){chart.removeOverlay({id:selectedDrawing});selectedDrawing=null;return true;}return removeLastDrawing();}
+    if(command==="undo")return undo();
+    if(command==="redo")return redo();
+    if(command==="measure"){const ok=addDrawing("zenuraMeasure");if(ok)markDrawing("measure");return ok;}
+    return false;
+  }
   async function mount(options){
     const userId=options.userId||root.ZENURA_MARKET_CONNECTOR?.getUserId?.();
     if(!userId)throw new Error("Sign in to load chart.");
@@ -302,24 +379,27 @@
     if(registeredLibrary!==lib){root.ZenuraChartIndicators?.register(lib);registerCustomOverlays(lib);registeredLibrary=lib;}
     const isNew=!chart||container!==options.container||Boolean(previous?.failed);
     if(isNew){
-      if(chart){container?.__zenuraResizeObserver?.disconnect();try{lib.dispose(container);}catch(_){}}
+      if(chart){clearPaneHandles();container?.__zenuraResizeObserver?.disconnect();try{lib.dispose(container);}catch(_){}}
       container=options.container;container.classList.add("zenura-pro-chart");container.textContent="";
       chart=lib.init(container);
+      chart.setLayoutOptions?.({pane:{height:100,minHeight:48,dragEnabled:true}});
+      chart.setPaneOptions?.({id:"candle_pane",minHeight:80,dragEnabled:true});
+      paneObserver=new ResizeObserver(schedulePaneHandles);
       chart.setStyles(chartStyles(activeTheme,activeChartType));
-      chart.createIndicator("VOL");activeIndicators.clear();activeIndicators.add("VOL");
+      chart.createIndicator("VOL");activeIndicators.clear();activeIndicators.add("VOL");schedulePaneHandles();
       resizeSize="";
       const observer=new ResizeObserver(entries=>{
         const rect=entries[0]?.contentRect;if(!rect||rect.width<=0||rect.height<=0)return;
         const size=Math.round(rect.width)+"x"+Math.round(rect.height);if(size===resizeSize)return;
         resizeSize=size;if(resizeFrame)return;
-        resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;try{chart?.resize();}catch(_){}});
+        resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;try{chart?.resize();schedulePaneHandles();}catch(_){}});
       });
       observer.observe(container);container.__zenuraResizeObserver=observer;
     }
     const oldOverlays=chart.getOverlays?.()||[];
     suppressRemove=true;
     try{for(const old of oldOverlays){try{chart.removeOverlay({id:old.id});}catch(_){}}}finally{suppressRemove=false;}
-    overlayRows.clear();undoStack.length=0;redoStack.length=0;
+    overlayRows.clear();undoStack.length=0;redoStack.length=0;pendingDrawing=null;selectedDrawing=null;markDrawing("cursor");
     if(isNew||!sameSymbol)chart.setSymbol({ticker:options.instrument.instrument_key,pricePrecision:2,volumePrecision:0});
     const period=PERIODS[options.timeframe]||PERIODS["1m"];
     if(isNew||!samePeriod)chart.setPeriod({type:period.type,span:period.span});
@@ -401,7 +481,7 @@
   function removeIndicator(name){
     if(!chart||!name||!activeIndicators.has(name))return false;
     const removed=chart.removeIndicator({name});
-    if(removed){activeIndicators.delete(name);savePreferences().catch(()=>{});}
+    if(removed){activeIndicators.delete(name);schedulePaneHandles();savePreferences().catch(()=>{});}
     return removed;
   }
   function setChartType(type){
@@ -415,7 +495,7 @@
     if(!chart||!name)return false;
     if(activeIndicators.has(name))return true;
     if(activeIndicators.size>=20){console.warn("Chart indicator limit reached; remove an indicator before adding another.");return false;}
-    try{chart.createIndicator(name);activeIndicators.add(name);savePreferences().catch(()=>{});return true;}
+    try{const id=chart.createIndicator(name);if(!id)return false;activeIndicators.add(name);schedulePaneHandles();savePreferences().catch(()=>{});return true;}
     catch(error){console.warn("Indicator could not be added:",error);return false;}
   }
   function overlayHandlers(name){
@@ -423,19 +503,22 @@
       onDrawEnd:event=>{
         const overlay=event.overlay;
         if(overlay){
+          pendingDrawing=null;selectedDrawing=overlay.id;markDrawing("cursor");
           const snapshot={id:overlay.id,name:overlay.name||name,points:overlay.points||[],styles:overlay.styles||{}};
           undoStack.push(snapshot);redoStack.length=0;
           persistOverlay(overlay).catch(error=>console.warn("Drawing save failed:",error.message));
         }
         return true;
       },
+      onSelected:event=>{selectedDrawing=event.overlay?.id||null;return true;},
+      onDeselected:event=>{if(selectedDrawing===event.overlay?.id)selectedDrawing=null;return true;},
       onPressedMoveEnd:event=>{persistOverlay(event.overlay).catch(()=>{});return true;},
-      onRemoved:event=>{removePersistedOverlay(event.overlay).catch(()=>{});return true;}
+      onRemoved:event=>{if(selectedDrawing===event.overlay?.id)selectedDrawing=null;removePersistedOverlay(event.overlay).catch(()=>{});return true;}
     };
   }
   function addDrawing(name){
     if(!chart||!DRAWINGS[name])return false;
-    try{return !!chart.createOverlay({name,...overlayHandlers(name)});}
+    try{cancelPending();const id=chart.createOverlay({name,paneId:"candle_pane",mode:magnet?"weak_magnet":"normal",lock:locked,...overlayHandlers(name)});if(!id)return false;pendingDrawing=id;markDrawing(name);return true;}
     catch(error){console.warn("Drawing tool unavailable:",error);return false;}
   }
   function removeLastDrawing(){
@@ -462,7 +545,7 @@
     }catch(error){console.warn("Drawing redo failed:",error);return false;}
   }
   function destroy(){
-    mountSeq++;context?.abort?.abort();candleCache.clear();pendingQuote=null;
+    mountSeq++;context?.abort?.abort();candleCache.clear();pendingQuote=null;clearPaneHandles();pendingDrawing=null;selectedDrawing=null;
     if(resizeFrame){cancelAnimationFrame(resizeFrame);resizeFrame=0;}resizeSize="";
     if(container?.__zenuraResizeObserver)container.__zenuraResizeObserver.disconnect();
     if(chart&&root.klinecharts){try{root.klinecharts.dispose(container);}catch(_){}}
@@ -486,14 +569,14 @@
     if(name)addIndicator(name);
   });
   document.querySelectorAll("[data-drawing]").forEach(button=>button.addEventListener("click",()=>{
-    document.querySelectorAll("[data-drawing]").forEach(item=>item.classList.toggle("active",item===button));
     addDrawing(button.dataset.drawing);
   }));
+  document.querySelectorAll("[data-chart-command]").forEach(button=>button.addEventListener("click",()=>toggleDrawingMode(button.dataset.chartCommand)));
   document.getElementById("chart-undo")?.addEventListener("click",undo);
   document.getElementById("chart-redo")?.addEventListener("click",redo);
   document.getElementById("chart-remove-last")?.addEventListener("click",removeLastDrawing);
   root.ZenuraProfessionalChart=Object.freeze({
     mount,updateQuote,setTheme,setChartType,addIndicator,removeIndicator,addDrawing,removeLastDrawing,undo,redo,saveTemplate,loadTemplate,destroy,
-    prewarm:()=>loadLibrary(),normalizeBars,periods:Object.freeze({...PERIODS})
+    prewarm:()=>loadLibrary(),syncPaneHandles,schedulePaneHandles,toggleDrawingMode,normalizeBars,periods:Object.freeze({...PERIODS})
   });
 })(window);
