@@ -41,6 +41,20 @@ function normalizeQuoteSnapshot(quote,symbol,receivedAt){
  if(quote?.instrument_token!==symbol||!Number.isFinite(price)||price<=0||!Number.isSafeInteger(tradeTime)||tradeTime<946684800000||tradeTime>receivedAt+1000)throw error(502,"verified_quote_unavailable");
  return {source:"S-TRADE",symbol,price,tradeTime,receivedAt,fresh:receivedAt-tradeTime<=15000};
 }
+async function probeBBWebSocket(url,symbol,WebSocketImpl=require("ws")){
+ return new Promise(resolve=>{
+  let socket,done=false,opened=false,sent=false,frames=0;
+  const finish=reason=>{if(done)return;done=true;clearTimeout(timeout);try{socket?.terminate()}catch{}resolve({connected:opened,subscriptionSent:sent,binaryFramesReceived:frames,reason})};
+  const timeout=setTimeout(()=>finish("probe_window_complete"),12000);
+  try{
+   socket=new WebSocketImpl(require("./upstox-feed-url").validateUpstoxFeedUrl(url),{followRedirects:false,handshakeTimeout:8000,maxPayload:2*1024*1024,perMessageDeflate:false});
+   socket.once("open",()=>{opened=true;require("./upstox-subscription").sendUpstoxSubscription(socket,{mode:"ltpc",instrumentKeys:[symbol]}).then(()=>{sent=true;if(frames)finish("binary_frame_received")}).catch(()=>finish("subscription_failed"))});
+   socket.on("message",(_bytes,binary)=>{if(binary){frames++;if(sent)finish("binary_frame_received")}});
+   socket.on("error",()=>finish("socket_error"));
+   socket.on("close",()=>finish("socket_closed"));
+  }catch{finish("socket_initialization_failed")}
+ });
+}
 async function probeBBProvider({env=process.env,fetchProvider,readProviderJson,now=Date.now}){
  const token=env.BB_PROVIDER_ACCESS_TOKEN;
  if(typeof token!=="string"||!token.trim())return {configured:false};
@@ -49,9 +63,9 @@ async function probeBBProvider({env=process.env,fetchProvider,readProviderJson,n
  const checks=[
  ["quote","https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:symbol}),p=>{const quote=Object.values(p?.data||{}).find(x=>x?.instrument_token===symbol);return !!normalizeQuoteSnapshot(quote,symbol,now())}],
  ["historical","https://api.upstox.com/v3/historical-candle/"+[symbol,"days",1,today,from].map(encodeURIComponent).join("/"),p=>normalizeBars(p).length>0],
- ["websocketAuthorization","https://api.upstox.com/v3/feed/market-data-feed/authorize",p=>{require("./upstox-feed-url").validateUpstoxFeedUrl(p?.data?.authorized_redirect_uri);return true}]
+ ["websocketAuthorization","https://api.upstox.com/v3/feed/market-data-feed/authorize",async p=>{const url=require("./upstox-feed-url").validateUpstoxFeedUrl(p?.data?.authorized_redirect_uri);return {valid:true,socket:await probeBBWebSocket(url,symbol)}}]
  ];
- const results=await Promise.all(checks.map(async([name,url,check])=>{try{const r=await fetchProvider(url,{headers},10000);if(!r.ok)return [name,{http:r.status,valid:false}];let valid=false;try{valid=check(await readProviderJson(r))===true}catch{}return [name,{http:r.status,valid}]}catch{return [name,{http:null,valid:false}]}}));
+ const results=await Promise.all(checks.map(async([name,url,check])=>{try{const r=await fetchProvider(url,{headers},10000);if(!r.ok)return [name,{http:r.status,valid:false}];let result=false;try{result=await check(await readProviderJson(r))}catch{}return [name,{http:r.status,valid:result===true||result?.valid===true,...(result?.socket?{socket:result.socket}:{})}]}catch{return [name,{http:null,valid:false}]}}));
  return {configured:true,...Object.fromEntries(results)};
 }
 function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession,sharedFeed,now=Date.now}){
