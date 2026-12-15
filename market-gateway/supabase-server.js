@@ -511,7 +511,7 @@ app.delete("/upstox/connection",async(req,res)=>{
 });
 
 // Isolated B&B service; default closed. No private user token is reused.
-mountLicensedBBMarketRoutes(app,{fetchProvider,readProviderJson,searchUpstoxInstruments});
+mountLicensedBBMarketRoutes(app,{fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession:(exchange,nowMs)=>loadVerifiedExchangeSession(serviceDb,exchange,nowMs)});
 app.get("/instruments",async(req,res)=>{
   try{
     const {user}=await auth(req);
