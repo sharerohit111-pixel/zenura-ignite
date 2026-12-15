@@ -21,7 +21,10 @@ async function readBoundedBody(response,{maxCompressedBytes=MAX_COMPRESSED_BYTES
    total+=value.byteLength;
    if(total>maxCompressedBytes){
     await reader.cancel().catch(()=>{});
-    throw new Error("Instrument master compressed download exceeds the safe size limit.");
+    const source=(()=>{try{const u=new URL(response.url);return u.hostname+u.pathname;}catch{return "unknown";}})();
+    const declared=response.headers?.get?.("content-length");
+    const declaredSize=typeof declared==="string"&&/^[0-9]{1,15}$/.test(declared)?declared:"unknown";
+    throw Object.assign(new Error("Instrument master compressed download exceeds the safe size limit. source="+source.replace(/[^a-zA-Z0-9.\/_-]/g,"").slice(0,240)+" receivedBytes="+total+" limitBytes="+maxCompressedBytes+" declaredBytes="+declaredSize),{code:"instrument_master_size_limit"});
    }
    chunks.push(Buffer.from(value));
   }
