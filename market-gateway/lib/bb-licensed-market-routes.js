@@ -34,9 +34,20 @@ function normalizeBars(payload){
  }
  return [...result.values()].sort((a,b)=>a.time-b.time).slice(-5000);
 }
-function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProviderJson,searchUpstoxInstruments,now=Date.now}){
+function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession,now=Date.now}){
  let windowStart=0,requests=0,inflight=0;
- const routes={status:async()=>({source:"S-TRADE",dataAccess:"enabled",historical:env.BB_HISTORICAL_ENABLED==="true",quoteSnapshots:env.BB_QUOTES_ENABLED==="true",streaming:false}),
+ const routes={session:async(q)=>{
+  const exchange=String(q.exchange||"").toUpperCase(),checkedAt=now();
+  if(!["NSE","BSE"].includes(exchange))throw error(400,"invalid_exchange");
+  if(typeof loadSession!=="function")throw error(503,"session_calendar_unavailable");
+  const session=await loadSession(exchange,checkedAt);
+  if(!session||session.exchange!==exchange||session.isTradingDay!==true)return {source:"S-TRADE",exchange,verified:false,open:false,checkedAt,reason:"session_not_verified"};
+  const start=Date.parse(session.sessionDate+"T00:00:00+05:30")+session.openMinute*60000;
+  const end=Date.parse(session.sessionDate+"T00:00:00+05:30")+session.closeMinute*60000;
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>=end||end-start>86400000)throw error(503,"invalid_session_calendar");
+  const open=checkedAt>=start&&checkedAt<end;
+  return {source:"S-TRADE",exchange,sessionDate:session.sessionDate,verified:true,open,checkedAt,openAtMs:start,closeAtMs:end,validUntilMs:open?Math.min(end-1,checkedAt+5000):checkedAt};
+ },status:async()=>({source:"S-TRADE",dataAccess:"enabled",historical:env.BB_HISTORICAL_ENABLED==="true",quoteSnapshots:env.BB_QUOTES_ENABLED==="true",streaming:false}),
  instruments:async(q,token)=>{
   if(env.BB_HISTORICAL_ENABLED!=="true"&&env.BB_QUOTES_ENABLED!=="true")throw error(503,"market_capability_disabled");
   const search=typeof q.q==="string"?q.q.trim():"",filter=CATEGORIES[String(q.segment||"equity").toLowerCase()];
