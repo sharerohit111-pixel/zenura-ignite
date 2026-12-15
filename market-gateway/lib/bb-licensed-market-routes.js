@@ -34,6 +34,13 @@ function normalizeBars(payload){
  }
  return [...result.values()].sort((a,b)=>a.time-b.time).slice(-5000);
 }
+function normalizeQuoteSnapshot(quote,symbol,receivedAt){
+ const raw=quote?.last_price,t=quote?.last_trade_time;
+ const price=typeof raw==="number"||typeof raw==="string"&&raw.trim()!==""?Number(raw):NaN;
+ const tradeTime=typeof t==="number"?t:typeof t==="string"&&/^\d{13}$/.test(t)?Number(t):typeof t==="string"&&/T.*(?:Z|[+-]\d{2}:?\d{2})$/.test(t)?Date.parse(t):NaN;
+ if(quote?.instrument_token!==symbol||!Number.isFinite(price)||price<=0||!Number.isSafeInteger(tradeTime)||tradeTime<946684800000||tradeTime>receivedAt+1000)throw error(502,"verified_quote_unavailable");
+ return {source:"S-TRADE",symbol,price,tradeTime,receivedAt,fresh:receivedAt-tradeTime<=15000};
+}
 function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession,now=Date.now}){
  let windowStart=0,requests=0,inflight=0;
  const routes={session:async(q)=>{
@@ -74,9 +81,7 @@ function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProv
   const r=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:symbol}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
   if(!r.ok)throw error(r.status===429?429:502,"market_provider_unavailable");
   const data=await readProviderJson(r),quote=Object.values(data?.data||{}).find(x=>x?.instrument_token===symbol);
-  const price=Number(quote?.last_price),rawTime=quote?.last_trade_time,tradeTime=typeof rawTime==="string"&&/^\d{13}$/.test(rawTime)?Number(rawTime):Date.parse(rawTime);
-  if(!Number.isFinite(price)||price<=0||!Number.isFinite(tradeTime)||tradeTime>now()+5000)throw error(502,"verified_quote_unavailable");
-  return {source:"S-TRADE",symbol,price,tradeTime,receivedAt:now(),fresh:now()-tradeTime<=15000};
+  return normalizeQuoteSnapshot(quote,symbol,now());
  }};
  for(const [name,handler] of Object.entries(routes))app.get("/bb/v1/"+name,async(req,res)=>{
   res.set("Cache-Control","private, no-store");
@@ -90,4 +95,4 @@ function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProv
   finally{inflight--;}
  });
 }
-module.exports={mountLicensedBBMarketRoutes,credentialMatches,candleParams,normalizeBars};
+module.exports={mountLicensedBBMarketRoutes,credentialMatches,candleParams,normalizeBars,normalizeQuoteSnapshot};
