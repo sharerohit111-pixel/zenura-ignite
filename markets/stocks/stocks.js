@@ -256,8 +256,16 @@
   paperRefresh.addEventListener('click',refreshPaperViews);
 
   let paperOrderSubmitting=false,paperOrderSubmitSeq=0;
+  function isCashEquityInstrument(item){
+    if(!item)return false;
+    const segment=String(item.segment||'').toUpperCase();
+    const key=String(item.instrument_key||'');
+    const type=String(item.instrument_type||'').toUpperCase();
+    if(!/^(NSE_EQ|BSE_EQ)\|[A-Z]{2}[A-Z0-9]{10}$/.test(key)||key.split('|')[0]!==segment)return false;
+    return segment==='NSE_EQ'?type==='EQ':segment==='BSE_EQ'&&/^[A-Z]{1,3}$/.test(type)&&!['IDX','FUT','CE','PE'].includes(type);
+  }
   function updatePaperButtons(){
-    const allowed=!paperOrderSubmitting&&!!selected&&['NSE_EQ','BSE_EQ'].includes(selected.segment)&&selected.instrument_type==='EQ'&&!!window.ZENURA_MARKET_CONNECTOR?.getIdToken&&!!window.ZENURA_MARKET_CONNECTOR?.getUserId?.()&&!!gateway;
+    const allowed=!paperOrderSubmitting&&isCashEquityInstrument(selected)&&!!window.ZENURA_MARKET_CONNECTOR?.getIdToken&&!!window.ZENURA_MARKET_CONNECTOR?.getUserId?.()&&!!gateway;
     paperBuy.disabled=!allowed;paperSell.disabled=!allowed;updateProtectiveButton?.();
   }
   const pendingOrderStorage=(()=>{try{return window.localStorage;}catch(_){return null;}})();
@@ -268,7 +276,7 @@
     if(paperOrderSubmitting)return;
     const qty=Number(paperQuantity.value);
     if(!Number.isSafeInteger(qty)||qty<1||qty>1000000){paperOrderStatus.textContent='Enter a whole-number quantity between 1 and 1,000,000.';return;}
-    if(!selected||!['NSE_EQ','BSE_EQ'].includes(selected.segment)||selected.instrument_type!=='EQ'){paperOrderStatus.textContent='Select an NSE/BSE cash equity first.';return;}
+    if(!isCashEquityInstrument(selected)){paperOrderStatus.textContent='Select an NSE/BSE cash equity first.';return;}
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     if(!uid||!connector?.getIdToken){paperOrderStatus.textContent='Sign in before placing a paper order.';return;}
     const storageKey=retryPolicy.userScopedStorageKey(paperPendingStorageKey,uid);
@@ -322,8 +330,7 @@
   const protectiveRefresh=document.getElementById('paper-protective-refresh');
   let protectiveWorkerEnabled=false,protectiveSubmitting=false,protectiveLoadSeq=0;
   function updateProtectiveButton(){
-    const allowed=!protectiveSubmitting&&protectiveWorkerEnabled&&!!selected
-      &&['NSE_EQ','BSE_EQ'].includes(selected.segment)&&selected.instrument_type==='EQ'
+    const allowed=!protectiveSubmitting&&protectiveWorkerEnabled&&isCashEquityInstrument(selected)
       &&!!window.ZENURA_MARKET_CONNECTOR?.getIdToken&&!!window.ZENURA_MARKET_CONNECTOR?.getUserId?.()&&!!gateway;
     if(protectiveCreate)protectiveCreate.disabled=!allowed;
     if(protectivePrice)protectivePrice.disabled=!allowed;
@@ -382,7 +389,7 @@
     const triggerType=protectiveType.value;
     if(!Number.isSafeInteger(quantity)||quantity<1||quantity>1000000){protectiveStatus.textContent='Enter a valid whole-number exit quantity.';return;}
     if(!Number.isFinite(priceRupees)||!Number.isSafeInteger(triggerPricePaise)||triggerPricePaise<1){protectiveStatus.textContent='Enter a valid trigger price in rupees.';return;}
-    if(!['NSE_EQ','BSE_EQ'].includes(selected.segment)||selected.instrument_type!=='EQ'){protectiveStatus.textContent='Select an NSE/BSE cash equity first.';return;}
+    if(!isCashEquityInstrument(selected)){protectiveStatus.textContent='Select an NSE/BSE cash equity first.';return;}
     if(!window.crypto?.randomUUID){protectiveStatus.textContent='Secure order identity is unavailable in this browser.';return;}
     protectiveSubmitting=true;updateProtectiveButton();protectiveStatus.textContent='Validating held shares and creating the simulated protective exit…';
     const instrumentKey=selected.instrument_key,orderId=window.crypto.randomUUID();
@@ -624,9 +631,8 @@
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.();
     if(!connector?.getIdToken||!uid){chartStatus.textContent='Sign in to load historical candles';return;}
     const request=++chartRequest,instrument={...selected},timeframe=activeTimeframe;
-    chart.textContent='';
-    const loading=document.createElement('b');loading.textContent='Loading professional chart…';chart.append(loading);
-    chartStatus.textContent='Starting KLineChart 10.1.1';
+    delete chart.dataset.dataError;
+    chartStatus.textContent='Loading historical candles · KLineChart 10.1.1';
     try{
       const engine=window.ZenuraProfessionalChart;
       if(!engine)throw new Error('Professional chart engine is not available. Reload the page and retry.');
@@ -640,20 +646,16 @@
         },
         onError:error=>{
           if(request===chartRequest&&connector.getUserId()===uid&&selected?.instrument_key===instrument.instrument_key){
-            chartStatus.textContent='Historical data unavailable';
-            const status=document.createElement('span');status.className='chart-engine-error';status.textContent=error?.message||'Could not load historical candles.';
-            if(!chart.querySelector('.chart-engine-error'))chart.append(status);
+            chart.dataset.dataError=error?.message||'Could not load historical candles.';
+            chartStatus.textContent='Historical data unavailable · '+chart.dataset.dataError;
           }
         }
       });
       if(request!==chartRequest||connector.getUserId()!==uid||selected?.instrument_key!==instrument.instrument_key)return;
-      chartStatus.textContent='Professional chart · Upstox V3 · '+timeframe;
+      chartStatus.textContent=chart.dataset.dataError?'Historical data unavailable · '+chart.dataset.dataError:'Professional chart · Upstox V3 · '+timeframe;
     }catch(error){
       if(request!==chartRequest||connector.getUserId()!==uid)return;
-      chart.textContent='';
-      const b=document.createElement('b');b.textContent='Chart data unavailable';
-      const span=document.createElement('span');span.textContent=error.message||'Could not load historical candles.';
-      chart.append(b,span);chartStatus.textContent='Not connected';
+      chartStatus.textContent='Chart data unavailable · '+(error.message||'Could not load historical candles.');
     }
   }
   timeframeButtons.forEach(button=>button.addEventListener('click',()=>{activeTimeframe=button.dataset.timeframe;timeframeButtons.forEach(x=>x.classList.toggle('active',x===button));loadCandles();}));
@@ -745,7 +747,7 @@
     ++watchlistLoadSeq;++watchQuoteSeq;++watchlistEditSeq;++paperAccountRequest;++paperPortfolioRequest;
     ++paperHistoryLoadSeq;++derivativePortfolioRequest;++optionChainRequest;++futuresMarginRequest;++chartRequest;
     ++paperOrderSubmitSeq;++derivativeOrderSubmitSeq;paperOrderSubmitting=false;derivativeOrderSubmitting=false;
-    chart.textContent='';chartStatus.textContent='Sign in to load historical candles';
+    window.ZenuraProfessionalChart?.destroy?.();chart.textContent='';chartStatus.textContent='Sign in to load historical candles';
     futuresMarginStatus.textContent='Sign in to request broker margin preview.';
     paperHistoryCursor=null;paperHistoryHasMore=false;paperHistoryLoading=false;
     savedWatchlist=[];watchQuotes.clear();renderSavedWatchlist();
