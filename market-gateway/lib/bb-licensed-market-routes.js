@@ -41,7 +41,7 @@ function normalizeQuoteSnapshot(quote,symbol,receivedAt){
  if(quote?.instrument_token!==symbol||!Number.isFinite(price)||price<=0||!Number.isSafeInteger(tradeTime)||tradeTime<946684800000||tradeTime>receivedAt+1000)throw error(502,"verified_quote_unavailable");
  return {source:"S-TRADE",symbol,price,tradeTime,receivedAt,fresh:receivedAt-tradeTime<=15000};
 }
-function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession,now=Date.now}){
+function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession,sharedFeed,now=Date.now}){
  let windowStart=0,requests=0,inflight=0;
  const routes={session:async(q)=>{
   const exchange=String(q.exchange||"").toUpperCase(),checkedAt=now();
@@ -54,7 +54,7 @@ function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProv
   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>=end||end-start>86400000)throw error(503,"invalid_session_calendar");
   const open=checkedAt>=start&&checkedAt<end;
   return {source:"S-TRADE",exchange,sessionDate:session.sessionDate,verified:true,open,checkedAt,openAtMs:start,closeAtMs:end,validUntilMs:open?Math.min(end-1,checkedAt+5000):checkedAt};
- },status:async()=>({source:"S-TRADE",dataAccess:"enabled",serviceAuthenticated:true,historical:env.BB_HISTORICAL_ENABLED==="true",quoteSnapshots:env.BB_QUOTES_ENABLED==="true",streaming:false}),
+ },status:async()=>({source:"S-TRADE",dataAccess:"enabled",serviceAuthenticated:true,historical:env.BB_HISTORICAL_ENABLED==="true",quoteSnapshots:env.BB_QUOTES_ENABLED==="true",streaming:false,sharedFeed:sharedFeed?.status()??null}),
  instruments:async(q,token)=>{
   if(env.BB_HISTORICAL_ENABLED!=="true"&&env.BB_QUOTES_ENABLED!=="true")throw error(503,"market_capability_disabled");
   const search=typeof q.q==="string"?q.q.trim():"",filter=CATEGORIES[String(q.segment||"equity").toLowerCase()];
@@ -78,6 +78,9 @@ function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProv
   if(env.BB_QUOTES_ENABLED!=="true")throw error(503,"quotes_capability_disabled");
   const symbol=q.symbol;
   if(typeof symbol!=="string"||!KEY.test(symbol))throw error(400,"invalid_instrument");
+  const cached=sharedFeed?.snapshot(symbol);
+  if(cached)return cached;
+  if(sharedFeed?.status().configured)void sharedFeed.start();
   const r=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:symbol}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
   if(!r.ok)throw error(r.status===429?429:502,"market_provider_unavailable");
   const data=await readProviderJson(r),quote=Object.values(data?.data||{}).find(x=>x?.instrument_token===symbol);
@@ -87,7 +90,7 @@ function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProv
   res.set("Cache-Control","private, no-store");
   if(!credentialMatches(req.get("authorization"),env.BB_MARKET_SERVICE_KEY))return res.status(401).json({code:"service_auth_required"});
   const ready=env.BB_MARKET_DATA_ENABLED==="true"&&!!marketDataRightsApproval(env)&&env.BB_PROVIDER_DISTRIBUTION_APPROVED==="true"&&typeof env.BB_PROVIDER_ACCESS_TOKEN==="string"&&env.BB_PROVIDER_ACCESS_TOKEN.trim().length>0;
-  if(name==="status"&&!ready)return res.json({source:"S-TRADE",dataAccess:"not_enabled",historical:false,quoteSnapshots:false,streaming:false,serviceAuthenticated:true,connectionReason:!env.BB_PROVIDER_ACCESS_TOKEN?"provider_token_missing":"provider_configuration_incomplete"});
+  if(name==="status"&&!ready)return res.json({source:"S-TRADE",dataAccess:"not_enabled",historical:false,quoteSnapshots:false,streaming:false,serviceAuthenticated:true,sharedFeed:sharedFeed?.status()??null,connectionReason:!env.BB_PROVIDER_ACCESS_TOKEN?"provider_token_missing":"provider_configuration_incomplete"});
   if(!ready)return res.status(503).json({code:"licensed_data_access_not_enabled"});
   const t=now();if(t-windowStart>=60000){windowStart=t;requests=0;}
   if(requests>=60||inflight>=4){res.set("Retry-After","5");return res.status(429).json({code:"market_rate_limit"});}
