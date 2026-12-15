@@ -94,17 +94,19 @@
   }
   function chartStyles(theme,chartType=activeChartType){
     const dark=theme!=="light";
+    const ink=dark?"#aab7cc":"#526176";
     return {
       grid:{horizontal:{color:dark?"#1d2c40":"#e7edf4"},vertical:{color:dark?"#1d2c40":"#e7edf4"}},
       candle:{type:chartType==="OHLC"?"ohlc":chartType==="LINE"?"line":chartType==="AREA"?"area":"candle_solid",bar:{
         upColor:"#22c99a",downColor:"#ff5c76",noChangeColor:dark?"#91a0b5":"#778399",
         upBorderColor:"#22c99a",downBorderColor:"#ff5c76",
         upWickColor:"#22c99a",downWickColor:"#ff5c76"
-      }},
+      },tooltip:{showRule:"follow_cross",showType:"rect",title:{show:false},legend:{size:10,color:ink,marginLeft:3,marginRight:3,marginTop:2,marginBottom:2},rect:{position:"pointer",color:dark?"#162334":"#ffffff",borderColor:dark?"#34465b":"#dce3eb"}}},
+      indicator:{tooltip:{showRule:"follow_cross",title:{showParams:false,size:10,color:ink},legend:{size:10,color:ink}}},
       separator:{color:dark?"#26384e":"#dce4ed"},
       crosshair:{horizontal:{line:{color:dark?"#9aabc0":"#64748b"}},vertical:{line:{color:dark?"#9aabc0":"#64748b"}}},
-      xAxis:{axisLine:{color:dark?"#52647a":"#9aa9ba"},tickText:{color:dark?"#9fb0c4":"#53657a"}},
-      yAxis:{axisLine:{color:dark?"#52647a":"#9aa9ba"},tickText:{color:dark?"#9fb0c4":"#53657a"}},
+      xAxis:{axisLine:{color:dark?"#52647a":"#9aa9ba"},tickText:{color:ink,size:10}},
+      yAxis:{axisLine:{color:dark?"#52647a":"#9aa9ba"},tickText:{color:ink,size:10}},
       overlay:{point:{color:"#4b9fff"},line:{color:"#4b9fff",size:1.5},rect:{color:"#4b9fff"}}
     };
   }
