@@ -60,7 +60,7 @@ const {isUsableUpstoxOAuthCallback}=require("../functions/lib/upstox-oauth-callb
 const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertUserBrokerFeedsEnabled,userBrokerFeedsEnabled}=require("./lib/user-broker-feed-gate");
 const {marketDataRightsApproval}=require("./lib/market-data-rights-gate");
-const {mountLicensedBBMarketRoutes}=require("./lib/bb-licensed-market-routes");
+const {mountLicensedBBMarketRoutes,probeBBProvider}=require("./lib/bb-licensed-market-routes");
 const {createBBSharedFeed}=require("./lib/bb-shared-feed");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
@@ -1995,6 +1995,7 @@ async function start(){
     console.log("Initial attested instrument registry loaded",JSON.stringify(instrumentMasterRuntimeRegistry.getStatus()));
   }).catch(error=>console.error("Initial attested instrument registry load failed:",error.message));
   scheduleInstrumentMasterRefresh();
+  if(process.env.BB_PROVIDER_PROBE_ENABLED==="true")void probeBBProvider({fetchProvider,readProviderJson}).then(result=>console.log("BB_PROVIDER_PROBE",JSON.stringify(result))).catch(()=>console.warn("BB_PROVIDER_PROBE_FAILED"));
   refreshInstrumentCache().catch(error=>console.error("Initial instrument refresh failed:",error.message));
   if(process.env.PAPER_PROTECTIVE_WORKER_ENABLED==="true"){
     const intervalMs=Math.max(2000,Math.min(15000,Number(process.env.PAPER_PROTECTIVE_WORKER_INTERVAL_MS)||5000));
