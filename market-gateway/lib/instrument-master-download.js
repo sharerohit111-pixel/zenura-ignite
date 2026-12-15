@@ -7,6 +7,8 @@ const {UPSTOX_INSTRUMENT_MASTER_URLS,ANGEL_ONE_INSTRUMENT_MASTER_URLS,FYERS_INST
 
 const MAX_COMPRESSED_BYTES=64*1024*1024;
 const MAX_DECOMPRESSED_BYTES=256*1024*1024;
+const FYERS_NSE_FO_URL="https://public.fyers.in/sym_details/NSE_FO_sym_master.json";
+const FYERS_NSE_FO_MAX_BYTES=112*1024*1024;
 
 async function readBoundedBody(response,{maxCompressedBytes=MAX_COMPRESSED_BYTES}={}){
  if(!response?.body||typeof response.body.getReader!=="function")
@@ -36,7 +38,7 @@ async function readBoundedBody(response,{maxCompressedBytes=MAX_COMPRESSED_BYTES
 
 function parseInstrumentMaster(compressed,{maxDecompressedBytes=MAX_DECOMPRESSED_BYTES}={}){
  let json;
- const bytes=Buffer.from(compressed||[]);
+ const bytes=Buffer.isBuffer(compressed)?compressed:Buffer.from(compressed||[]);
  try{
   if(bytes.byteLength>maxDecompressedBytes)
    throw Object.assign(new Error("Instrument master payload exceeds the safe size limit."),{code:"ERR_BUFFER_TOO_LARGE"});
@@ -125,7 +127,7 @@ async function downloadInstrumentMasterArtifact(response,{
  const sha256=createHash("sha256").update(artifactBytes).digest("hex");
  // Capture bytes only. Do not decompress or parse provider-controlled content
  // until a separately trusted attestor has accepted this exact byte snapshot.
- const capturedBytes=Buffer.from(artifactBytes);
+ const capturedBytes=artifactBytes; // exclusive buffer returned by readBoundedBody
  return Object.freeze({
   ...metadata,
   capturedAtMs,
@@ -211,7 +213,8 @@ async function downloadApprovedAngelOneInstrumentMasterArtifact(sourceUrl,option
  return downloadApprovedInstrumentMasterArtifact(sourceUrl,{...options,approvedSources:ANGEL_ONE_INSTRUMENT_MASTER_URLS});
 }
 async function downloadApprovedFyersInstrumentMasterArtifact(sourceUrl,options={}) {
- return downloadApprovedInstrumentMasterArtifact(sourceUrl,{...options,approvedSources:FYERS_INSTRUMENT_MASTER_URLS});
+ const maxCompressedBytes=options.maxCompressedBytes ?? (sourceUrl===FYERS_NSE_FO_URL?FYERS_NSE_FO_MAX_BYTES:MAX_COMPRESSED_BYTES);
+ return downloadApprovedInstrumentMasterArtifact(sourceUrl,{...options,maxCompressedBytes,approvedSources:FYERS_INSTRUMENT_MASTER_URLS});
 }
 
 module.exports={
