@@ -51,30 +51,51 @@
   function mountFullscreen(doc){
     const button=doc.getElementById("chart-fullscreen-toggle"),panel=doc.querySelector(".chart-panel");
     if(!button||!panel)return null;
-    let expanded=false;
+    const view=doc.defaultView,orientation=view?.screen?.orientation;
+    const tools=doc.getElementById("chart-quick-tools"),hint=doc.getElementById("chart-rotate-hint");
+    let expanded=false,revision=0,locked=false,previousFocus=null;
     function render(){
       const hindi=doc.getElementById("paper-language-toggle")?.textContent?.trim()==="English";
-      button.textContent=expanded?(hindi?"↙ छोटा करें":"↙ EXIT FULL SCREEN"):(hindi?"⛶ पूरी स्क्रीन":"⛶ FULL SCREEN");
-      button.setAttribute("aria-pressed",String(expanded));
+      const label=expanded?(hindi?"पूरी स्क्रीन बंद करें":"Exit full screen"):(hindi?"पूरी स्क्रीन":"Full screen");
+      button.textContent=expanded?"↙":"⛶";
+      button.title=label;button.setAttribute("aria-label",label);button.setAttribute("aria-pressed",String(expanded));
+      if(tools){tools.hidden=!expanded;tools.setAttribute("aria-label",hindi?"चार्ट उपकरण":"Chart tools");}
+      if(hint)hint.textContent=hindi?"लैंडस्केप के लिए फोन घुमाएँ":"Rotate phone for landscape";
     }
     function setExpanded(value){
       expanded=Boolean(value);
       panel.classList.toggle("chart-expanded",expanded);
       doc.body.classList.toggle("chart-fullscreen-open",expanded);
+      if(!expanded){panel.classList.remove("chart-tools-open");if(tools)tools.setAttribute("aria-expanded","false");if(hint)hint.hidden=true;}
       render();
-      doc.defaultView?.requestAnimationFrame(()=>doc.defaultView.dispatchEvent(new Event("resize")));
+      view?.requestAnimationFrame(()=>view.dispatchEvent(new Event("resize")));
     }
-    button.addEventListener("click",()=>{
-      if(expanded){setExpanded(false);if(doc.fullscreenElement===panel)doc.exitFullscreen?.().catch(()=>{});return;}
+    function unlock(){if(locked){try{orientation?.unlock?.();}catch(_){}locked=false;}}
+    async function leave(exitNative=true){
+      revision++;unlock();setExpanded(false);
+      if(exitNative&&doc.fullscreenElement===panel){try{await doc.exitFullscreen();}catch(_){}}
+      previousFocus?.focus?.({preventScroll:true});previousFocus=null;
+    }
+    async function enter(){
+      const ticket=++revision;previousFocus=doc.activeElement;
       setExpanded(true);
-      if(panel.requestFullscreen&&!doc.fullscreenElement){try{const pending=panel.requestFullscreen();pending?.catch(()=>{});}catch(_){}}
-    });
-    doc.addEventListener("fullscreenchange",()=>{if(!doc.fullscreenElement&&expanded)setExpanded(false);});
-    doc.addEventListener("keydown",event=>{if(event.key==="Escape"&&expanded){setExpanded(false);if(doc.fullscreenElement===panel)doc.exitFullscreen?.().catch(()=>{});}});
-    doc.defaultView?.addEventListener("hashchange",()=>{if(expanded){setExpanded(false);if(doc.fullscreenElement===panel)doc.exitFullscreen?.().catch(()=>{});}});
-    doc.defaultView?.addEventListener("zenura-language-change",render);
+      try{if(panel.requestFullscreen&&!doc.fullscreenElement)await panel.requestFullscreen();}catch(_){}
+      if(ticket!==revision||!expanded)return;
+      try{
+        if(!orientation?.lock)throw new Error("Orientation lock unavailable");
+        await orientation.lock("landscape");
+        if(ticket!==revision||!expanded){orientation.unlock?.();return;}
+        locked=true;
+      }catch(_){if(ticket===revision&&expanded&&hint)hint.hidden=false;}
+    }
+    button.addEventListener("click",()=>{if(expanded)leave();else enter();});
+    tools?.addEventListener("click",()=>{const open=panel.classList.toggle("chart-tools-open");tools.setAttribute("aria-expanded",String(open));});
+    doc.addEventListener("fullscreenchange",()=>{if(!doc.fullscreenElement&&expanded)leave(false);});
+    doc.addEventListener("keydown",event=>{if(event.key==="Escape"&&expanded)leave();});
+    view?.addEventListener("hashchange",()=>{if(expanded)leave();});
+    view?.addEventListener("zenura-language-change",render);
     render();
-    return {isExpanded:()=>expanded,setExpanded};
+    return {isExpanded:()=>expanded,setExpanded,enter,leave};
   }
   return {normalizeTheme,nextTheme,actionLabel,mount,mountFullscreen,STORAGE_KEY};
 });
