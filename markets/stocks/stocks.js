@@ -492,9 +492,11 @@
   let paperOrderSubmitting=false,paperOrderSubmitSeq=0;
   function isCashEquityInstrument(item){
     if(!item)return false;
-    const segment=String(item.segment||item.instrument_key||'').split('|')[0].toUpperCase();
+    const segment=String(item.segment||'').toUpperCase();
+    const key=String(item.instrument_key||'');
     const type=String(item.instrument_type||'').toUpperCase();
-    return ['NSE_EQ','BSE_EQ'].includes(segment)&&(!type||type==='EQ'||type==='EQUITY');
+    if(!/^(NSE_EQ|BSE_EQ)\|[A-Z]{2}[A-Z0-9]{10}$/.test(key)||key.split('|')[0]!==segment)return false;
+    return segment==='NSE_EQ'?type==='EQ':segment==='BSE_EQ'&&/^[A-Z]{1,3}$/.test(type)&&!['IDX','FUT','CE','PE'].includes(type);
   }
   function updatePaperButtons(){
     const connector=window.ZENURA_MARKET_CONNECTOR;
@@ -502,7 +504,7 @@
     const authenticated=!!connector?.getIdToken&&!!connector?.getUserId?.();
     const allowed=!paperOrderSubmitting&&cashEquity&&authenticated&&!!gateway;
     paperBuy.disabled=!allowed;paperSell.disabled=!allowed;
-    if(allowed&&/^Sign in to place a private paper order\.?$/.test(paperOrderStatus.textContent.trim())){
+    if(allowed&&/^(Sign in to place a private paper order\.?|Select an NSE\/BSE cash-equity instrument to use this BUY\/SELL ticket\.|Your market session is not ready\.)/.test(paperOrderStatus.textContent.trim())){
       paperOrderStatus.textContent='Ready · '+(selected.trading_symbol||selected.name||selected.instrument_key)+' · Paper order only. Verify the live quote before buying or selling.';
     }else if(!paperOrderSubmitting&&!allowed&&selected&&cashEquity&&!authenticated){
       paperOrderStatus.textContent='Your market session is not ready. Sign in again to place a private paper order.';
@@ -1062,7 +1064,7 @@
     ++watchlistLoadSeq;++watchQuoteSeq;++watchlistEditSeq;++paperAccountRequest;++paperPortfolioRequest;
     ++paperHistoryLoadSeq;++derivativeHistoryRequest;++futuresHistoryRequest;++derivativePortfolioRequest;++optionChainRequest;++futuresMarginRequest;++chartRequest;
     ++paperOrderSubmitSeq;++derivativeOrderSubmitSeq;paperOrderSubmitting=false;derivativeOrderSubmitting=false;
-    chart.textContent='';chartStatus.textContent='Sign in to load historical candles';
+    window.ZenuraProfessionalChart?.destroy?.();chart.textContent='';chartStatus.textContent='Sign in to load historical candles';
     futuresMarginStatus.textContent='Sign in to request broker margin preview.';
     paperHistoryCursor=null;paperHistoryHasMore=false;paperHistoryLoading=false;
     savedWatchlist=[];watchQuotes.clear();renderSavedWatchlist();
