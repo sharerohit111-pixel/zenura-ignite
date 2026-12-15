@@ -60,6 +60,7 @@ const {isUsableUpstoxOAuthCallback}=require("../functions/lib/upstox-oauth-callb
 const {validateHttpsRedirectUri}=require("./lib/redirect-uri-policy");
 const {assertUserBrokerFeedsEnabled,userBrokerFeedsEnabled}=require("./lib/user-broker-feed-gate");
 const {marketDataRightsApproval}=require("./lib/market-data-rights-gate");
+const {mountLicensedBBMarketRoutes}=require("./lib/bb-licensed-market-routes");
 const {createFyersOAuthRouter}=require("./lib/fyers-oauth");
 const {createAngelOneRouter}=require("./lib/angel-one-smartapi");
 const {createRuntimeMarketFeedWebSocketTicketStore}=require("./lib/market-feed-websocket-ticket-store");
@@ -509,6 +510,8 @@ app.delete("/upstox/connection",async(req,res)=>{
   }catch(error){sendError(res,error,"Upstox disconnect failed.");}
 });
 
+// Isolated B&B service; default closed. No private user token is reused.
+mountLicensedBBMarketRoutes(app,{fetchProvider,readProviderJson,searchUpstoxInstruments});
 app.get("/instruments",async(req,res)=>{
   try{
     const {user}=await auth(req);
