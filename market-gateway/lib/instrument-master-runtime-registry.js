@@ -88,16 +88,14 @@ function createInstrumentMasterRuntimeRegistry({
       const sourceDate = istDate(timestamp);
       const sourceVersion = "official-master-" + sourceDate;
       const ingestionId = "runtime:" + sourceDate + ":" + timestamp;
-      const [upstox, fyers] = await Promise.all([
-        upstoxLoader({
+      const upstox = await upstoxLoader({
           sourceUrl: UPSTOX_INSTRUMENT_MASTER_URLS[0], lookupAll, attestor: sourceAttestor,
           sourceVersion, sourceDate, ingestionId: ingestionId + ":upstox", now,
-        }),
-        fyersLoader({
+        });
+      const fyers = await fyersLoader({
           attestor: sourceAttestor, sourceVersion, sourceDate,
           ingestionId: ingestionId + ":fyers", lookupAll, now,
-        }),
-      ]);
+        });
       let angelOne = null;
       angelOneLastErrorCode = null;
       if (typeof angelOneLoader === "function") {
