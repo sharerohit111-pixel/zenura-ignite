@@ -1976,6 +1976,7 @@ async function start(){
     logger:(event,details)=>console.warn(event,JSON.stringify(details)),
   });
   httpServer.once("close",()=>{
+    bbSharedFeed.stop();
     marketFeedWebSocketProxy?.close();
     if(instrumentMasterRefreshTimer)clearTimeout(instrumentMasterRefreshTimer);
     marketFeedFanout?.close();
