@@ -1,6 +1,8 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
+const FYERS_NSE_FO_URL = "https://public.fyers.in/sym_details/NSE_FO_sym_master.json";
+const FYERS_NSE_FO_MAX_BYTES = 112 * 1024 * 1024;
 
 function fail(message, code = "instrument_master_unverified") {
   throw Object.assign(new Error(message), { code, status: 409 });
@@ -32,9 +34,10 @@ function createInstrumentMasterArtifactAttestor({ verifySourceArtifact, now = ()
 
   return Object.freeze({
     async attest({ providerId, artifactBytes, sourceUrl, sourceVersion, sourceDate, ingestionId, httpStatus } = {}) {
+      const maxArtifactBytes = providerId === "fyers" && sourceUrl === FYERS_NSE_FO_URL ? FYERS_NSE_FO_MAX_BYTES : 50 * 1024 * 1024;
       if (typeof providerId !== "string" || !/^[a-z][a-z0-9_-]{1,39}$/.test(providerId) ||
           !(artifactBytes instanceof Uint8Array) || artifactBytes.byteLength === 0 ||
-          artifactBytes.byteLength > 50 * 1024 * 1024 ||
+          artifactBytes.byteLength > maxArtifactBytes ||
           !isHttpsUrl(sourceUrl) ||
           typeof sourceVersion !== "string" || !sourceVersion.trim() || sourceVersion.length > 256 ||
           !validDate(sourceDate) ||
