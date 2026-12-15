@@ -41,6 +41,19 @@ function normalizeQuoteSnapshot(quote,symbol,receivedAt){
  if(quote?.instrument_token!==symbol||!Number.isFinite(price)||price<=0||!Number.isSafeInteger(tradeTime)||tradeTime<946684800000||tradeTime>receivedAt+1000)throw error(502,"verified_quote_unavailable");
  return {source:"S-TRADE",symbol,price,tradeTime,receivedAt,fresh:receivedAt-tradeTime<=15000};
 }
+async function probeBBProvider({env=process.env,fetchProvider,readProviderJson,now=Date.now}){
+ const token=env.BB_PROVIDER_ACCESS_TOKEN;
+ if(typeof token!=="string"||!token.trim())return {configured:false};
+ const symbol="NSE_EQ|INE848E01016",headers={Authorization:"Bearer "+token,Accept:"application/json"};
+ const today=new Date(now()+19800000).toISOString().slice(0,10),from=new Date(now()+19800000-7*86400000).toISOString().slice(0,10);
+ const checks=[
+ ["quote","https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:symbol}),p=>{const quote=Object.values(p?.data||{}).find(x=>x?.instrument_token===symbol);return !!normalizeQuoteSnapshot(quote,symbol,now())}],
+ ["historical","https://api.upstox.com/v3/historical-candle/"+[symbol,"days",1,today,from].map(encodeURIComponent).join("/"),p=>normalizeBars(p).length>0],
+ ["websocketAuthorization","https://api.upstox.com/v3/feed/market-data-feed/authorize",p=>{require("./upstox-feed-url").validateUpstoxFeedUrl(p?.data?.authorized_redirect_uri);return true}]
+ ];
+ const results=await Promise.all(checks.map(async([name,url,check])=>{try{const r=await fetchProvider(url,{headers},10000);if(!r.ok)return [name,{http:r.status,valid:false}];let valid=false;try{valid=check(await readProviderJson(r))===true}catch{}return [name,{http:r.status,valid}]}catch{return [name,{http:null,valid:false}]}}));
+ return {configured:true,...Object.fromEntries(results)};
+}
 function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession,sharedFeed,now=Date.now}){
  let windowStart=0,requests=0,inflight=0;
  const routes={session:async(q)=>{
@@ -100,4 +113,4 @@ function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProv
   finally{inflight--;}
  });
 }
-module.exports={mountLicensedBBMarketRoutes,credentialMatches,candleParams,normalizeBars,normalizeQuoteSnapshot};
+module.exports={mountLicensedBBMarketRoutes,credentialMatches,candleParams,normalizeBars,normalizeQuoteSnapshot,probeBBProvider};
