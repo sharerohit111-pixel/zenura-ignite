@@ -27,6 +27,7 @@
   let libraryPromise=null,chart=null,container=null,context=null,barCallback=null,lastBar=null;
   let pendingQuote=null,framePending=false,activeTheme=(document.body?.dataset?.chartTheme||"dark"),activeChartType="CANDLE",suppressRemove=false;
   const overlayRows=new Map(),undoStack=[],redoStack=[],activeIndicators=new Set(),candleCache=new Map();
+  let mountSeq=0,resizeFrame=0,resizeSize="",registeredLibrary=null;
 
   function loadLibrary(){
     if(root.klinecharts)return Promise.resolve(root.klinecharts);
@@ -163,13 +164,14 @@
     const {error}=await context.supabase.from("paper_chart_drawings").delete().eq("drawing_id",id);
     if(error)console.warn("Could not delete saved chart drawing:",error.message);
   }
-  async function loadSavedDrawings(){
-    if(!chart||!context)return;
-    const userId=await getSessionUser();if(!userId)return;
-    const {data,error}=await context.supabase.from("paper_chart_drawings")
+  async function loadSavedDrawings(current=context){
+    if(!chart||!current||context!==current)return;
+    const userId=await getSessionUser();if(!userId||context!==current)return;
+    const {data,error}=await current.supabase.from("paper_chart_drawings")
       .select("drawing_id,drawing_type,payload")
-      .eq("user_id",userId).eq("instrument_key",context.instrument.instrument_key)
-      .eq("timeframe",context.timeframe).order("created_at",{ascending:true}).limit(100);
+      .eq("user_id",userId).eq("instrument_key",current.instrument.instrument_key)
+      .eq("timeframe",current.timeframe).order("created_at",{ascending:true}).limit(100);
+    if(context!==current||!chart)return;
     if(error){console.warn("Saved chart drawings unavailable:",error.message);return;}
     suppressRemove=true;
     try{
@@ -187,12 +189,13 @@
       }
     }finally{suppressRemove=false;}
   }
-  async function loadPreferences(){
-    if(!context?.supabase||!context.instrument)return;
-    const userId=await getSessionUser();if(!userId)return;
-    const {data,error}=await context.supabase.from("paper_chart_preferences")
+  async function loadPreferences(current=context){
+    if(!current?.supabase||!current.instrument||context!==current)return;
+    const userId=await getSessionUser();if(!userId||context!==current)return;
+    const {data,error}=await current.supabase.from("paper_chart_preferences")
       .select("chart_type,indicators").eq("user_id",userId)
-      .eq("instrument_key",context.instrument.instrument_key).maybeSingle();
+      .eq("instrument_key",current.instrument.instrument_key).maybeSingle();
+    if(context!==current||!chart)return;
     if(error){console.warn("Chart preferences could not be loaded:",error.message);return;}
     // A first-time symbol gets the default volume pane. Saved preferences replace the full set.
     if(!data||!Array.isArray(data.indicators))return;
@@ -234,14 +237,15 @@
     const days=period.days;
     const to=type==="forward"&&timestamp?dateFromTimestamp(timestamp,-1):localDate();
     const from=type==="forward"&&timestamp?dateFromTimestamp(timestamp,-days):type==="backward"&&timestamp?dateFromTimestamp(timestamp,0):localDate(-days);
-    const cacheKey=[current.instrument.instrument_key,current.timeframe,type,timestamp||"latest",from,to].join("|");
+    const cacheKey=[current.userId,current.instrument.instrument_key,current.timeframe,type,timestamp||"latest",from,to].join("|");
     const cached=candleCache.get(cacheKey);
     if(cached&&cached.expiresAt>Date.now()){
       candleCache.delete(cacheKey);candleCache.set(cacheKey,cached);
       const bars=cached.bars.map(bar=>({...bar}));
       if(type==="init"||!timestamp)lastBar=bars.at(-1)||null;
       else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
-      callback(bars,{forward:type==="forward"&&bars.length>=500,backward:type==="backward"&&bars.length>=500});
+      callback(bars,{forward:type==="init"||type==="forward"?bars.length>0:false,backward:false});
+      if(type==="init"||!timestamp)current.onBars?.(bars.length);
       return;
     }
     if(cached)candleCache.delete(cacheKey);
@@ -253,7 +257,7 @@
     });
     const response=await fetch(current.gateway+"/candles?"+params,{
       headers:{Authorization:"Bearer "+token,Accept:"application/json"},
-      cache:"no-store",signal:AbortSignal.timeout(15000)
+      cache:"no-store",signal:typeof AbortSignal.any==="function"?AbortSignal.any([current.abort.signal,AbortSignal.timeout(15000)]):current.abort.signal
     });
     if(!response.ok)throw new Error("Historical candles unavailable ("+response.status+").");
     const payload=await response.json();
@@ -266,47 +270,71 @@
     while(candleCache.size>100)candleCache.delete(candleCache.keys().next().value);
     if(type==="init"||!timestamp)lastBar=bars.at(-1)||null;
     else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
-    callback(bars,{forward:type==="forward"&&bars.length>=500,backward:type==="backward"&&bars.length>=500});
+    callback(bars,{forward:type==="init"||type==="forward"?bars.length>0:false,backward:false});
+    if(type==="init"||!timestamp)current.onBars?.(bars.length);
   }
   function setTheme(theme){
     activeTheme=theme==="light"?"light":"dark";
     if(chart)chart.setStyles(chartStyles(activeTheme,activeChartType));
   }
   async function mount(options){
+    const userId=options.userId||root.ZENURA_MARKET_CONNECTOR?.getUserId?.();
+    if(!userId)throw new Error("Sign in to load chart.");
+    const seq=++mountSeq;
     const lib=await loadLibrary();
-    root.ZenuraChartIndicators?.register(lib);
-    if(!container||container!==options.container){
-      if(chart){try{lib.dispose(container);}catch(_){}}
-      container=options.container;
-      container.classList.add("zenura-pro-chart");
-      container.textContent="";
-      chart=lib.init(container);
-      registerCustomOverlays(lib);
-      chart.setStyles(chartStyles(activeTheme,activeChartType));
-      chart.createIndicator("VOL");activeIndicators.add("VOL");
-      chart.setDataLoader({
-        getBars:async params=>{
-          try{await loadBars(params);}catch(error){params.callback([],false);options.onError?.(error);}
-        },
-        subscribeBar:({callback})=>{barCallback=callback;},
-        unsubscribeBar:()=>{barCallback=null;lastBar=null;}
-      });
-      const observer=new ResizeObserver(()=>{try{chart?.resize();}catch(_){}});
-      observer.observe(container);
-      container.__zenuraResizeObserver=observer;
+    if(seq!==mountSeq||root.ZENURA_MARKET_CONNECTOR?.getUserId?.()!==userId)return null;
+    const previous=context;
+    const sameUser=previous?.userId===userId;
+    const sameSymbol=sameUser&&previous.instrument.instrument_key===options.instrument.instrument_key;
+    const samePeriod=sameSymbol&&previous.timeframe===options.timeframe;
+    if(chart&&container===options.container&&samePeriod){
+      previous.onError=options.onError;previous.onBars=options.onBars;
+      if(lastBar)previous.onBars?.(1);
+      return chart;
     }
-    context={...options,supabase:options.supabase||root.ZENURA_SUPABASE};
+    previous?.abort?.abort();
+    pendingQuote=null;lastBar=null;barCallback=null;
+    if(previous&&!sameUser)candleCache.clear();
+    const current={...options,userId,supabase:options.supabase||root.ZENURA_SUPABASE,abort:new AbortController()};
+    context=current;
+    if(registeredLibrary!==lib){root.ZenuraChartIndicators?.register(lib);registerCustomOverlays(lib);registeredLibrary=lib;}
+    const isNew=!chart||container!==options.container;
+    if(isNew){
+      if(chart){container?.__zenuraResizeObserver?.disconnect();try{lib.dispose(container);}catch(_){}}
+      container=options.container;container.classList.add("zenura-pro-chart");container.textContent="";
+      chart=lib.init(container);
+      chart.setStyles(chartStyles(activeTheme,activeChartType));
+      chart.createIndicator("VOL");activeIndicators.clear();activeIndicators.add("VOL");
+      resizeSize="";
+      const observer=new ResizeObserver(entries=>{
+        const rect=entries[0]?.contentRect;if(!rect||rect.width<=0||rect.height<=0)return;
+        const size=Math.round(rect.width)+"x"+Math.round(rect.height);if(size===resizeSize)return;
+        resizeSize=size;if(resizeFrame)return;
+        resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;try{chart?.resize();}catch(_){}});
+      });
+      observer.observe(container);container.__zenuraResizeObserver=observer;
+    }
     const oldOverlays=chart.getOverlays?.()||[];
     suppressRemove=true;
-    for(const old of oldOverlays){try{chart.removeOverlay({id:old.id});}catch(_){}}
-    suppressRemove=false;
+    try{for(const old of oldOverlays){try{chart.removeOverlay({id:old.id});}catch(_){}}}finally{suppressRemove=false;}
     overlayRows.clear();undoStack.length=0;redoStack.length=0;
-    chart.setSymbol({ticker:options.instrument.trading_symbol||options.instrument.instrument_key,pricePrecision:2,volumePrecision:0});
+    if(isNew||!sameSymbol)chart.setSymbol({ticker:options.instrument.instrument_key,pricePrecision:2,volumePrecision:0});
     const period=PERIODS[options.timeframe]||PERIODS["1m"];
-    chart.setPeriod({type:period.type,span:period.span});
-    await loadPreferences();
-    await loadSavedDrawings();
-    await loadTemplates();
+    if(isNew||!samePeriod)chart.setPeriod({type:period.type,span:period.span});
+    if(isNew)chart.setDataLoader({
+      getBars:async params=>{
+        const owner=context;
+        try{await loadBars(params);}catch(error){
+          if(context!==owner||owner?.abort.signal.aborted)return;
+          params.callback([],false);owner?.onError?.(error);
+        }
+      },
+      subscribeBar:({callback})=>{barCallback=callback;},
+      unsubscribeBar:()=>{barCallback=null;}
+    });
+    // Let candles render immediately; private preferences are secondary.
+    const restore=()=>{if(context!==current)return;Promise.allSettled([!sameSymbol||isNew?loadPreferences(current):Promise.resolve(),loadSavedDrawings(current),!sameUser||isNew?loadTemplates(current):Promise.resolve()]);};
+    if(typeof root.requestIdleCallback==="function")root.requestIdleCallback(restore,{timeout:1200});else setTimeout(restore,100);
     return chart;
   }
   function updateQuote(quote){
@@ -329,10 +357,11 @@
       lastBar=next;barCallback(next);
     });
   }
-  async function loadTemplates(){
-    if(!context?.supabase)return;
-    const userId=await getSessionUser();if(!userId)return;
-    const {data,error}=await context.supabase.from("paper_chart_templates").select("template_id,name").eq("user_id",userId).order("created_at",{ascending:false}).limit(30);
+  async function loadTemplates(current=context){
+    if(!current?.supabase||context!==current)return;
+    const userId=await getSessionUser();if(!userId||context!==current)return;
+    const {data,error}=await current.supabase.from("paper_chart_templates").select("template_id,name").eq("user_id",userId).order("created_at",{ascending:false}).limit(30);
+    if(context!==current)return;
     if(error){console.warn("Chart templates could not be loaded:",error.message);return;}
     const select=document.getElementById("chart-template-select");if(!select)return;
     select.replaceChildren(new Option("Saved templates",""));
@@ -431,6 +460,8 @@
     }catch(error){console.warn("Drawing redo failed:",error);return false;}
   }
   function destroy(){
+    mountSeq++;context?.abort?.abort();candleCache.clear();pendingQuote=null;
+    if(resizeFrame){cancelAnimationFrame(resizeFrame);resizeFrame=0;}resizeSize="";
     if(container?.__zenuraResizeObserver)container.__zenuraResizeObserver.disconnect();
     if(chart&&root.klinecharts){try{root.klinecharts.dispose(container);}catch(_){}}
     chart=null;container=null;context=null;barCallback=null;lastBar=null;
@@ -461,6 +492,6 @@
   document.getElementById("chart-remove-last")?.addEventListener("click",removeLastDrawing);
   root.ZenuraProfessionalChart=Object.freeze({
     mount,updateQuote,setTheme,setChartType,addIndicator,removeIndicator,addDrawing,removeLastDrawing,undo,redo,saveTemplate,loadTemplate,destroy,
-    normalizeBars,periods:Object.freeze({...PERIODS})
+    prewarm:()=>loadLibrary(),normalizeBars,periods:Object.freeze({...PERIODS})
   });
 })(window);
