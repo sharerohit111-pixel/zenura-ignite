@@ -51,7 +51,7 @@ function createInstrumentMasterArtifactAttestor({ verifySourceArtifact, now = ()
       try {
         verification = await verifySourceArtifact({
           providerId,
-          artifactBytes: Buffer.from(bytes),
+          artifactBytes: bytes,
           sourceUrl,
           sourceVersion,
           sourceDate,
@@ -60,6 +60,9 @@ function createInstrumentMasterArtifactAttestor({ verifySourceArtifact, now = ()
         });
       } catch {
         fail("Trusted source-artifact verification failed.");
+      }
+      if (createHash("sha256").update(bytes).digest("hex") !== digest) {
+        fail("Trusted source verifier modified the verified artifact bytes.");
       }
       if (!verification || verification.verified !== true ||
           typeof verification.authorityId !== "string" || !verification.authorityId.trim() ||
