@@ -2,7 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { parseInstrumentMaster } = require("./instrument-master-download");
-const { parseUpstoxInstrumentMaster, parseFyersInstrumentMaster } = require("./instrument-master-provider-parsers");
+const { parseUpstoxInstrumentMaster, visitFyersInstrumentMaster } = require("./instrument-master-provider-parsers");
 const { PROVIDER_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
 
 const ALLOWED_HOSTS = new Set(["assets.upstox.com", "public.fyers.in"]);
@@ -49,16 +49,16 @@ function createOfficialOriginAndPayloadVerifier({ minimumRecords = DEFAULT_MINIM
     try { payload = parseInstrumentMaster(bytes); }
     catch { reject("Official instrument-master payload is not valid JSON."); }
 
-    let parsed;
+    let recordCount;
     try {
-      parsed = providerId === "upstox"
-        ? parseUpstoxInstrumentMaster(payload)
-        : parseFyersInstrumentMaster(payload);
+      recordCount = providerId === "upstox"
+        ? parseUpstoxInstrumentMaster(payload).length
+        : visitFyersInstrumentMaster(payload, () => {});
     } catch {
       reject("Instrument-master JSON schema or required provider fields are invalid.");
     }
 
-    if (!Array.isArray(parsed) || parsed.length < minimumRecords) {
+    if (!Number.isSafeInteger(recordCount) || recordCount < minimumRecords) {
       reject("Instrument-master payload contains fewer than the minimum sane record count.");
     }
 
@@ -67,7 +67,7 @@ function createOfficialOriginAndPayloadVerifier({ minimumRecords = DEFAULT_MINIM
       authorityId: AUTHORITY_ID,
       publicationReference: url.href + "#sha256=" + digest,
       verificationMethod: "official-origin-and-payload",
-      recordCount: parsed.length,
+      recordCount,
     });
   };
 }
