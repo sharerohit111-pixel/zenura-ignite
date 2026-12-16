@@ -25,4 +25,4 @@ ENV NODE_ENV=production
 EXPOSE 8080
 USER node
 # Bound the V8 old-generation heap below the 1 GB staging container limit.
-CMD ["node","--max-old-space-size=512","supabase-server.js"]
+CMD ["node","--max-old-space-size=448","supabase-server.js"]
