@@ -159,16 +159,26 @@
     paperPortfolioStatus.textContent='Refreshing verified market valuation…';
     try{
       const token=await connector.getIdToken();if(request!==paperPortfolioRequest||connector.getUserId()!==uid)return;
-      const product=paperProductMode?.value==='INTRADAY'?'INTRADAY':'DELIVERY';
-      const response=await fetch(gateway+'/paper/portfolio?product='+product,{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
-      const data=await response.json();if(request!==paperPortfolioRequest||connector.getUserId()!==uid)return;if(!response.ok)throw new Error(data.error||'Portfolio valuation unavailable');
-      paperMarketValue.textContent=inrPaise(data.marketValuePaise);paperUnrealized.textContent=signedMoney(data.unrealizedPnlPaise);paperEquity.textContent=inrPaise(data.equityPaise);
-      paperPortfolioStatus.textContent=data.valuationStatus==='fresh'?'All holdings valued from fresh Upstox quotes.':data.valuationStatus==='no_open_positions'?'No open holdings.':'Some quotes are stale or unavailable; those positions are excluded from totals ('+data.stalePositions+').';
+      const products=['DELIVERY','INTRADAY'],headers={Authorization:'Bearer '+token,Accept:'application/json'};
+      const results=await Promise.allSettled(products.map(async product=>{
+        const response=await fetch(gateway+'/paper/portfolio?product='+product,{headers,cache:'no-store'});
+        const data=await response.json();if(!response.ok)throw new Error(data.error||'Portfolio unavailable');return {product,data};
+      }));
+      if(request!==paperPortfolioRequest||connector.getUserId()!==uid)return;
+      const available=results.filter(x=>x.status==='fulfilled').map(x=>x.value);
+      if(!available.length)throw new Error('Both equity portfolios are unavailable.');
+      const positions=available.flatMap(({product,data})=>(data.positions||[]).map(p=>({...p,product})));
+      const fresh=available.length===2&&available.every(({data})=>['fresh','no_open_positions'].includes(data.valuationStatus)&&!data.stalePositions);
+      const total=key=>available.reduce((sum,{data})=>sum+Number(data[key]||0),0);
+      paperMarketValue.textContent=fresh?inrPaise(total('marketValuePaise')):'—';
+      paperUnrealized.textContent=fresh?signedMoney(total('unrealizedPnlPaise')):'—';
+      paperEquity.textContent=fresh?inrPaise(Number(available[0].data.cashPaise)+total('marketValuePaise')):'—';
+      paperPortfolioStatus.textContent=positions.length+' stock position(s) · Delivery + Intraday · '+(fresh?'Fresh quotes':'Some valuations unavailable');
       paperPositions.textContent='';
-      if(!data.positions?.length)tableMessage(paperPositions,6,'No open holdings.');
-      else data.positions.forEach(p=>{
+      if(!positions.length)tableMessage(paperPositions,6,available.length===2?'No open holdings.':'One portfolio unavailable.');
+      else positions.forEach(p=>{
         const tr=document.createElement('tr');
-        [p.tradingSymbol,p.quantity,inrPaise(p.averagePricePaise),p.lastPricePaise===null?'STALE':inrPaise(p.lastPricePaise),p.marketValuePaise===null?'—':inrPaise(p.marketValuePaise),p.unrealizedPnlPaise===null?'—':signedMoney(p.unrealizedPnlPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
+        [p.tradingSymbol+' · '+p.product,p.quantity,inrPaise(p.averagePricePaise),p.lastPricePaise==null?'STALE':inrPaise(p.lastPricePaise),p.marketValuePaise==null?'—':inrPaise(p.marketValuePaise),p.unrealizedPnlPaise==null?'—':signedMoney(p.unrealizedPnlPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
         paperPositions.append(tr);
       });
     }catch(error){if(request===paperPortfolioRequest&&connector.getUserId()===uid)paperPortfolioStatus.textContent=error.message||'Portfolio refresh failed.';}
@@ -219,17 +229,17 @@
       const data=await response.json(),history=await historyResponse.json();
       if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Derivative portfolio unavailable');
-      if(!historyResponse.ok)throw new Error(history.error||'Derivative order history unavailable');
+      // History failure must not hide the position ledger.
       body.textContent='';
       if(!data.positions?.length)tableMessage(body,6,'No open derivative positions.');
       else data.positions.forEach(p=>{
         const tr=document.createElement('tr');
-        [p.instrumentKey,p.netQuantity,inrPaise(p.averagePricePaise),inrPaise(p.marketPricePaise),inrPaise(Math.abs(p.marketValuePaise)),signedMoney(p.unrealizedPnlPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
+        [(p.tradingSymbol||p.instrumentKey)+(p.quoteStatus==='expired_pending_settlement'?' · EXPIRED / SETTLEMENT PENDING':''),p.netQuantity,inrPaise(p.averagePricePaise),p.marketPricePaise==null?'—':inrPaise(p.marketPricePaise),p.marketValuePaise==null?'—':inrPaise(Math.abs(p.marketValuePaise)),p.unrealizedPnlPaise==null?'—':signedMoney(p.unrealizedPnlPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
         body.append(tr);
       });
-      status.textContent=data.valuationStatus==='fresh'?'Long CE/PE positions · Fresh Upstox quotes · Entry charges included; exit charges excluded':'No open derivative positions';
+      status.textContent=data.valuationStatus==='fresh'?'Long CE/PE positions · Fresh Upstox quotes · Entry charges included; exit charges excluded':data.positions?.length?'Some contracts lack verified quotes or are awaiting expiry settlement. Ledger positions remain visible.':'No open derivative positions';
       const historyBody=document.getElementById('derivative-history');
-      if(historyBody){
+      if(historyBody&&historyResponse.ok){
         historyBody.textContent='';
         if(!history.orders?.length)tableMessage(historyBody,6,'No derivative orders yet.');
         else history.orders.forEach(order=>{
