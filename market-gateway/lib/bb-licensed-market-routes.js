@@ -70,6 +70,22 @@ async function probeBBProvider({env=process.env,fetchProvider,readProviderJson,n
 }
 function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession,sharedFeed,now=Date.now}){
  let windowStart=0,requests=0,inflight=0;
+ // Log only readiness booleans once at startup; never log credentials or references.
+ const referencePresent=value=>typeof value==="string"&&value.trim().length>0&&value.trim().length<=300;
+ console.info("BB_GATEWAY_READINESS",JSON.stringify({
+  serviceKeyPresent:typeof env.BB_MARKET_SERVICE_KEY==="string"&&env.BB_MARKET_SERVICE_KEY.length>=32,
+  marketDataEnabled:env.BB_MARKET_DATA_ENABLED==="true",
+  quotesEnabled:env.BB_QUOTES_ENABLED==="true",
+  historicalEnabled:env.BB_HISTORICAL_ENABLED==="true",
+  sharedStreamEnabled:env.BB_SHARED_STREAM_ENABLED==="true",
+  providerTokenPresent:typeof env.BB_PROVIDER_ACCESS_TOKEN==="string"&&env.BB_PROVIDER_ACCESS_TOKEN.trim().length>0,
+  distributionApproved:env.BB_PROVIDER_DISTRIBUTION_APPROVED==="true",
+  rightsApproved:env.MARKET_DATA_RIGHTS_APPROVED==="true",
+  rightsReferencePresent:referencePresent(env.MARKET_DATA_RIGHTS_REFERENCE),
+  regulatoryApproved:env.MARKET_DATA_REGULATORY_APPROVED==="true",
+  regulatoryReferencePresent:referencePresent(env.MARKET_DATA_REGULATORY_REFERENCE),
+  authorizationReady:!!marketDataRightsApproval(env)
+ }));
  const routes={session:async(q)=>{
   const exchange=String(q.exchange||"").toUpperCase(),checkedAt=now();
   if(!["NSE","BSE"].includes(exchange))throw error(400,"invalid_exchange");
