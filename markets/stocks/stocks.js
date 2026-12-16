@@ -285,6 +285,18 @@
   }
   async function refreshPaperViews(){await Promise.all([loadPaperPortfolio(),loadPaperHistory(),loadDerivativePortfolio(),loadFuturesPortfolio()]);}
   paperRefresh.addEventListener('click',refreshPaperViews);
+  // Refresh only visible portfolio screens, without repeatedly reloading order history.
+  let livePortfolioRefreshRunning=false;
+  async function refreshVisiblePortfolio(){
+    if(document.hidden||!['positions','pnl'].includes(document.body.dataset.terminalPage)||!window.ZENURA_MARKET_CONNECTOR?.getUserId?.()||livePortfolioRefreshRunning)return;
+    livePortfolioRefreshRunning=true;
+    try{await Promise.allSettled([loadPaperPortfolio(),loadDerivativePortfolio(),loadFuturesPortfolio()]);}
+    finally{livePortfolioRefreshRunning=false;}
+  }
+  setInterval(refreshVisiblePortfolio,5000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshVisiblePortfolio();});
+  document.querySelectorAll('[data-terminal-page="positions"],[data-terminal-page="pnl"]').forEach(a=>a.addEventListener('click',()=>setTimeout(refreshVisiblePortfolio,0)));
+
 
   let paperOrderSubmitting=false,paperOrderSubmitSeq=0;
   function isCashEquityInstrument(item){
