@@ -1277,39 +1277,51 @@ app.get("/paper/derivatives/portfolio",async(req,res)=>{
     if(shortPositionError&&!isMissingShortOptionTable(shortPositionError,"paper_short_option_positions"))
       throw Object.assign(new Error("Short Options positions could not be loaded."),{status:503});
     // Keep Long Options valuation available while the separately reviewed Short Options ledger migration is pending.
-    const regularPositions=(rows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise,asset:"OPTIONS"}));
-    const shortPositions=(shortRows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:-p.short_quantity,averagePricePaise:p.average_entry_price_paise,asset:"SHORT_OPTIONS",product:p.product??"D",reservedMarginPaise:p.reserved_margin_paise,entryChargesPaise:p.entry_charges_paise}));
-    const positions=[...regularPositions,...shortPositions];
+    const regularPositions=(rows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:p.net_quantity,averagePricePaise:p.average_price_paise,costBasisPaise:p.cost_basis_paise,asset:"OPTIONS",tradingSymbol:p.trading_symbol,exchange:p.exchange,expiry:p.expiry,lotSize:p.lot_size}));
+    const shortPositions=(shortRows||[]).map(p=>({instrumentKey:p.instrument_key,instrumentType:p.instrument_type,netQuantity:-p.short_quantity,averagePricePaise:p.average_entry_price_paise,asset:"SHORT_OPTIONS",product:p.product??"D",reservedMarginPaise:p.reserved_margin_paise,entryChargesPaise:p.entry_charges_paise,tradingSymbol:p.trading_symbol,exchange:p.exchange,expiry:p.expiry,lotSize:p.lot_size}));
+    const positions=[...regularPositions,...shortPositions].filter(p=>p.netQuantity!==0);
     if(!positions.length)return res.set("Cache-Control","private, no-store").json({positions:[],cashPaise:account.cash_paise,marketValuePaise:0,unrealizedPnlPaise:0,reservedMarginPaise:0,realizedPnlPaise:account.realized_pnl_paise||0,valuationStatus:"no_open_positions",asOfMs:Date.now(),simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true,shortOptionsAvailable,migrationRequired:!shortOptionsAvailable});
     if(positions.length>50)throw Object.assign(new Error("Derivative portfolio contains more than 50 open positions; valuation stopped."),{status:409});
-    await ensureInstrumentCacheAvailable();
-    const instrumentByKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
-    const {token}=await getUpstoxAccessToken(user.id),keys=[...new Set(positions.map(p=>p.instrumentKey))];
-    const upstream=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
-    const payload=await readProviderJson(upstream);
-    if(!upstream.ok)throw upstoxHttpError(upstream);
-    const quotes=[];
-    for(const instrumentKey of keys){
-      const entry=findMarketQuoteEntry(payload,instrumentKey);
-      const q=normalizeProviderQuote(entry,instrumentKey,{maxAgeMs:15000});
-      quotes.push({instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
+    // Ledger records must remain visible even when a provider cannot value a contract.
+    const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const expired=p=>typeof p.expiry==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(p.expiry)&&p.expiry<today;
+    const keys=[...new Set(positions.filter(p=>!expired(p)).map(p=>p.instrumentKey))];
+    const quoteByKey=new Map();
+    if(keys.length){
+      try{
+        const {token}=await getUpstoxAccessToken(user.id);
+        const upstream=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:keys.join(",")}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
+        const payload=await readProviderJson(upstream);
+        if(!upstream.ok)throw upstoxHttpError(upstream);
+        for(const instrumentKey of keys){
+          try{
+            const q=normalizeProviderQuote(findMarketQuoteEntry(payload,instrumentKey),instrumentKey,{maxAgeMs:15000});
+            quoteByKey.set(instrumentKey,{instrumentKey,pricePaise:q.pricePaise,observedAtMs:q.tradeTimeMs});
+          }catch(_){ /* Never substitute another instrument or fabricate a quote. */ }
+        }
+      }catch(_){ /* Provider unavailable: return ledger rows with unknown valuation. */ }
     }
     const now=Date.now();
-    const marginSnapshots=shortPositions.map(position=>({
-      instrumentKey:position.instrumentKey,requiredMarginPaise:position.reservedMarginPaise,
-      observedAtMs:now,source:"paper_short_option_ledger_reserved_margin"
-    }));
-    const valuation=calculateDerivativePortfolio({positions,quotes,marginSnapshots,now});
-    const enrichedPositions=valuation.positions.map((position,index)=>{
-      const instrument=instrumentByKey.get(position.instrumentKey);
-      const source=positions[index];
-      return {...position,asset:source?.asset||"OPTIONS",product:source?.product??null,
-        tradingSymbol:instrument?.trading_symbol||instrument?.name||position.instrumentKey,
-        exchange:instrument?.exchange||null,expiry:instrument?.expiry??null,
-        strikePrice:instrument?.strike_price??null,lotSize:instrument?.lot_size??null,
-        reservedMarginPaise:source?.reservedMarginPaise??position.requiredMarginPaise??0
-      };
+    const instrumentByKey=new Map(instrumentCache.map(item=>[item.instrument_key,item]));
+    let marketValuePaise=0,unrealizedPnlPaise=0,reservedMarginPaise=0,stalePositions=0;
+    const enrichedPositions=positions.map(source=>{
+      const instrument=instrumentByKey.get(source.instrumentKey);
+      const isExpired=expired(source);
+      const metadata={asset:source.asset,product:source.product??null,tradingSymbol:source.tradingSymbol||instrument?.trading_symbol||instrument?.name||source.instrumentKey,exchange:source.exchange||instrument?.exchange||null,expiry:source.expiry??instrument?.expiry??null,strikePrice:instrument?.strike_price??null,lotSize:source.lotSize??instrument?.lot_size??null,reservedMarginPaise:source.reservedMarginPaise??0};
+      reservedMarginPaise+=metadata.reservedMarginPaise;
+      const quote=quoteByKey.get(source.instrumentKey);
+      if(!isExpired&&quote){
+        try{
+          const marginSnapshots=source.netQuantity<0?[{instrumentKey:source.instrumentKey,requiredMarginPaise:source.reservedMarginPaise,observedAtMs:now,source:"paper_short_option_ledger_reserved_margin"}]:[];
+          const row=calculateDerivativePortfolio({positions:[source],quotes:[quote],marginSnapshots,now}).positions[0];
+          marketValuePaise+=row.marketValuePaise;unrealizedPnlPaise+=row.unrealizedPnlPaise;
+          return {...row,...metadata,quoteStatus:"fresh"};
+        }catch(_){ /* Invalid or stale valuation is withheld for this row. */ }
+      }
+      stalePositions++;
+      return {...source,...metadata,marketPricePaise:null,marketValuePaise:null,unrealizedPnlPaise:null,quoteAgeMs:null,quoteStatus:isExpired?"expired_pending_settlement":"unavailable"};
     });
+    const valuation={marketValuePaise:stalePositions?null:marketValuePaise,unrealizedPnlPaise:stalePositions?null:unrealizedPnlPaise,reservedMarginPaise,stalePositions,valuationStatus:stalePositions?"partial_quotes_unavailable":"fresh"};
     res.set("Cache-Control","private, no-store").json({...valuation,positions:enrichedPositions,asOfMs:Date.now(),cashPaise:account.cash_paise,realizedPnlPaise:account.realized_pnl_paise||0,simulationOnly:true,includesEntryCharges:true,excludesEstimatedExitCharges:true,shortOptionsAvailable,migrationRequired:!shortOptionsAvailable});
   }catch(error){sendError(res,error,"Derivative portfolio valuation could not be loaded.");}
 });
