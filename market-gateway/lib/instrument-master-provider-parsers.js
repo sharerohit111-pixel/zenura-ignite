@@ -80,13 +80,15 @@ function parseAngelOneInstrumentMaster(payload){
  * FYERS JSON masters are objects keyed by symbol ticker, not arrays. The key
  * and symTicker must agree so a corrupted/mismatched map cannot be accepted.
  */
-function parseFyersInstrumentMaster(payload){
+function visitFyersInstrumentMaster(payload,visit){
+ if(typeof visit!=="function")throw new TypeError("FYERS row visitor is required.");
  if(!payload||typeof payload!=="object"||Array.isArray(payload))
   fail("fyers","FYERS symbol master must be a keyed JSON object.");
- const entries=Object.entries(payload);
- if(entries.length===0||entries.length>500000)
+ const keys=Object.keys(payload);
+ if(keys.length===0||keys.length>500000)
   fail("fyers","FYERS symbol master must contain rows within the allowed limit.");
- return Object.freeze(entries.map(([key,row])=>{
+ for(const key of keys){
+  const row=payload[key];
   if(!row||typeof row!=="object"||Array.isArray(row)) fail("fyers","FYERS master contains a malformed row.");
   const ticker=text(row.symTicker);
   if(!ticker||ticker!==key) fail("fyers","FYERS symbol-master key does not match symTicker.");
@@ -107,10 +109,17 @@ function parseFyersInstrumentMaster(payload){
   const tradeStatus=row.tradeStatus===undefined||row.tradeStatus===""?null:Number(row.tradeStatus);
   if(typeCode!=="10"&&(lotSize===null||tickSize===null)) fail("fyers","FYERS tradable instrument has invalid minLotSize or tickSize.");
   if(tradeStatus!==null&&![0,1].includes(tradeStatus)) fail("fyers","FYERS tradeStatus must be 0, 1 or absent.");
-  return Object.freeze({...record,isin:text(row.isin)||null,name:text(row.symDetails)||text(row.exSymName)||null,
+  visit(Object.freeze({...record,isin:text(row.isin)||null,name:text(row.symDetails)||text(row.exSymName)||null,
    lotSize,tickSize,expiryTimestamp:nonNegativeNumber(row.expiryDate),strikePrice:nonNegativeNumber(row.strikePrice),
-   tradeStatus,optionType:text(row.optType)||null,underlyingSymbol:text(row.underSym)||null,underlyingProviderKey:text(row.underFyTok)||null});
- }));
+   tradeStatus,optionType:text(row.optType)||null,underlyingSymbol:text(row.underSym)||null,underlyingProviderKey:text(row.underFyTok)||null}));
+ }
+ return keys.length;
 }
 
-module.exports={parseUpstoxInstrumentMaster,parseAngelOneInstrumentMaster,parseFyersInstrumentMaster};
+function parseFyersInstrumentMaster(payload){
+ const records=[];
+ visitFyersInstrumentMaster(payload, record=>records.push(record));
+ return Object.freeze(records);
+}
+
+module.exports={parseUpstoxInstrumentMaster,parseAngelOneInstrumentMaster,parseFyersInstrumentMaster,visitFyersInstrumentMaster};
