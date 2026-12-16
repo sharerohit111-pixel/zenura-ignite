@@ -585,9 +585,23 @@ app.get("/candles",async(req,res)=>{
     const {token}=await getUpstoxAccessToken(user.id);
     const parts=[encodeURIComponent(instrumentKey),unit,String(interval),encodeURIComponent(toDate)];
     if(fromDate)parts.push(encodeURIComponent(fromDate));
-    const upstream=await fetchProvider("https://api.upstox.com/v3/historical-candle/"+parts.join("/"),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
-    const payload=await readProviderJson(upstream);
-    if(!upstream.ok)throw upstoxHttpError(upstream,{payload});
+    const headers={Authorization:"Bearer "+token,Accept:"application/json"};
+    const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const includeIntraday=toDate===today&&["minutes","hours","days"].includes(unit);
+    const [historical,intraday]=await Promise.allSettled([
+      (async()=>{const response=await fetchProvider("https://api.upstox.com/v3/historical-candle/"+parts.join("/"),{headers});const data=await readProviderJson(response);if(!response.ok)throw upstoxHttpError(response,{payload:data});return data;})(),
+      includeIntraday?(async()=>{const response=await fetchProvider("https://api.upstox.com/v3/historical-candle/intraday/"+parts.slice(0,3).join("/"),{headers});const data=await readProviderJson(response);if(!response.ok)throw upstoxHttpError(response,{payload:data});return data;})():Promise.resolve(null)
+    ]);
+    if(historical.status==="rejected"&&(intraday.status!=="fulfilled"||!intraday.value))throw historical.reason;
+    let payload=historical.status==="fulfilled"?historical.value:{status:"success",data:{candles:[]}};
+    if(includeIntraday&&intraday.status==="fulfilled"&&Array.isArray(intraday.value?.data?.candles)){
+      const byTime=new Map();
+      for(const row of [...(Array.isArray(payload?.data?.candles)?payload.data.candles:[]),...intraday.value.data.candles]){
+        if(!Array.isArray(row))continue;
+        const time=Date.parse(row[0]);if(Number.isFinite(time))byTime.set(time,row);
+      }
+      payload={...payload,data:{...payload.data,candles:[...byTime.entries()].sort((a,b)=>b[0]-a[0]).map(([,row])=>row)}};
+    }
     res.set("Cache-Control","private, no-store").json(payload);
   }catch(error){sendError(res,error,"Historical candles could not be loaded.");}
 });
