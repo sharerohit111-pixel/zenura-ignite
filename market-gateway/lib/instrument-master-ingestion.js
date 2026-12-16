@@ -15,7 +15,7 @@ const {
   buildAngelOneReferenceIndexes,
   normalizeAngelOneInstrument,
 } = require("./instrument-master-provider-normalizers");
-const { parseFyersInstrumentMaster } = require("./instrument-master-provider-parsers");
+const { visitFyersInstrumentMaster } = require("./instrument-master-provider-parsers");
 const { canonicalIndexCode } = require("./canonical-index-code");
 const { FYERS_INSTRUMENT_MASTER_URLS, ANGEL_ONE_INSTRUMENT_MASTER_URLS } = require("./instrument-master-provider-sources");
 
@@ -146,38 +146,38 @@ async function downloadAndIngestUpstoxInstrumentMaster({
  * than being coerced into an equity identity.
  */
 async function ingestCapturedFyersInstrumentMasterArtifacts({
-  artifacts, attestor, sourceVersion, sourceDate, ingestionId, now = () => Date.now(),
+  artifacts, loadArtifact, attestor, sourceVersion, sourceDate, ingestionId, now = () => Date.now(),
 } = {}) {
-  if (!artifacts || typeof artifacts !== "object" || typeof attestor?.attest !== "function") {
+  if ((!artifacts || typeof artifacts !== "object") && typeof loadArtifact !== "function" || typeof attestor?.attest !== "function") {
     throw new TypeError("Four captured FYERS artifacts and a trusted attestor are required.");
   }
-  for (const [key, url] of Object.entries(FYERS_SUPPORTED_MASTER_SOURCES)) {
-    const artifact = artifacts[key];
-    if (!artifact || artifact.sourceUrl !== url) {
+  const checkSource = (key, artifact) => {
+    if (!artifact || artifact.sourceUrl !== FYERS_SUPPORTED_MASTER_SOURCES[key]) {
       throw Object.assign(new Error("FYERS " + key + " artifact is missing or does not match its exact approved source."), {
         code: "instrument_master_source_mismatch", status: 422,
       });
     }
-  }
-
-  const ingestOne = (key, normalizeInstruments) => ingestCapturedInstrumentMasterArtifact({
-    artifact: artifacts[key],
-    attestor,
-    providerId: "fyers",
-    sourceVersion: String(sourceVersion) + ":" + key,
-    sourceDate,
-    ingestionId: String(ingestionId) + ":" + key,
-    normalizeInstruments,
-    now,
-  });
-
+    return artifact;
+  };
+  if (artifacts) for (const key of Object.keys(FYERS_SUPPORTED_MASTER_SOURCES)) checkSource(key, artifacts[key]);
+  const ingestOne = async (key, normalizeInstruments) => {
+    const artifact = checkSource(key, artifacts ? artifacts[key] : await loadArtifact(key));
+    return ingestCapturedInstrumentMasterArtifact({
+      artifact, attestor, providerId: "fyers",
+      sourceVersion: String(sourceVersion) + ":" + key,
+      sourceDate, ingestionId: String(ingestionId) + ":" + key, normalizeInstruments, now,
+    });
+  };
+  const normalizeSelected = (payload, predicate, options) => {
+    const selected = [];
+    visitFyersInstrumentMaster(payload, row => {
+      if (predicate(row)) selected.push(normalizeFyersInstrument(row, options));
+    });
+    return selected;
+  };
   const cashResults = [
-    await ingestOne("nseEquity", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => (row.segment === "NSE_EQ" && row.isin && row.instrumentType === "0") || (row.segment === "NSE_INDEX" && row.instrumentType === "10" && !!canonicalIndexCode(row.exchange, row.providerSymbol || row.name)))
-      .map(row => normalizeFyersInstrument(row))),
-    await ingestOne("bseEquity", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => (row.segment === "BSE_EQ" && row.isin && row.instrumentType === "0") || (row.segment === "BSE_INDEX" && row.instrumentType === "10" && !!canonicalIndexCode(row.exchange, row.providerSymbol || row.name)))
-      .map(row => normalizeFyersInstrument(row))),
+    await ingestOne("nseEquity", payload => normalizeSelected(payload, row => (row.segment === "NSE_EQ" && row.isin && row.instrumentType === "0") || (row.segment === "NSE_INDEX" && row.instrumentType === "10" && !!canonicalIndexCode(row.exchange, row.providerSymbol || row.name)))),
+    await ingestOne("bseEquity", payload => normalizeSelected(payload, row => (row.segment === "BSE_EQ" && row.isin && row.instrumentType === "0") || (row.segment === "BSE_INDEX" && row.instrumentType === "10" && !!canonicalIndexCode(row.exchange, row.providerSymbol || row.name)))),
   ];
   const cashInstruments = cashResults.flatMap(result => result.instruments);
   const canonicalEquities = cashInstruments.filter(item => item.instrumentType === "EQUITY");
@@ -189,12 +189,8 @@ async function ingestCapturedFyersInstrumentMasterArtifacts({
   const indexByProviderKey = buildProviderIndexIndex(canonicalIndices);
 
   const derivativeResults = [
-    await ingestOne("nseDerivatives", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => row.segment === "NSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)))
-      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey,indexByProviderKey }))),
-    await ingestOne("bseDerivatives", payload => parseFyersInstrumentMaster(payload)
-      .filter(row => row.segment === "BSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)))
-      .map(row => normalizeFyersInstrument(row, { underlyingByProviderKey,indexByProviderKey }))),
+    await ingestOne("nseDerivatives", payload => normalizeSelected(payload, row => row.segment === "NSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)), { underlyingByProviderKey,indexByProviderKey })),
+    await ingestOne("bseDerivatives", payload => normalizeSelected(payload, row => row.segment === "BSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)), { underlyingByProviderKey,indexByProviderKey })),
   ];
 
   const instruments = [
@@ -238,16 +234,12 @@ async function downloadAndIngestFyersInstrumentMasters({
       throw new Error("FYERS source configuration is not present in the exact approved URL allowlist.");
     }
   }
-  // Limit simultaneous response buffering and verification work on the gateway.
-  const entries = [];
-  for (const [key, sourceUrl] of Object.entries(sources)) {
-    const artifact = await downloadApprovedFyersInstrumentMasterArtifact(sourceUrl, {
-      lookupAll, now, maxCompressedBytes, maxDecompressedBytes, timeoutMs, dnsTimeoutMs,
-    });
-    entries.push([key, artifact]);
-  }
+  // Download, attest and normalize each source before fetching the next source.
   return ingestCapturedFyersInstrumentMasterArtifacts({
-    artifacts: Object.fromEntries(entries), attestor, sourceVersion, sourceDate, ingestionId, now,
+    loadArtifact: key => downloadApprovedFyersInstrumentMasterArtifact(sources[key], {
+      lookupAll, now, maxCompressedBytes, maxDecompressedBytes, timeoutMs, dnsTimeoutMs,
+    }),
+    attestor, sourceVersion, sourceDate, ingestionId, now,
   });
 }
 
