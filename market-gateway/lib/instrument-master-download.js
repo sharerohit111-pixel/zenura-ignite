@@ -9,11 +9,17 @@ const MAX_COMPRESSED_BYTES=64*1024*1024;
 const MAX_DECOMPRESSED_BYTES=256*1024*1024;
 const FYERS_NSE_FO_URL="https://public.fyers.in/sym_details/NSE_FO_sym_master.json";
 const FYERS_NSE_FO_MAX_BYTES=112*1024*1024;
+// Captured buffers remain private; public getters still return defensive copies.
+const capturedArtifactBuffers=new WeakMap();
 
 async function readBoundedBody(response,{maxCompressedBytes=MAX_COMPRESSED_BYTES}={}){
  if(!response?.body||typeof response.body.getReader!=="function")
   throw new Error("Instrument master response body is unavailable.");
  const reader=response.body.getReader(),chunks=[];
+ const declared=response.headers?.get?.("content-length");
+ const encoding=response.headers?.get?.("content-encoding");
+ const declaredSize=typeof declared==="string"&&/^[0-9]{1,15}$/.test(declared)?Number(declared):0;
+ const direct=(!encoding||encoding==="identity")&&declaredSize>16*1024*1024&&declaredSize<=maxCompressedBytes?Buffer.allocUnsafe(declaredSize):null;
  let total=0;
  try{
   while(true){
@@ -28,11 +34,15 @@ async function readBoundedBody(response,{maxCompressedBytes=MAX_COMPRESSED_BYTES
     const declaredSize=typeof declared==="string"&&/^[0-9]{1,15}$/.test(declared)?declared:"unknown";
     throw Object.assign(new Error("Instrument master compressed download exceeds the safe size limit. source="+source.replace(/[^a-zA-Z0-9.\/_-]/g,"").slice(0,240)+" receivedBytes="+total+" limitBytes="+maxCompressedBytes+" declaredBytes="+declaredSize),{code:"instrument_master_size_limit"});
    }
-   chunks.push(Buffer.from(value));
+   if(direct){
+    if(total>direct.length){await reader.cancel().catch(()=>{});throw new Error("Instrument master body exceeds its declared content length.");}
+    direct.set(value,total-value.byteLength);
+   }else chunks.push(Buffer.from(value));
   }
  }finally{
   reader.releaseLock();
  }
+ if(direct){if(total!==direct.length)throw new Error("Instrument master body does not match its declared content length.");return direct;}
  return Buffer.concat(chunks,total);
 }
 
@@ -128,13 +138,15 @@ async function downloadInstrumentMasterArtifact(response,{
  // Capture bytes only. Do not decompress or parse provider-controlled content
  // until a separately trusted attestor has accepted this exact byte snapshot.
  const capturedBytes=artifactBytes; // exclusive buffer returned by readBoundedBody
- return Object.freeze({
+ const captured=Object.freeze({
   ...metadata,
   capturedAtMs,
   byteLength:capturedBytes.byteLength,
   sha256,
   get artifactBytes(){return Buffer.from(capturedBytes);}
  });
+ capturedArtifactBuffers.set(captured,capturedBytes);
+ return captured;
 }
 
 /**
@@ -153,7 +165,7 @@ async function attestDownloadedInstrumentMasterArtifact({
  const sourceSha256=artifact.sha256;
  const byteLength=artifact.byteLength;
  const capturedAtMs=artifact.capturedAtMs;
- const bytes=Buffer.from(artifact.artifactBytes||[]);
+ const bytes=capturedArtifactBuffers.get(artifact)||Buffer.from(artifact.artifactBytes||[]);
  if(typeof sourceUrl!=="string"||
     typeof sourceSha256!=="string"||!/^[a-f0-9]{64}$/.test(sourceSha256)||
     !Number.isSafeInteger(byteLength)||byteLength<=0||
