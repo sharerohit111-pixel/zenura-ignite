@@ -118,7 +118,9 @@ function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProv
   if(!credentialMatches(req.get("authorization"),env.BB_MARKET_SERVICE_KEY))return res.status(401).json({code:"service_auth_required"});
   const ready=env.BB_MARKET_DATA_ENABLED==="true"&&!!marketDataRightsApproval(env)&&env.BB_PROVIDER_DISTRIBUTION_APPROVED==="true"&&typeof env.BB_PROVIDER_ACCESS_TOKEN==="string"&&env.BB_PROVIDER_ACCESS_TOKEN.trim().length>0;
   if(name==="status"&&!ready)return res.json({source:"S-TRADE",dataAccess:"not_enabled",historical:false,quoteSnapshots:false,streaming:false,serviceAuthenticated:true,sharedFeed:sharedFeed?.status()??null,connectionReason:!env.BB_PROVIDER_ACCESS_TOKEN?"provider_token_missing":"provider_configuration_incomplete"});
-  if(!ready)return res.status(503).json({code:"licensed_data_access_not_enabled"});
+  // Exchange-calendar metadata is independent of licensed quotes/candles.
+  // Keep service authentication and all market-data authorization checks intact.
+  if(!ready&&name!=="session")return res.status(503).json({code:"licensed_data_access_not_enabled"});
   const t=now();if(t-windowStart>=60000){windowStart=t;requests=0;}
   if(requests>=60||inflight>=4){res.set("Retry-After","5");return res.status(429).json({code:"market_rate_limit"});}
   requests++;inflight++;
