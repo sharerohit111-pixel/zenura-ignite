@@ -152,6 +152,28 @@
   const paperMarketValue=document.getElementById('paper-market-value'),paperUnrealized=document.getElementById('paper-unrealized'),paperEquity=document.getElementById('paper-equity'),paperPortfolioStatus=document.getElementById('paper-portfolio-status'),paperPositions=document.getElementById('paper-positions'),paperHistory=document.getElementById('paper-history'),paperRefresh=document.getElementById('refresh-paper-portfolio'),paperHistoryMore=document.getElementById('paper-history-more'),paperHistoryStatus=document.getElementById('paper-history-status');
   function tableMessage(body,columns,message){body.textContent='';const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=columns;td.textContent=message;tr.append(td);body.append(tr);}
   function signedMoney(value){const n=Number(value||0);return (n>0?'+':n<0?'−':'')+inrPaise(Math.abs(n));}
+  const segmentPnl={};
+  let segmentPnlUser=null;
+  function setSegmentPnl(segment,uid,rows,complete){
+    if(window.ZENURA_MARKET_CONNECTOR?.getUserId?.()!==uid)return;
+    if(segmentPnlUser!==uid){for(const k of Object.keys(segmentPnl))delete segmentPnl[k];segmentPnlUser=uid;}
+    const values=Array.isArray(rows)?rows.map(p=>p.unrealizedPnlPaise):[];
+    const known=values.filter(Number.isSafeInteger);
+    const pending=values.length-known.length;
+    segmentPnl[segment]={value:known.reduce((a,b)=>a+b,0),known:known.length,pending,complete:complete&&pending===0,at:Date.now()};
+    const current=['equity','options','futures'].map(k=>segmentPnl[k]);
+    const fresh=x=>x&&Date.now()-x.at<20000;
+    for(const k of ['equity','options','futures']){
+      const el=document.getElementById('paper-pnl-'+k);
+      if(!el)continue;
+      const x=segmentPnl[k];el.textContent=fresh(x)&&(x.complete||x.known)?signedMoney(x.value)+(x.complete?'':' (partial)'):'—';
+    }
+    const all=document.getElementById('paper-pnl-all'),note=document.getElementById('paper-pnl-note');
+    const usable=current.filter(x=>fresh(x)&&(x.complete||x.known));
+    const full=current.every(x=>fresh(x)&&x.complete);
+    if(all)all.textContent=usable.length?signedMoney(usable.reduce((a,x)=>a+x.value,0)):'—';
+    if(note)note.textContent=full?'All segments valued from verified quotes.':usable.length?'Verified subtotal only; unavailable or expired positions excluded.':'Waiting for verified position valuations.';
+  }
   let paperPortfolioRequest=0;
   async function loadPaperPortfolio(){
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++paperPortfolioRequest;
@@ -169,6 +191,7 @@
       if(!available.length)throw new Error('Both equity portfolios are unavailable.');
       const positions=available.flatMap(({product,data})=>(data.positions||[]).map(p=>({...p,product})));
       const fresh=available.length===2&&available.every(({data})=>['fresh','no_open_positions'].includes(data.valuationStatus)&&!data.stalePositions);
+      setSegmentPnl('equity',uid,positions,fresh);
       const total=key=>available.reduce((sum,{data})=>sum+Number(data[key]||0),0);
       paperMarketValue.textContent=fresh?inrPaise(total('marketValuePaise')):'—';
       paperUnrealized.textContent=fresh?signedMoney(total('unrealizedPnlPaise')):'—';
@@ -181,7 +204,7 @@
         [p.tradingSymbol+' · '+p.product,p.quantity,inrPaise(p.averagePricePaise),p.lastPricePaise==null?'STALE':inrPaise(p.lastPricePaise),p.marketValuePaise==null?'—':inrPaise(p.marketValuePaise),p.unrealizedPnlPaise==null?'—':signedMoney(p.unrealizedPnlPaise)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
         paperPositions.append(tr);
       });
-    }catch(error){if(request===paperPortfolioRequest&&connector.getUserId()===uid)paperPortfolioStatus.textContent=error.message||'Portfolio refresh failed.';}
+    }catch(error){if(request===paperPortfolioRequest&&connector.getUserId()===uid){setSegmentPnl('equity',uid,null,false);paperPortfolioStatus.textContent=error.message||'Portfolio refresh failed.';}}
   }
   let paperHistoryCursor=null,paperHistoryHasMore=false,paperHistoryLoading=false,paperHistoryLoadSeq=0;
   async function loadPaperHistory({append=false}={}){
@@ -214,7 +237,7 @@
   paperHistoryMore?.addEventListener('click',()=>loadPaperHistory({append:true}));
   paperProductMode?.addEventListener('change',()=>{loadPaperAccount();refreshPaperViews();});
   let derivativePortfolioRequest=0;
-  async function loadDerivativePortfolio(){
+  async function loadDerivativePortfolio({includeHistory=true}={}){
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++derivativePortfolioRequest;
     const body=document.getElementById('derivative-positions'),status=document.getElementById('derivative-portfolio-status');
     if(!body||!status||!gateway||!connector?.getIdToken||!uid)return;
@@ -224,11 +247,12 @@
       if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
       const [response,historyResponse]=await Promise.all([
         fetch(gateway+'/paper/derivatives/portfolio',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}}),
-        fetch(gateway+'/paper/derivative/orders?limit=50',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}})
+        includeHistory?fetch(gateway+'/paper/derivative/orders?limit=50',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}}).catch(()=>null):Promise.resolve(null)
       ]);
-      const data=await response.json(),history=await historyResponse.json();
+      const data=await response.json(),history=await historyResponse?.json().catch(()=>null);
       if(request!==derivativePortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Derivative portfolio unavailable');
+      setSegmentPnl('options',uid,data.positions,['fresh','no_open_positions'].includes(data.valuationStatus));
       // History failure must not hide the position ledger.
       body.textContent='';
       if(!data.positions?.length)tableMessage(body,6,'No open derivative positions.');
@@ -239,7 +263,7 @@
       });
       status.textContent=data.valuationStatus==='fresh'?'Long CE/PE positions · Fresh Upstox quotes · Entry charges included; exit charges excluded':data.positions?.length?'Some contracts lack verified quotes or are awaiting expiry settlement. Ledger positions remain visible.':'No open derivative positions';
       const historyBody=document.getElementById('derivative-history');
-      if(historyBody&&historyResponse.ok){
+      if(historyBody&&historyResponse?.ok&&history){
         historyBody.textContent='';
         if(!history.orders?.length)tableMessage(historyBody,6,'No derivative orders yet.');
         else history.orders.forEach(order=>{
@@ -248,10 +272,10 @@
           historyBody.append(tr);
         });
       }
-    }catch(error){if(request===derivativePortfolioRequest&&connector.getUserId()===uid)status.textContent=error.message||'Derivative valuation unavailable';}
+    }catch(error){if(request===derivativePortfolioRequest&&connector.getUserId()===uid){setSegmentPnl('options',uid,null,false);status.textContent=error.message||'Derivative valuation unavailable';}}
   }
   let futuresPortfolioRequest=0;
-  async function loadFuturesPortfolio(){
+  async function loadFuturesPortfolio({includeHistory=true}={}){
     const connector=window.ZENURA_MARKET_CONNECTOR,uid=connector?.getUserId?.(),request=++futuresPortfolioRequest;
     const body=document.getElementById('futures-positions'),historyBody=document.getElementById('futures-history'),status=document.getElementById('futures-portfolio-status');
     if(!body||!historyBody||!status||!gateway||!connector?.getIdToken||!uid)return;
@@ -260,12 +284,12 @@
       if(request!==futuresPortfolioRequest||connector.getUserId()!==uid)return;
       const [response,historyResponse]=await Promise.all([
         fetch(gateway+'/paper/futures/portfolio',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}}),
-        fetch(gateway+'/paper/futures/orders?limit=50',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}})
+        includeHistory?fetch(gateway+'/paper/futures/orders?limit=50',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}}).catch(()=>null):Promise.resolve(null)
       ]);
-      const data=await response.json(),history=await historyResponse.json();
+      const data=await response.json(),history=await historyResponse?.json().catch(()=>null);
       if(request!==futuresPortfolioRequest||connector.getUserId()!==uid)return;
       if(!response.ok)throw new Error(data.error||'Futures portfolio unavailable');
-      if(!historyResponse.ok)throw new Error(history.error||'Futures order history unavailable');
+      setSegmentPnl('futures',uid,data.positions,!data.stalePositions&&Array.isArray(data.positions)&&data.positions.every(p=>Number.isSafeInteger(p.unrealizedPnlPaise)));
       body.textContent='';
       if(!data.positions?.length)tableMessage(body,7,'No open futures positions.');
       else data.positions.forEach(p=>{
@@ -274,6 +298,7 @@
         body.append(tr);
       });
       status.textContent=data.stalePositions>0?'Stale/unavailable quotes for '+data.stalePositions+' of '+data.positions.length+' futures positions. Aggregate unrealized P&L and equity are withheld until every quote is fresh. Margin shown is the entry reservation estimate.':data.marginStatus==='entry_estimate'?'Fresh futures quotes · Margin shown is the entry reservation estimate.':'No open futures positions.';
+      if(!historyResponse?.ok||!history)return;
       historyBody.textContent='';
       if(!history.orders?.length)tableMessage(historyBody,8,'No futures orders yet.');
       else history.orders.forEach(order=>{
@@ -281,7 +306,7 @@
         [date,order.tradingSymbol,order.side,order.product,order.quantity/order.lotSize,inrPaise(order.executionPricePaise),inrPaise(order.chargesPaise),order.status+' · SIM'].forEach(v=>{const td=document.createElement('td');td.textContent=String(v);tr.append(td);});
         historyBody.append(tr);
       });
-    }catch(error){if(request===futuresPortfolioRequest&&connector.getUserId()===uid)status.textContent=error.message||'Futures portfolio unavailable';}
+    }catch(error){if(request===futuresPortfolioRequest&&connector.getUserId()===uid){setSegmentPnl('futures',uid,null,false);status.textContent=error.message||'Futures portfolio unavailable';}}
   }
   async function refreshPaperViews(){await Promise.all([loadPaperPortfolio(),loadPaperHistory(),loadDerivativePortfolio(),loadFuturesPortfolio()]);}
   paperRefresh.addEventListener('click',refreshPaperViews);
@@ -290,7 +315,7 @@
   async function refreshVisiblePortfolio(){
     if(document.hidden||!['positions','pnl'].includes(document.body.dataset.terminalPage)||!window.ZENURA_MARKET_CONNECTOR?.getUserId?.()||livePortfolioRefreshRunning)return;
     livePortfolioRefreshRunning=true;
-    try{await Promise.allSettled([loadPaperPortfolio(),loadDerivativePortfolio(),loadFuturesPortfolio()]);}
+    try{await Promise.allSettled([loadPaperPortfolio(),loadDerivativePortfolio({includeHistory:false}),loadFuturesPortfolio({includeHistory:false})]);}
     finally{livePortfolioRefreshRunning=false;}
   }
   setInterval(refreshVisiblePortfolio,5000);
@@ -801,6 +826,7 @@
     paperCash.textContent='—';paperRealized.textContent='—';
     paperAccountStatus.textContent='Sign in to load your private Indian-market account.';
     paperMarketValue.textContent='—';paperUnrealized.textContent='—';paperEquity.textContent='—';
+    segmentPnlUser=null;for(const k of Object.keys(segmentPnl))delete segmentPnl[k];for(const k of ['equity','options','futures','all']){const el=document.getElementById('paper-pnl-'+k);if(el)el.textContent='—';}const pnlNote=document.getElementById('paper-pnl-note');if(pnlNote)pnlNote.textContent='Sign in to view P&L.';
     paperPortfolioStatus.textContent='Sign in to view your private portfolio.';
     tableMessage(paperPositions,6,'Sign in to view holdings.');
     tableMessage(paperHistory,8,'Sign in to view order history.');
