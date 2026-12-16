@@ -171,7 +171,8 @@ async function ingestCapturedFyersInstrumentMasterArtifacts({
   const normalizeSelected = (payload, predicate, options) => {
     const selected = [];
     visitFyersInstrumentMaster(payload, row => {
-      if (predicate(row)) selected.push(normalizeFyersInstrument(row, options));
+      // Inactive instruments are not eligible for the active canonical registry.
+      if (row.tradeStatus !== 0 && predicate(row)) selected.push(normalizeFyersInstrument(row, options));
     });
     return selected;
   };
@@ -189,8 +190,8 @@ async function ingestCapturedFyersInstrumentMasterArtifacts({
   const indexByProviderKey = buildProviderIndexIndex(canonicalIndices);
 
   const derivativeResults = [
-    await ingestOne("nseDerivatives", payload => normalizeSelected(payload, row => row.segment === "NSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)), { underlyingByProviderKey,indexByProviderKey })),
-    await ingestOne("bseDerivatives", payload => normalizeSelected(payload, row => row.segment === "BSE_FO" && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : underlyingByProviderKey.has(row.underlyingProviderKey)), { underlyingByProviderKey,indexByProviderKey })),
+    await ingestOne("nseDerivatives", payload => normalizeSelected(payload, row => row.segment === "NSE_FO" && (["CE","PE","XX"].includes(row.optionType) && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : ["13","15"].includes(row.instrumentType) && underlyingByProviderKey.has(row.underlyingProviderKey))), { underlyingByProviderKey,indexByProviderKey })),
+    await ingestOne("bseDerivatives", payload => normalizeSelected(payload, row => row.segment === "BSE_FO" && (["CE","PE","XX"].includes(row.optionType) && (["11","14"].includes(row.instrumentType) ? indexByProviderKey.has(row.underlyingProviderKey) : ["13","15"].includes(row.instrumentType) && underlyingByProviderKey.has(row.underlyingProviderKey))), { underlyingByProviderKey,indexByProviderKey })),
   ];
 
   const instruments = [
