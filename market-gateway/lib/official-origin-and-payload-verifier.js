@@ -36,7 +36,8 @@ function createOfficialOriginAndPayloadVerifier({ minimumRecords = DEFAULT_MINIM
       reject("Instrument-master source is outside the strict official HTTPS origin allowlist.");
     }
 
-    const bytes = Buffer.from(artifactBytes);
+    // This verifier is synchronous until return; avoid copying a private input snapshot.
+    const bytes = Buffer.isBuffer(artifactBytes) ? artifactBytes : Buffer.from(artifactBytes);
     const digest = createHash("sha256").update(bytes).digest("hex");
     if (typeof sha256 !== "string" || digest !== sha256) {
       reject("Instrument-master payload SHA-256 does not match the captured artifact.");
