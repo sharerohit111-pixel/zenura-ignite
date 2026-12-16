@@ -259,7 +259,7 @@
       if(type==="init"||!timestamp)lastBar=bars.at(-1)||null;
       else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
       callback(bars,{forward:type==="init"||type==="forward"?bars.length>0:false,backward:false});
-      if(type==="init"||!timestamp)current.onBars?.(bars.length);
+      if(type==="init"||!timestamp){current.barsReady=true;current.onBars?.(bars.length);if(pendingQuote&&barCallback)updateQuote(pendingQuote);}
       return;
     }
     if(cached)candleCache.delete(cacheKey);
@@ -285,7 +285,7 @@
     if(type==="init"||!timestamp)lastBar=bars.at(-1)||null;
     else if(type==="backward"&&bars.length)lastBar=bars.at(-1);
     callback(bars,{forward:type==="init"||type==="forward"?bars.length>0:false,backward:false});
-    if(type==="init"||!timestamp)current.onBars?.(bars.length);
+    if(type==="init"||!timestamp){current.barsReady=true;current.onBars?.(bars.length);if(pendingQuote&&barCallback)updateQuote(pendingQuote);}
   }
   function setTheme(theme){
     activeTheme=theme==="light"?"light":"dark";
@@ -413,7 +413,7 @@
           if(owner)owner.failed=true;params.callback([],false);owner?.onError?.(error);
         }
       },
-      subscribeBar:({callback})=>{barCallback=callback;},
+      subscribeBar:({callback})=>{barCallback=callback;if(pendingQuote&&context?.barsReady)updateQuote(pendingQuote);},
       unsubscribeBar:()=>{barCallback=null;}
     });
     // Let candles render immediately; private preferences are secondary.
@@ -422,13 +422,14 @@
     return chart;
   }
   function updateQuote(quote){
-    if(!quote||!Number.isFinite(quote.ltp)||quote.ltp<=0||!Number.isFinite(quote.tradeTimeMs)||!barCallback||!context)return;
+    if(!quote||!Number.isFinite(quote.ltp)||quote.ltp<=0||!Number.isFinite(quote.tradeTimeMs)||!context)return;
     pendingQuote=quote;
+    if(!barCallback||!context.barsReady)return;
     if(framePending)return;
     framePending=true;
     requestAnimationFrame(()=>{
       framePending=false;
-      const q=pendingQuote;pendingQuote=null;if(!q||!barCallback||!context)return;
+      const q=pendingQuote;if(!q||!barCallback||!context?.barsReady)return;pendingQuote=null;
       const period=PERIODS[context.timeframe]||PERIODS["1m"];
       const timestamp=periodBucket(q.tradeTimeMs,period),price=q.ltp;
       if(lastBar&&timestamp<lastBar.timestamp)return;
