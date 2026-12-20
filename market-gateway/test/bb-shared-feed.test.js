@@ -22,3 +22,33 @@ test("one connection, valid snapshots only, stale data discarded, shutdown",asyn
  t+=16000;assert.equal(feed.snapshot(symbol),null);
  feed.stop();assert.equal(feed.status().connected,false);
 });
+
+
+test("licensed SSE denies unauthorized and pending regulatory access; emits only fresh quotes",async()=>{
+ const {mountLicensedBBMarketRoutes}=require("../lib/bb-licensed-market-routes");
+ const routes=new Map(),stamp=1797309000000,key="fixture-service-key-".padEnd(40,"x");
+ const conf={...env,BB_MARKET_SERVICE_KEY:key,BB_QUOTES_ENABLED:"true"};
+ let startCalls=0,quote={source:"S-TRADE",symbol,price:125.5,tradeTime:stamp,receivedAt:stamp,fresh:true};
+ const feed={status:()=>({configured:true,connected:true}),start:async()=>{startCalls++},snapshot:()=>quote};
+ mountLicensedBBMarketRoutes({get:(p,h)=>routes.set(p,h)},{env:conf,sharedFeed:feed,now:()=>stamp});
+ const request=(auth="Bearer "+key,s=symbol)=>({get:()=>auth,query:{symbol:s}});
+ class Response extends EventEmitter{
+  constructor(){super();this.code=200;this.headers={};this.chunks=[];}
+  set(k,v){this.headers[k]=v;return this;}
+  status(n){this.code=n;return this;}
+  json(value){this.body=value;return this;}
+  flushHeaders(){}
+  write(value){this.chunks.push(value);return true;}
+  end(){this.writableEnded=true;}
+ }
+ const stream=routes.get("/bb/v1/stream");
+ let r=new Response();stream(request("invalid"),r);assert.equal(r.code,401);
+ conf.MARKET_DATA_REGULATORY_APPROVED="false";
+ r=new Response();stream(request(),r);assert.equal(r.code,503);assert.equal(startCalls,0);
+ r=new Response();await routes.get("/bb/v1/status")(request(),r);assert.equal(r.body.connectionReason,"regulatory_approval_pending");assert.equal(r.body.streaming,false);
+ conf.MARKET_DATA_REGULATORY_APPROVED="true";
+ r=new Response();stream(request(undefined,"NSE_EQ|OTHER"),r);assert.equal(r.code,400);
+ r=new Response();stream(request(),r);assert.equal(r.headers["Content-Type"],"text/event-stream; charset=utf-8");assert.match(r.chunks.join(""),/event: quote/);r.emit("close");
+ quote={...quote,tradeTime:stamp-16000};
+ r=new Response();stream(request(),r);assert.doesNotMatch(r.chunks.join(""),/event: quote/);r.emit("close");
+});
