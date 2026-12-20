@@ -8,7 +8,7 @@ let bars=[],symbol=null,period="1m",count=90,offset=0,volumeRatio=.23,hover=null
 const colors=()=>document.body.dataset.theme==="night"?{bg:"#141d34",grid:"#293550",text:"#a0afcd",ink:"#edf3ff",up:"#1ab993",down:"#f05e70",blue:"#7299ff"}:{bg:"#ffffff",grid:"#e9edf5",text:"#69758d",ink:"#14213d",up:"#079b76",down:"#df435b",blue:"#2455ed"};
 let geometry=null,liveQuote=null,liveTimer=null,historyLabel='';
 function freshQuote(){const q=liveQuote,t=Date.now();return q?.symbol===symbol&&q.fresh===true&&q.source==='S-TRADE'&&Number.isFinite(q.price)&&q.price>0&&Number.isSafeInteger(q.tradeTime)&&q.tradeTime<=t+1000&&t-q.tradeTime<=15000&&Number.isSafeInteger(q.receivedAt)&&q.receivedAt<=t+1000&&t-q.receivedAt<=15000?q:null;}
-function liveStatus(){const q=freshQuote();if(historyLabel)status.textContent=historyLabel+(q?' · Live LTP ₹'+fmt(q.price):liveQuote?' · LTP stale':'');}
+function liveStatus(){const q=freshQuote();if(historyLabel)status.textContent=historyLabel+(q?' · Live LTP ₹'+fmt(q.price):liveQuote?' · Last updated '+new Date(liveQuote.tradeTime).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'');}
 window.addEventListener('bb:live-quote',e=>{const q=e.detail;if(q?.symbol!==symbol||q.source!=='S-TRADE'||(liveQuote&&q.tradeTime<liveQuote.tradeTime))return;liveQuote=q;clearTimeout(liveTimer);liveTimer=setTimeout(()=>{liveStatus();schedule()},Math.max(0,15001-(Date.now()-q.tradeTime)));liveStatus();schedule();});
 window.addEventListener('bb:account',e=>{if(!e.detail){liveQuote=null;clearTimeout(liveTimer);liveStatus();schedule();}});
 function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint()})}
