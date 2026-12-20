@@ -74,136 +74,7 @@ function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProv
  const ready=()=>env.BB_MARKET_DATA_ENABLED==="true"&&!!marketDataRightsApproval(env)&&env.BB_PROVIDER_DISTRIBUTION_APPROVED==="true"&&typeof env.BB_PROVIDER_ACCESS_TOKEN==="string"&&env.BB_PROVIDER_ACCESS_TOKEN.trim().length>0;
  const streamReady=()=>ready()&&env.BB_QUOTES_ENABLED==="true"&&sharedFeed?.status()?.configured===true;
  const connectionReason=()=>env.BB_MARKET_DATA_ENABLED!=="true"?"market_data_disabled":typeof env.BB_PROVIDER_ACCESS_TOKEN!=="string"||!env.BB_PROVIDER_ACCESS_TOKEN.trim()?"provider_token_missing":env.BB_PROVIDER_DISTRIBUTION_APPROVED!=="true"?"distribution_approval_pending":env.MARKET_DATA_REGULATORY_APPROVED!=="true"?"regulatory_approval_pending":!marketDataRightsApproval(env)?"rights_configuration_incomplete":"provider_configuration_incomplete";
- const routes={session:async(q)=>{
-  const exchange=String(q.exchange||"").toUpperCase(),checkedAt=now();
-  if(!["NSE","BSE"].includes(exchange))throw error(400,"invalid_exchange");
-  if(typeof loadSession!=="function")throw error(503,"session_calendar_unavailable");
-  const session=await loadSession(exchange,checkedAt);
-  if(!session||session.exchange!==exchange||session.isTradingDay!==true)return {source:"S-TRADE",exchange,verified:false,open:false,checkedAt,reason:"session_not_verified"};
-  const start=Date.parse(session.sessionDate+"T00:00:00+05:30")+session.openMinute*60000;
-  const end=Date.parse(session.sessionDate+"T00:00:00+05:30")+session.closeMinute*60000;
-  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>=end||end-start>86400000)throw error(503,"invalid_session_calendar");
-  const open=checkedAt>=start&&checkedAt<end;
-  return {source:"S-TRADE",exchange,sessionDate:session.sessionDate,verified:true,open,checkedAt,openAtMs:start,closeAtMs:end,validUntilMs:open?Math.min(end-1,checkedAt+5000):checkedAt};
- },status:async()=>({source:"S-TRADE",dataAccess:"enabled",serviceAuthenticated:true,historical:env.BB_HISTORICAL_ENABLED==="true",quoteSnapshots:env.BB_QUOTES_ENABLED==="true",streaming:streamReady(),sharedFeed:sharedFeed?.status()??null}),
- instruments:async(q,token)=>{
-  if(env.BB_HISTORICAL_ENABLED!=="true"&&env.BB_QUOTES_ENABLED!=="true")throw error(503,"market_capability_disabled");
-  const search=typeof q.q==="string"?q.q.trim():"",filter=CATEGORIES[String(q.segment||"equity").toLowerCase()];
-  const exchange=String(q.exchange||"ALL").toUpperCase();
-  if(!search||search.length>50||!filter||!["ALL","NSE","BSE"].includes(exchange))throw error(400,"invalid_search");
-  const page=Math.min(100,Math.max(1,Number.parseInt(q.page,10)||1));
-  const params=new URLSearchParams({query:search,page_number:String(page),records:"30",...filter});
-  const data=await searchUpstoxInstruments({fetchProvider,readProviderJson,token,params,exchange});
-  const rows=(Array.isArray(data?.data)?data.data:[]).filter(x=>typeof x.instrument_key==="string"&&KEY.test(x.instrument_key)).slice(0,30);
-  return {source:"S-TRADE",results:rows.map(x=>({symbol:x.instrument_key,name:x.name,tradingSymbol:x.trading_symbol,segment:x.segment,exchange:x.exchange,instrumentType:x.instrument_type,lotSize:x.lot_size??null})),page:data?.meta_data?.page??{page_number:page,total_pages:1}};
- },
- candles:async(q,token)=>{
-  if(env.BB_HISTORICAL_ENABLED!=="true")throw error(503,"historical_capability_disabled");
-  const p=candleParams(q),path=[p.symbol,p.unit,p.interval,p.to,p.from].map(encodeURIComponent).join("/");
-  const r=await fetchProvider("https://api.upstox.com/v3/historical-candle/"+path,{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
-  if(!r.ok)throw error(r.status===429?429:502,"market_provider_unavailable");
-  const bars=normalizeBars(await readProviderJson(r));
-  return {source:"S-TRADE",symbol:p.symbol,resolution:p.resolution,bars};
- },
- quotes:async(q,token)=>{
-  if(env.BB_QUOTES_ENABLED!=="true")throw error(503,"quotes_capability_disabled");
-  const symbol=q.symbol;
-  if(typeof symbol!=="string"||!KEY.test(symbol))throw error(400,"invalid_instrument");
-  const cached=sharedFeed?.snapshot(symbol);
-  if(cached)return cached;
-  if(sharedFeed?.status().configured)void sharedFeed.start();
-  const r=await fetchProvider("https://api.upstox.com/v3/market-quote/quotes?"+new URLSearchParams({instrument_key:symbol}),{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
-  if(!r.ok)throw error(r.status===429?429:502,"market_provider_unavailable");
-  const data=await readProviderJson(r),quote=Object.values(data?.data||{}).find(x=>x?.instrument_token===symbol);
-  return normalizeQuoteSnapshot(quote,symbol,now());
- }};
- for(const [name,handler] of Object.entries(routes))app.get("/bb/v1/"+name,async(req,res)=>{
-  res.set("Cache-Control","private, no-store");
-  if(!credentialMatches(req.get("authorization"),env.BB_MARKET_SERVICE_KEY))return res.status(401).json({code:"service_auth_required"});
-  const authorized=ready();
-  if(name==="status"&&!authorized)return res.json({source:"S-TRADE",dataAccess:"not_enabled",historical:false,quoteSnapshots:false,streaming:false,serviceAuthenticated:true,sharedFeed:sharedFeed?.status()??null,connectionReason:connectionReason()});
-  if(!authorized)return res.status(503).json({code:"licensed_data_access_not_enabled"});
-  const t=now();if(t-windowStart>=60000){windowStart=t;requests=0;}
-  if(requests>=60||inflight>=4){res.set("Retry-After","5");return res.status(429).json({code:"market_rate_limit"});}
-  requests++;inflight++;
-  try{return res.json(await handler(req.query||{},env.BB_PROVIDER_ACCESS_TOKEN));}
-  catch(e){const status=[400,429,502,503].includes(e.status)?e.status:502;return res.status(status).json({code:typeof e.code==="string"&&/^[a-z_]{1,64}$/.test(e.code)?e.code:"market_service_error"});}
-  finally{inflight--;}
- });
- // Short, reconnectable SSE windows share one licensed provider socket.
- app.get("/bb/v1/stream",(req,res)=>{
-  res.set("Cache-Control","private, no-store");
-  if(!credentialMatches(req.get("authorization"),env.BB_MARKET_SERVICE_KEY))return res.status(401).json({code:"service_auth_required"});
-  if(!streamReady())return res.status(503).json({code:"licensed_stream_not_enabled"});
-  const symbol=req.query?.symbol;
-  if(typeof symbol!=="string"||!KEY.test(symbol)||!configuredSymbols(env).includes(symbol))return res.status(400).json({code:"stream_symbol_not_configured"});
-  const t=now();if(t-windowStart>=60000){windowStart=t;requests=0;}
-  if(requests>=60||streams>=4){res.set("Retry-After","5");return res.status(429).json({code:"market_rate_limit"});}
-  requests++;streams++;
-  let closed=false,timer=null,deadline=null,last="",lastPing=0;
-  function finish(){if(closed)return;closed=true;streams--;clearInterval(timer);clearTimeout(deadline);if(!res.destroyed&&!res.writableEnded)res.end();}
-  res.once("close",finish);res.once("error",finish);
-  try{
-   res.set("Content-Type","text/event-stream; charset=utf-8");
-   res.set("X-Accel-Buffering","no");
-   res.flushHeaders();
-   res.write("retry: 3000\n\n");
-   function tick(){
-    if(closed)return;
-    if(res.destroyed||res.writableEnded||!streamReady()||!configuredSymbols(env).includes(symbol))return finish();
-    try{
-     if(!sharedFeed.status().connected)void sharedFeed.start().catch(()=>{});
-     const q=sharedFeed.snapshot(symbol),at=now();
-     if(q?.source==="S-TRADE"&&q.symbol===symbol&&q.fresh===true&&Number.isFinite(q.price)&&q.price>0&&Number.isSafeInteger(q.tradeTime)&&q.tradeTime<=at+1000&&at-q.tradeTime<=15000&&Number.isSafeInteger(q.receivedAt)&&q.receivedAt<=at+1000&&at-q.receivedAt<=15000){
-      const id=q.tradeTime+":"+q.price;
-      if(id!==last){last=id;if(!res.write("event: quote\ndata: "+JSON.stringify(q)+"\n\n"))return finish();}
-     }
-     if(at-lastPing>=5000){lastPing=at;if(!res.write(": heartbeat\n\n"))return finish();}
-    }catch{return finish();}
-   }
-   timer=setInterval(tick,1000);timer.unref?.();
-   deadline=setTimeout(finish,25000);deadline.unref?.();
-   tick();
-  }catch{finish();}
- });
- // Short, reconnectable SSE windows share one licensed provider socket.
- app.get("/bb/v1/stream",(req,res)=>{
-  res.set("Cache-Control","private, no-store");
-  if(!credentialMatches(req.get("authorization"),env.BB_MARKET_SERVICE_KEY))return res.status(401).json({code:"service_auth_required"});
-  if(!streamReady())return res.status(503).json({code:"licensed_stream_not_enabled"});
-  const symbol=req.query?.symbol;
-  if(typeof symbol!=="string"||!KEY.test(symbol)||!configuredSymbols(env).includes(symbol))return res.status(400).json({code:"stream_symbol_not_configured"});
-  const t=now();if(t-windowStart>=60000){windowStart=t;requests=0;}
-  if(requests>=60||streams>=4){res.set("Retry-After","5");return res.status(429).json({code:"market_rate_limit"});}
-  requests++;streams++;
-  let closed=false,timer=null,deadline=null,last="",lastPing=0;
-  function finish(){if(closed)return;closed=true;streams--;clearInterval(timer);clearTimeout(deadline);if(!res.destroyed&&!res.writableEnded)res.end();}
-  res.once("close",finish);res.once("error",finish);
-  try{
-   res.set("Content-Type","text/event-stream; charset=utf-8");
-   res.set("X-Accel-Buffering","no");
-   res.flushHeaders();
-   res.write("retry: 3000\n\n");
-   function tick(){
-    if(closed)return;
-    if(res.destroyed||res.writableEnded||!streamReady()||!configuredSymbols(env).includes(symbol))return finish();
-    try{
-     if(!sharedFeed.status().connected)void sharedFeed.start().catch(()=>{});
-     const q=sharedFeed.snapshot(symbol),at=now();
-     if(q?.source==="S-TRADE"&&q.symbol===symbol&&q.fresh===true&&Number.isFinite(q.price)&&q.price>0&&Number.isSafeInteger(q.tradeTime)&&q.tradeTime<=at+1000&&at-q.tradeTime<=15000&&Number.isSafeInteger(q.receivedAt)&&q.receivedAt<=at+1000&&at-q.receivedAt<=15000){
-      const id=q.tradeTime+":"+q.price;
-      if(id!==last){last=id;if(!res.write("event: quote\ndata: "+JSON.stringify(q)+"\n\n"))return finish();}
-     }
-     if(at-lastPing>=5000){lastPing=at;if(!res.write(": heartbeat\n\n"))return finish();}
-    }catch{return finish();}
-   }
-   timer=setInterval(tick,1000);timer.unref?.();
-   deadline=setTimeout(finish,25000);deadline.unref?.();
-   tick();
-  }catch{finish();}
- });
-}
-module.exports={mountLicensedBBMarketRoutes,credentialMatches,candleParams,normalizeBars,normalizeQuoteSnapshot,probeBBProvider}; // Log only readiness booleans once at startup; never log credentials or references.
+ // Log only readiness booleans once at startup; never log credentials or references.
  const referencePresent=value=>typeof value==="string"&&value.trim().length>0&&value.trim().length<=300;
  console.info("BB_GATEWAY_READINESS",JSON.stringify({
   serviceKeyPresent:typeof env.BB_MARKET_SERVICE_KEY==="string"&&env.BB_MARKET_SERVICE_KEY.length>=32,
@@ -276,6 +147,42 @@ module.exports={mountLicensedBBMarketRoutes,credentialMatches,candleParams,norma
   try{return res.json(await handler(req.query||{},env.BB_PROVIDER_ACCESS_TOKEN));}
   catch(e){const status=[400,429,502,503].includes(e.status)?e.status:502;return res.status(status).json({code:typeof e.code==="string"&&/^[a-z_]{1,64}$/.test(e.code)?e.code:"market_service_error"});}
   finally{inflight--;}
+ });
+ // Short, reconnectable SSE windows share one licensed provider socket.
+ app.get("/bb/v1/stream",(req,res)=>{
+  res.set("Cache-Control","private, no-store");
+  if(!credentialMatches(req.get("authorization"),env.BB_MARKET_SERVICE_KEY))return res.status(401).json({code:"service_auth_required"});
+  if(!streamReady())return res.status(503).json({code:"licensed_stream_not_enabled"});
+  const symbol=req.query?.symbol;
+  if(typeof symbol!=="string"||!KEY.test(symbol)||!configuredSymbols(env).includes(symbol))return res.status(400).json({code:"stream_symbol_not_configured"});
+  const t=now();if(t-windowStart>=60000){windowStart=t;requests=0;}
+  if(requests>=60||streams>=4){res.set("Retry-After","5");return res.status(429).json({code:"market_rate_limit"});}
+  requests++;streams++;
+  let closed=false,timer=null,deadline=null,last="",lastPing=0;
+  function finish(){if(closed)return;closed=true;streams--;clearInterval(timer);clearTimeout(deadline);if(!res.destroyed&&!res.writableEnded)res.end();}
+  res.once("close",finish);res.once("error",finish);
+  try{
+   res.set("Content-Type","text/event-stream; charset=utf-8");
+   res.set("X-Accel-Buffering","no");
+   res.flushHeaders();
+   res.write("retry: 3000\n\n");
+   function tick(){
+    if(closed)return;
+    if(res.destroyed||res.writableEnded||!streamReady()||!configuredSymbols(env).includes(symbol))return finish();
+    try{
+     if(!sharedFeed.status().connected)void sharedFeed.start().catch(()=>{});
+     const q=sharedFeed.snapshot(symbol),at=now();
+     if(q?.source==="S-TRADE"&&q.symbol===symbol&&q.fresh===true&&Number.isFinite(q.price)&&q.price>0&&Number.isSafeInteger(q.tradeTime)&&q.tradeTime<=at+1000&&at-q.tradeTime<=15000&&Number.isSafeInteger(q.receivedAt)&&q.receivedAt<=at+1000&&at-q.receivedAt<=15000){
+      const id=q.tradeTime+":"+q.price;
+      if(id!==last){last=id;if(!res.write("event: quote\ndata: "+JSON.stringify(q)+"\n\n"))return finish();}
+     }
+     if(at-lastPing>=5000){lastPing=at;if(!res.write(": heartbeat\n\n"))return finish();}
+    }catch{return finish();}
+   }
+   timer=setInterval(tick,1000);timer.unref?.();
+   deadline=setTimeout(finish,25000);deadline.unref?.();
+   tick();
+  }catch{finish();}
  });
 }
 module.exports={mountLicensedBBMarketRoutes,credentialMatches,candleParams,normalizeBars,normalizeQuoteSnapshot,probeBBProvider};
