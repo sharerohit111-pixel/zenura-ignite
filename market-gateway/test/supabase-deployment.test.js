@@ -16,7 +16,7 @@ const workflow=fs.readFileSync(path.join(root,"../.github/workflows/deploy-supab
 test("Cloud Run and npm default entrypoints run the Supabase-native gateway",()=>{
  assert.equal(pkg.main,"supabase-server.js");
  assert.equal(pkg.scripts.start,"node supabase-server.js");
- assert.match(docker,/CMD\s+\["node","supabase-server\.js"\]/);
+ assert.match(docker,/^CMD\s+\["node",(?: "--max-old-space-size=448",|"--max-old-space-size=448",)?"supabase-server\.js"\]\s*$/m);
  assert.match(server,/createSupabaseRuntime/);
  assert.match(server,/authProvider:"supabase"/);
 });
