@@ -1,6 +1,7 @@
 "use strict";
 const crypto=require("node:crypto");
 const {marketDataRightsApproval}=require("./market-data-rights-gate");
+const {configuredSymbols}=require("./bb-shared-feed");
 const KEY=/^(?:NSE_EQ|BSE_EQ|NSE_INDEX|BSE_INDEX|NSE_FO|BSE_FO)\|[A-Za-z0-9 ._-]{1,80}$/;
 const RES={"1m":["minutes",1,31],"5m":["minutes",5,31],"15m":["minutes",15,31],"1h":["hours",1,92],"1D":["days",1,365],"1W":["weeks",1,3650],"1M":["months",1,3650]};
 const CATEGORIES={equity:{segments:"EQ"},indices:{segments:"INDEX"},futures:{segments:"FO",instrument_types:"FUT"},options:{segments:"FO",instrument_types:"CE,PE"}};
@@ -69,7 +70,10 @@ async function probeBBProvider({env=process.env,fetchProvider,readProviderJson,n
  return {configured:true,...Object.fromEntries(results)};
 }
 function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProviderJson,searchUpstoxInstruments,loadSession,sharedFeed,now=Date.now}){
- let windowStart=0,requests=0,inflight=0;
+ let windowStart=0,requests=0,inflight=0,streams=0;
+ const ready=()=>env.BB_MARKET_DATA_ENABLED==="true"&&!!marketDataRightsApproval(env)&&env.BB_PROVIDER_DISTRIBUTION_APPROVED==="true"&&typeof env.BB_PROVIDER_ACCESS_TOKEN==="string"&&env.BB_PROVIDER_ACCESS_TOKEN.trim().length>0;
+ const streamReady=()=>ready()&&env.BB_QUOTES_ENABLED==="true"&&sharedFeed?.status()?.configured===true;
+ const connectionReason=()=>env.BB_MARKET_DATA_ENABLED!=="true"?"market_data_disabled":typeof env.BB_PROVIDER_ACCESS_TOKEN!=="string"||!env.BB_PROVIDER_ACCESS_TOKEN.trim()?"provider_token_missing":env.BB_PROVIDER_DISTRIBUTION_APPROVED!=="true"?"distribution_approval_pending":env.MARKET_DATA_REGULATORY_APPROVED!=="true"?"regulatory_approval_pending":!marketDataRightsApproval(env)?"rights_configuration_incomplete":"provider_configuration_incomplete";
  // Log only readiness booleans once at startup; never log credentials or references.
  const referencePresent=value=>typeof value==="string"&&value.trim().length>0&&value.trim().length<=300;
  console.info("BB_GATEWAY_READINESS",JSON.stringify({
@@ -97,7 +101,7 @@ function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProv
   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>=end||end-start>86400000)throw error(503,"invalid_session_calendar");
   const open=checkedAt>=start&&checkedAt<end;
   return {source:"S-TRADE",exchange,sessionDate:session.sessionDate,verified:true,open,checkedAt,openAtMs:start,closeAtMs:end,validUntilMs:open?Math.min(end-1,checkedAt+5000):checkedAt};
- },status:async()=>({source:"S-TRADE",dataAccess:"enabled",serviceAuthenticated:true,historical:env.BB_HISTORICAL_ENABLED==="true",quoteSnapshots:env.BB_QUOTES_ENABLED==="true",streaming:false,sharedFeed:sharedFeed?.status()??null}),
+ },status:async()=>({source:"S-TRADE",dataAccess:"enabled",serviceAuthenticated:true,historical:env.BB_HISTORICAL_ENABLED==="true",quoteSnapshots:env.BB_QUOTES_ENABLED==="true",streaming:streamReady(),sharedFeed:sharedFeed?.status()??null}),
  instruments:async(q,token)=>{
   if(env.BB_HISTORICAL_ENABLED!=="true"&&env.BB_QUOTES_ENABLED!=="true")throw error(503,"market_capability_disabled");
   const search=typeof q.q==="string"?q.q.trim():"",filter=CATEGORIES[String(q.segment||"equity").toLowerCase()];
@@ -132,17 +136,53 @@ function mountLicensedBBMarketRoutes(app,{env=process.env,fetchProvider,readProv
  for(const [name,handler] of Object.entries(routes))app.get("/bb/v1/"+name,async(req,res)=>{
   res.set("Cache-Control","private, no-store");
   if(!credentialMatches(req.get("authorization"),env.BB_MARKET_SERVICE_KEY))return res.status(401).json({code:"service_auth_required"});
-  const ready=env.BB_MARKET_DATA_ENABLED==="true"&&!!marketDataRightsApproval(env)&&env.BB_PROVIDER_DISTRIBUTION_APPROVED==="true"&&typeof env.BB_PROVIDER_ACCESS_TOKEN==="string"&&env.BB_PROVIDER_ACCESS_TOKEN.trim().length>0;
-  if(name==="status"&&!ready)return res.json({source:"S-TRADE",dataAccess:"not_enabled",historical:false,quoteSnapshots:false,streaming:false,serviceAuthenticated:true,sharedFeed:sharedFeed?.status()??null,connectionReason:!env.BB_PROVIDER_ACCESS_TOKEN?"provider_token_missing":"provider_configuration_incomplete"});
+  const authorized=ready();
+  if(name==="status"&&!authorized)return res.json({source:"S-TRADE",dataAccess:"not_enabled",historical:false,quoteSnapshots:false,streaming:false,serviceAuthenticated:true,sharedFeed:sharedFeed?.status()??null,connectionReason:connectionReason()});
   // Exchange-calendar metadata is independent of licensed quotes/candles.
   // Keep service authentication and all market-data authorization checks intact.
-  if(!ready&&name!=="session")return res.status(503).json({code:"licensed_data_access_not_enabled"});
+  if(!authorized&&name!=="session")return res.status(503).json({code:"licensed_data_access_not_enabled"});
   const t=now();if(t-windowStart>=60000){windowStart=t;requests=0;}
   if(requests>=60||inflight>=4){res.set("Retry-After","5");return res.status(429).json({code:"market_rate_limit"});}
   requests++;inflight++;
   try{return res.json(await handler(req.query||{},env.BB_PROVIDER_ACCESS_TOKEN));}
   catch(e){const status=[400,429,502,503].includes(e.status)?e.status:502;return res.status(status).json({code:typeof e.code==="string"&&/^[a-z_]{1,64}$/.test(e.code)?e.code:"market_service_error"});}
   finally{inflight--;}
+ });
+ // Short, reconnectable SSE windows share one licensed provider socket.
+ app.get("/bb/v1/stream",(req,res)=>{
+  res.set("Cache-Control","private, no-store");
+  if(!credentialMatches(req.get("authorization"),env.BB_MARKET_SERVICE_KEY))return res.status(401).json({code:"service_auth_required"});
+  if(!streamReady())return res.status(503).json({code:"licensed_stream_not_enabled"});
+  const symbol=req.query?.symbol;
+  if(typeof symbol!=="string"||!KEY.test(symbol)||!configuredSymbols(env).includes(symbol))return res.status(400).json({code:"stream_symbol_not_configured"});
+  const t=now();if(t-windowStart>=60000){windowStart=t;requests=0;}
+  if(requests>=60||streams>=4){res.set("Retry-After","5");return res.status(429).json({code:"market_rate_limit"});}
+  requests++;streams++;
+  let closed=false,timer=null,deadline=null,last="",lastPing=0;
+  function finish(){if(closed)return;closed=true;streams--;clearInterval(timer);clearTimeout(deadline);if(!res.destroyed&&!res.writableEnded)res.end();}
+  res.once("close",finish);res.once("error",finish);
+  try{
+   res.set("Content-Type","text/event-stream; charset=utf-8");
+   res.set("X-Accel-Buffering","no");
+   res.flushHeaders();
+   res.write("retry: 3000\n\n");
+   function tick(){
+    if(closed)return;
+    if(res.destroyed||res.writableEnded||!streamReady()||!configuredSymbols(env).includes(symbol))return finish();
+    try{
+     if(!sharedFeed.status().connected)void sharedFeed.start().catch(()=>{});
+     const q=sharedFeed.snapshot(symbol),at=now();
+     if(q?.source==="S-TRADE"&&q.symbol===symbol&&q.fresh===true&&Number.isFinite(q.price)&&q.price>0&&Number.isSafeInteger(q.tradeTime)&&q.tradeTime<=at+1000&&at-q.tradeTime<=15000&&Number.isSafeInteger(q.receivedAt)&&q.receivedAt<=at+1000&&at-q.receivedAt<=15000){
+      const id=q.tradeTime+":"+q.price;
+      if(id!==last){last=id;if(!res.write("event: quote\ndata: "+JSON.stringify(q)+"\n\n"))return finish();}
+     }
+     if(at-lastPing>=5000){lastPing=at;if(!res.write(": heartbeat\n\n"))return finish();}
+    }catch{return finish();}
+   }
+   timer=setInterval(tick,1000);timer.unref?.();
+   deadline=setTimeout(finish,25000);deadline.unref?.();
+   tick();
+  }catch{finish();}
  });
 }
 module.exports={mountLicensedBBMarketRoutes,credentialMatches,candleParams,normalizeBars,normalizeQuoteSnapshot,probeBBProvider};
